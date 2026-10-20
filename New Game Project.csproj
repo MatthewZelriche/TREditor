@@ -5,4 +5,8 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>NewGameProject</RootNamespace>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="addons\TilingContainer\tests\**\*.cs" />
+  </ItemGroup>
 </Project>
