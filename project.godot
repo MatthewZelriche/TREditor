@@ -10,13 +10,13 @@ config_version=5
 
 [application]
 
-config/name="New Game Project"
-config/features=PackedStringArray("4.7", "Forward Plus")
+config/name="TREditor2"
+run/main_scene="uid://3ws8btmi2ohu"
+config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 config/icon="res://icon.svg"
 
 [display]
 
-window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
 [dotnet]

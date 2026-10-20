@@ -1,0 +1,37 @@
+[gd_scene format=3 uid="uid://bh6ijx2xa5pf4"]
+
+[node name="TitleBar" type="PanelContainer" unique_id=1843257668]
+
+[node name="Contents" type="HBoxContainer" parent="." unique_id=2020684173]
+layout_mode = 2
+
+[node name="LeftSpacer" type="Control" parent="Contents" unique_id=1144309846]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Title" type="Label" parent="Contents" unique_id=1739715188]
+layout_mode = 2
+text = "Window"
+
+[node name="RightSpacer" type="Control" parent="Contents" unique_id=1972773228]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Buttons" type="HBoxContainer" parent="Contents" unique_id=2121904835]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Minimize" type="Button" parent="Contents/Buttons" unique_id=1284151028]
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+text = "-"
+
+[node name="Maximize" type="Button" parent="Contents/Buttons" unique_id=2121608001]
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+text = "□"
+
+[node name="Close" type="Button" parent="Contents/Buttons" unique_id=1836550443]
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+text = "×"

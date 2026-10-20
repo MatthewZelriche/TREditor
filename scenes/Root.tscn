@@ -1,0 +1,110 @@
+[gd_scene format=3 uid="uid://3ws8btmi2ohu"]
+
+[ext_resource type="PackedScene" uid="uid://bh6ijx2xa5pf4" path="res://scenes/TitleBar.tscn" id="1_1bxvr"]
+[ext_resource type="PackedScene" uid="uid://gnlntu2jvrkn" path="res://scenes/SidePanel.tscn" id="2_m7djw"]
+
+[node name="Root" type="Node" unique_id=1533637604]
+
+[node name="UI" type="VBoxContainer" parent="." unique_id=900839313]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 0
+
+[node name="TitleBarArea" type="HBoxContainer" parent="UI" unique_id=927143482]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="MenuBar" type="MenuBar" parent="UI/TitleBarArea" unique_id=1816251329]
+layout_mode = 2
+theme_override_constants/h_separation = 0
+
+[node name="File" type="PopupMenu" parent="UI/TitleBarArea/MenuBar" unique_id=1096335035]
+
+[node name="Edit" type="PopupMenu" parent="UI/TitleBarArea/MenuBar" unique_id=1713408954]
+
+[node name="Settings" type="PopupMenu" parent="UI/TitleBarArea/MenuBar" unique_id=809613664]
+
+[node name="About" type="PopupMenu" parent="UI/TitleBarArea/MenuBar" unique_id=1852584873]
+
+[node name="TitleBar" parent="UI/TitleBarArea" unique_id=1843257668 instance=ExtResource("1_1bxvr")]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="MainArea" type="VBoxContainer" parent="UI" unique_id=1007741110]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 0
+
+[node name="TopSettingsBar" type="PanelContainer" parent="UI/MainArea" unique_id=654274756]
+layout_mode = 2
+
+[node name="MarginContainer" type="MarginContainer" parent="UI/MainArea/TopSettingsBar" unique_id=1947925632]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 5
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 5
+
+[node name="HBoxContainer" type="HBoxContainer" parent="UI/MainArea/TopSettingsBar/MarginContainer" unique_id=501390223]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Object" type="Button" parent="UI/MainArea/TopSettingsBar/MarginContainer/HBoxContainer" unique_id=462253257]
+layout_mode = 2
+text = "Object"
+
+[node name="Spacer" type="Control" parent="UI/MainArea/TopSettingsBar/MarginContainer/HBoxContainer" unique_id=1622982734]
+custom_minimum_size = Vector2(2, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="All" type="Button" parent="UI/MainArea/TopSettingsBar/MarginContainer/HBoxContainer" unique_id=1364502702]
+layout_mode = 2
+text = "All"
+
+[node name="Vertex" type="Button" parent="UI/MainArea/TopSettingsBar/MarginContainer/HBoxContainer" unique_id=1055502393]
+layout_mode = 2
+text = "Vertex"
+
+[node name="Edge" type="Button" parent="UI/MainArea/TopSettingsBar/MarginContainer/HBoxContainer" unique_id=79107851]
+layout_mode = 2
+text = "Edge"
+
+[node name="Face" type="Button" parent="UI/MainArea/TopSettingsBar/MarginContainer/HBoxContainer" unique_id=108689195]
+layout_mode = 2
+text = "Face
+"
+
+[node name="Viewport" type="HBoxContainer" parent="UI/MainArea" unique_id=828381909]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 0
+
+[node name="Viewport (Placeholder)" type="ColorRect" parent="UI/MainArea/Viewport" unique_id=1059530921]
+layout_mode = 2
+size_flags_horizontal = 3
+color = Color(0, 0, 1, 1)
+
+[node name="SidePanel" parent="UI/MainArea/Viewport" unique_id=368532754 instance=ExtResource("2_m7djw")]
+layout_mode = 2
+
+[node name="BottomBar" type="PanelContainer" parent="UI/MainArea" unique_id=341548341]
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="UI/MainArea/BottomBar" unique_id=891551554]
+layout_mode = 2
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_top = 2
+theme_override_constants/margin_right = 4
+theme_override_constants/margin_bottom = 2
+
+[node name="Container" type="HBoxContainer" parent="UI/MainArea/BottomBar/Margin" unique_id=427204979]
+layout_mode = 2
+
+[node name="GridSnap" type="MenuButton" parent="UI/MainArea/BottomBar/Margin/Container" unique_id=284204803]
+layout_mode = 2
+text = "Grid: 2"
