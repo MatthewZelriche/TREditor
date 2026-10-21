@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://3ws8btmi2ohu"]
 
 [ext_resource type="PackedScene" uid="uid://bh6ijx2xa5pf4" path="res://scenes/TitleBar.tscn" id="1_1bxvr"]
+[ext_resource type="PackedScene" uid="uid://b7kqm4wndrs0e" path="res://scenes/WindowResizeBorder.tscn" id="1_mvcll"]
 [ext_resource type="PackedScene" uid="uid://gnlntu2jvrkn" path="res://scenes/SidePanel.tscn" id="2_m7djw"]
 [ext_resource type="Script" uid="uid://02fgjr64h7kl" path="res://src/ui/viewport_area/MainViewportArea.cs" id="2_t5xp5"]
 
@@ -113,6 +114,8 @@ layout_mode = 2
 [node name="GridSnap" type="MenuButton" parent="UI/MainArea/BottomBar/Margin/Container" unique_id=284204803]
 layout_mode = 2
 text = "Grid: 2"
+
+[node name="WindowResizeFrame" parent="." unique_id=1682045731 instance=ExtResource("1_mvcll")]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=561757900]
 environment = SubResource("Environment_otc8t")

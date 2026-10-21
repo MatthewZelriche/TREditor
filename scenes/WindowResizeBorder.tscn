@@ -1,0 +1,91 @@
+[gd_scene format=3 uid="uid://b7kqm4wndrs0e"]
+
+[ext_resource type="Script" uid="uid://k3pw8resize1" path="res://src/ui/window/WindowResizeFrame.cs" id="1_script"]
+
+[node name="WindowResizeFrame" type="Control" unique_id=1682045731]
+script = ExtResource("1_script")
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="EdgeLeft" type="Control" parent="." unique_id=1938472615]
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_right = 6.0
+grow_vertical = 2
+mouse_default_cursor_shape = 10
+
+[node name="EdgeRight" type="Control" parent="." unique_id=1740293856]
+layout_mode = 1
+anchors_preset = 11
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -6.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_default_cursor_shape = 10
+
+[node name="EdgeTop" type="Control" parent="." unique_id=1528374609]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 6.0
+grow_horizontal = 2
+mouse_default_cursor_shape = 9
+
+[node name="EdgeBottom" type="Control" parent="." unique_id=1864739201]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -6.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_default_cursor_shape = 9
+
+[node name="CornerTopLeft" type="Control" parent="." unique_id=1419283746]
+layout_mode = 1
+anchors_preset = 0
+offset_right = 12.0
+offset_bottom = 12.0
+mouse_default_cursor_shape = 12
+
+[node name="CornerTopRight" type="Control" parent="." unique_id=2093847561]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -12.0
+offset_bottom = 12.0
+grow_horizontal = 0
+mouse_default_cursor_shape = 11
+
+[node name="CornerBottomLeft" type="Control" parent="." unique_id=1374658290]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_top = -12.0
+offset_right = 12.0
+grow_vertical = 0
+mouse_default_cursor_shape = 11
+
+[node name="CornerBottomRight" type="Control" parent="." unique_id=1982736450]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -12.0
+offset_top = -12.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_default_cursor_shape = 12
