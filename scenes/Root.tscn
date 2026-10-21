@@ -2,6 +2,11 @@
 
 [ext_resource type="PackedScene" uid="uid://bh6ijx2xa5pf4" path="res://scenes/TitleBar.tscn" id="1_1bxvr"]
 [ext_resource type="PackedScene" uid="uid://gnlntu2jvrkn" path="res://scenes/SidePanel.tscn" id="2_m7djw"]
+[ext_resource type="Script" uid="uid://02fgjr64h7kl" path="res://src/ui/viewport_area/MainViewportArea.cs" id="2_t5xp5"]
+
+[sub_resource type="Environment" id="Environment_otc8t"]
+background_mode = 1
+background_color = Color(0.07123143, 0.07123137, 0.07123137, 1)
 
 [node name="Root" type="Node" unique_id=1533637604]
 
@@ -84,10 +89,10 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 0
 
-[node name="Viewport (Placeholder)" type="ColorRect" parent="UI/MainArea/Viewport" unique_id=1059530921]
+[node name="Container" type="Container" parent="UI/MainArea/Viewport" unique_id=545411845]
 layout_mode = 2
 size_flags_horizontal = 3
-color = Color(0, 0, 1, 1)
+script = ExtResource("2_t5xp5")
 
 [node name="SidePanel" parent="UI/MainArea/Viewport" unique_id=368532754 instance=ExtResource("2_m7djw")]
 layout_mode = 2
@@ -108,3 +113,6 @@ layout_mode = 2
 [node name="GridSnap" type="MenuButton" parent="UI/MainArea/BottomBar/Margin/Container" unique_id=284204803]
 layout_mode = 2
 text = "Grid: 2"
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=561757900]
+environment = SubResource("Environment_otc8t")
