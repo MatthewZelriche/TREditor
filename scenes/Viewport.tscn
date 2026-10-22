@@ -19,3 +19,4 @@ size = Vector2i(1152, 648)
 render_target_update_mode = 4
 
 [node name="Camera3D" type="Camera3D" parent="SubViewport" unique_id=1257892734]
+transform = Transform3D(1.0000002, 0, 0, 0, 0.8660251, 0.5000001, 0, -0.49999982, 0.86602557, 8, 6, 8)

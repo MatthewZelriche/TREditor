@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" uid="uid://b7kqm4wndrs0e" path="res://scenes/WindowResizeBorder.tscn" id="1_mvcll"]
 [ext_resource type="PackedScene" uid="uid://gnlntu2jvrkn" path="res://scenes/SidePanel.tscn" id="2_m7djw"]
 [ext_resource type="Script" uid="uid://02fgjr64h7kl" path="res://src/ui/viewport_area/MainViewportArea.cs" id="2_t5xp5"]
+[ext_resource type="Script" uid="uid://ddtiannuk6i5i" path="res://src/scene/GridShader.cs" id="3_gridsh"]
 
 [sub_resource type="Environment" id="Environment_otc8t"]
 background_mode = 1
@@ -117,5 +118,10 @@ text = "Grid: 2"
 
 [node name="WindowResizeFrame" parent="." unique_id=1682045731 instance=ExtResource("1_mvcll")]
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=561757900]
+[node name="World" type="Node3D" parent="." unique_id=1894965412]
+
+[node name="Grid" type="MeshInstance3D" parent="World" unique_id=502189041]
+script = ExtResource("3_gridsh")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="World" unique_id=561757900]
 environment = SubResource("Environment_otc8t")
