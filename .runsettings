@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <RunConfiguration>
+  </RunConfiguration>
+
+  <!-- GdUnit4-specific configuration -->
+  <GdUnit4>
+    <Parameters>--headless</Parameters>
+    <GodotConnectTimeout>60000</GodotConnectTimeout>
+    <CompileProcessTimeout>30000</CompileProcessTimeout>
+  </GdUnit4>
+</RunSettings>
