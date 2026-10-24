@@ -1,0 +1,95 @@
+using System;
+using System.IO;
+using Godot;
+
+public partial class App : Node
+{
+    // UI-related logic
+    private FileMenuController _fileMenuController = null!;
+    private AcceptDialog _errorDialog = null!;
+
+    // Document-related logic
+    public Document CurrentDocument { get; private set; } = new();
+    public string? CurrentDocumentPath { get; private set; }
+
+    // Plugin-handling logic (TODO)
+
+    // List of primary services (TODO)
+
+    public override void _Ready()
+    {
+        _fileMenuController = GetNode<FileMenuController>("UI/TitleBarArea/MenuBar/File");
+        _errorDialog = GetNode<AcceptDialog>("ErrorDialog");
+        _fileMenuController.NewRequested += NewDocument;
+        _fileMenuController.OpenRequested += TryLoadDocument;
+        _fileMenuController.SaveRequested += TrySaveDocument;
+        _fileMenuController.QuitRequested += OnQuitRequested;
+    }
+
+    // Starts a new, empty document.
+    public void NewDocument()
+    {
+        CurrentDocument = new Document();
+        CurrentDocumentPath = null;
+        _fileMenuController.SetDocumentPath(CurrentDocumentPath);
+    }
+
+    // Replaces the current document with the document loaded from path.
+    public void LoadDocument(string path)
+    {
+        Document document = Document.Deserialize(path);
+        CurrentDocument = document;
+        CurrentDocumentPath = path;
+        _fileMenuController.SetDocumentPath(CurrentDocumentPath);
+    }
+
+    // Saves the current document to path.
+    public void SaveDocument(string path)
+    {
+        CurrentDocument.Serialize(path);
+        CurrentDocumentPath = path;
+        _fileMenuController.SetDocumentPath(CurrentDocumentPath);
+    }
+
+    private void TryLoadDocument(string path)
+    {
+        try
+        {
+            LoadDocument(path);
+        }
+        catch (Exception exception) when (IsDocumentError(exception))
+        {
+            ShowError("File Error", "Could not open the document.", exception);
+        }
+    }
+
+    private void TrySaveDocument(string path)
+    {
+        try
+        {
+            SaveDocument(path);
+        }
+        catch (Exception exception) when (IsDocumentError(exception))
+        {
+            ShowError("File Error", "Could not save the document.", exception);
+        }
+    }
+
+    private void ShowError(string title, string summary, Exception exception)
+    {
+        GD.PushError(exception.ToString());
+        _errorDialog.Title = title;
+        _errorDialog.DialogText = $"{summary}\n\n{exception.Message}";
+        _errorDialog.PopupCentered();
+    }
+
+    private static bool IsDocumentError(Exception exception)
+    {
+        return exception is IOException or InvalidDataException or InvalidOperationException;
+    }
+
+    private void OnQuitRequested()
+    {
+        GetTree().Quit();
+    }
+}
