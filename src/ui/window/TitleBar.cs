@@ -101,9 +101,13 @@ public partial class TitleBar : PanelContainer
         GetTree().Quit();
     }
 
-    private static bool IsFullScreenMode(Window.ModeEnum currentMode) {
+    private static bool IsFullScreenMode(Window.ModeEnum currentMode)
+    {
         // Godot 4.7.2 bug: Maximized gets internally converted to Fullscreen when borderless=true
-        return currentMode is Window.ModeEnum.Maximized or Window.ModeEnum.Fullscreen or Window.ModeEnum.ExclusiveFullscreen;
+        return currentMode
+            is Window.ModeEnum.Maximized
+                or Window.ModeEnum.Fullscreen
+                or Window.ModeEnum.ExclusiveFullscreen;
     }
 
     private void UpdateMaximizeButton()

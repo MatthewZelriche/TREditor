@@ -99,7 +99,11 @@ public partial class FpsCameraController : Camera3D
         }
 
         _yaw -= motion.ScreenRelative.X * LookSensitivity;
-        _pitch = Mathf.Clamp(_pitch - motion.ScreenRelative.Y * LookSensitivity, MinPitch, MaxPitch);
+        _pitch = Mathf.Clamp(
+            _pitch - motion.ScreenRelative.Y * LookSensitivity,
+            MinPitch,
+            MaxPitch
+        );
         Rotation = new Vector3(_pitch, _yaw, 0f);
         _window?.SetInputAsHandled();
     }

@@ -1,5 +1,3 @@
 using Godot;
 
-public partial class AppViewport : SubViewportContainer
-{
-}
+public partial class AppViewport : SubViewportContainer { }

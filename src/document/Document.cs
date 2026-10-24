@@ -50,7 +50,9 @@ public partial class Document
             ["meshes"] = serializedMeshes,
         };
 
-        using Godot.FileAccess? file = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Write) ?? throw new IOException(
+        using Godot.FileAccess? file =
+            Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Write)
+            ?? throw new IOException(
                 $"Could not open document for writing: {Godot.FileAccess.GetOpenError()}."
             );
 
@@ -66,7 +68,9 @@ public partial class Document
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        using Godot.FileAccess? file = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read) ?? throw new IOException(
+        using Godot.FileAccess? file =
+            Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read)
+            ?? throw new IOException(
                 $"Could not open document for reading: {Godot.FileAccess.GetOpenError()}."
             );
 
@@ -92,8 +96,8 @@ public partial class Document
         if (formatVersion != CurrentFormatVersion)
         {
             throw new InvalidDataException(
-                $"Unsupported document format version {formatVersion}. " +
-                $"Expected version {CurrentFormatVersion}."
+                $"Unsupported document format version {formatVersion}. "
+                    + $"Expected version {CurrentFormatVersion}."
             );
         }
 
@@ -107,9 +111,11 @@ public partial class Document
         GodotDictionary serializedMeshes = meshesValue.AsGodotDictionary();
         foreach (Variant idValue in serializedMeshes.Keys)
         {
-            if (idValue.VariantType != Variant.Type.String ||
-                !Guid.TryParse(idValue.AsString(), out Guid id) ||
-                id == Guid.Empty)
+            if (
+                idValue.VariantType != Variant.Type.String
+                || !Guid.TryParse(idValue.AsString(), out Guid id)
+                || id == Guid.Empty
+            )
             {
                 throw new InvalidDataException($"'{idValue}' is not a valid mesh GUID.");
             }
@@ -117,13 +123,12 @@ public partial class Document
             Variant meshValue = serializedMeshes[idValue];
             if (meshValue.VariantType != Variant.Type.PackedByteArray)
             {
-                throw new InvalidDataException($"Mesh {id} does not contain binary half-edge data.");
+                throw new InvalidDataException(
+                    $"Mesh {id} does not contain binary half-edge data."
+                );
             }
 
-            if (!document.Meshes.TryAdd(
-                    id,
-                    TRMesh.FromSerializedData(meshValue.AsByteArray())
-                ))
+            if (!document.Meshes.TryAdd(id, TRMesh.FromSerializedData(meshValue.AsByteArray())))
             {
                 throw new InvalidDataException($"The document contains duplicate mesh GUID {id}.");
             }

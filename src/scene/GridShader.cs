@@ -2,15 +2,12 @@ using Godot;
 
 public partial class GridShader : MeshInstance3D
 {
-    private const string ShaderPath = "res://vendor/bgolus-grid-shader/pristine_major_minor_grid.gdshader";
+    private const string ShaderPath =
+        "res://vendor/bgolus-grid-shader/pristine_major_minor_grid.gdshader";
 
     public override void _Ready()
     {
-        Mesh = new QuadMesh
-        {
-            Size = new Vector2(2, 2),
-            Orientation = PlaneMesh.OrientationEnum.Z,
-        };
+        Mesh = new QuadMesh { Size = new Vector2(2, 2), Orientation = PlaneMesh.OrientationEnum.Z };
 
         Shader shader = GD.Load<Shader>(ShaderPath);
         if (shader == null)
