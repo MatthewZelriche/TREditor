@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using Godot;
 
 public partial class App : Node
@@ -29,6 +30,8 @@ public partial class App : Node
         _fileMenuController.OpenRequested += TryLoadDocument;
         _fileMenuController.SaveRequested += TrySaveDocument;
         _fileMenuController.QuitRequested += OnQuitRequested;
+
+        SetActiveTool(_toolRegistry.GetTool("Create Primitive"));
     }
 
     // Starts a new, empty document.
@@ -96,5 +99,27 @@ public partial class App : Node
     private void OnQuitRequested()
     {
         GetTree().Quit();
+    }
+
+    private void SetActiveTool(ToolBase? next)
+    {
+        if (ReferenceEquals(_activeTool, next))
+        {
+            return;
+        }
+
+        MainViewportArea mainViewportArea = GetNode<MainViewportArea>(
+            "UI/MainArea/Viewport/Container"
+        );
+        _activeTool?.Deactivate(mainViewportArea);
+        _activeTool = null;
+
+        if (next is null)
+        {
+            return;
+        }
+
+        next.Activate(mainViewportArea);
+        _activeTool = next;
     }
 }

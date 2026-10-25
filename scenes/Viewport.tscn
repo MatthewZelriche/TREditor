@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://bxyly1qoumhpc" path="res://src/ui/viewport_area/AppViewport.cs" id="1_ud3cq"]
 [ext_resource type="Script" uid="uid://c5fpscamctrl" path="res://src/ui/viewport_area/FpsCameraController.cs" id="2_fpscam"]
+[ext_resource type="Script" uid="uid://bj1sroxyrvqb" path="res://src/ui/viewport_area/AppSubViewport.cs" id="3_sub_viewport"]
 
 [node name="Viewport" type="SubViewportContainer" unique_id=580612485]
 anchors_preset = 15
@@ -18,6 +19,7 @@ script = ExtResource("1_ud3cq")
 handle_input_locally = false
 size = Vector2i(1152, 648)
 render_target_update_mode = 4
+script = ExtResource("3_sub_viewport")
 
 [node name="Camera3D" type="Camera3D" parent="SubViewport" unique_id=1257892734]
 transform = Transform3D(1.0000002, 0, 0, 0, 0.8660251, 0.5000001, 0, -0.49999982, 0.86602557, 8, 6, 8)

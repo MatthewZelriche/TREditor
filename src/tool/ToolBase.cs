@@ -4,9 +4,19 @@ public abstract class ToolBase
 {
     public abstract string Name { get; }
 
-    public virtual void Activate() { }
+    internal void Activate(MainViewportArea mainViewportArea)
+    {
+        OnActivate();
+        mainViewportArea.InputReceived += OnInputReceived;
+    }
 
-    public virtual void Deactivate() { }
+    internal void Deactivate(MainViewportArea mainViewportArea) { }
+
+    protected virtual void OnActivate() { }
+
+    protected virtual void OnDeactivate() { }
+
+    protected abstract void OnInputReceived(ViewportInputEvent @event);
 
     public virtual Control? CreateSettingsPanel()
     {

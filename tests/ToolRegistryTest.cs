@@ -38,17 +38,23 @@ public sealed class ToolRegistryTest
     private sealed class MoveTool : ToolBase
     {
         public override string Name => "Move";
+
+        protected override void OnInputReceived(ViewportInputEvent @event) { }
     }
 
     [TrTool]
     private sealed class ExtrudeTool : ToolBase
     {
         public override string Name => "Extrude";
+
+        protected override void OnInputReceived(ViewportInputEvent @event) { }
     }
 
     private sealed class UnregisteredTool : ToolBase
     {
         public override string Name => "Unregistered";
+
+        protected override void OnInputReceived(ViewportInputEvent @event) { }
     }
 
     private static ToolRegistry CreateRegistry()
