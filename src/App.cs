@@ -14,7 +14,8 @@ public partial class App : Node
 
     // Plugin-handling logic (TODO)
 
-    // List of primary services (TODO)
+    // List of primary services
+    private CommandStack _commands;
 
     public override void _Ready()
     {
