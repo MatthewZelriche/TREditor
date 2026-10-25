@@ -13,12 +13,16 @@ public partial class App : Node
     public string? CurrentDocumentPath { get; private set; }
 
     // Plugin-handling logic (TODO)
+    private readonly ToolRegistry _toolRegistry = new();
+    private ToolBase? _activeTool;
 
     // List of primary services
-    private CommandStack _commands;
+    private readonly CommandStack _commands = new();
 
     public override void _Ready()
     {
+        _toolRegistry.RegisterFrom(Assembly.GetExecutingAssembly());
+
         _fileMenuController = GetNode<FileMenuController>("UI/TitleBarArea/MenuBar/File");
         _errorDialog = GetNode<AcceptDialog>("ErrorDialog");
         _fileMenuController.NewRequested += NewDocument;
