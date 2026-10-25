@@ -1,6 +1,8 @@
 [gd_scene format=3 uid="uid://gnlntu2jvrkn"]
 
 [node name="SidePanel" type="PanelContainer" unique_id=368532754]
+offset_right = 240.0
+offset_bottom = 600.0
 
 [node name="MarginContainer" type="MarginContainer" parent="." unique_id=963408844]
 layout_mode = 2
@@ -12,12 +14,41 @@ theme_override_constants/margin_bottom = 2
 [node name="MainArea" type="VBoxContainer" parent="MarginContainer" unique_id=1239316694]
 layout_mode = 2
 
-[node name="Header" type="Label" parent="MarginContainer/MainArea" unique_id=1483726501]
+[node name="ToolListScroll" type="ScrollContainer" parent="MarginContainer/MainArea" unique_id=432262672]
+layout_mode = 2
+size_flags_vertical = 3
+size_flags_stretch_ratio = 2.0
+horizontal_scroll_mode = 0
+
+[node name="ToolList" type="VBoxContainer" parent="MarginContainer/MainArea/ToolListScroll" unique_id=809090277]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Header" type="Label" parent="MarginContainer/MainArea/ToolListScroll/ToolList" unique_id=843206081]
+layout_mode = 2
+text = "Tools"
+horizontal_alignment = 1
+
+[node name="CreatePrimitive" type="Button" parent="MarginContainer/MainArea/ToolListScroll/ToolList" unique_id=412045315]
+layout_mode = 2
+text = "Create Primitive"
+
+[node name="ToolSettingsScroll" type="ScrollContainer" parent="MarginContainer/MainArea" unique_id=409692583]
+layout_mode = 2
+size_flags_vertical = 3
+size_flags_stretch_ratio = 3.0
+horizontal_scroll_mode = 0
+
+[node name="ToolSettings" type="VBoxContainer" parent="MarginContainer/MainArea/ToolSettingsScroll" unique_id=1757226555]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Header" type="Label" parent="MarginContainer/MainArea/ToolSettingsScroll/ToolSettings" unique_id=1483726501]
 layout_mode = 2
 text = "Tool Settings"
 horizontal_alignment = 1
 
-[node name="EmptyState" type="Label" parent="MarginContainer/MainArea" unique_id=2091847362]
+[node name="EmptyState" type="Label" parent="MarginContainer/MainArea/ToolSettingsScroll/ToolSettings" unique_id=2091847362]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "No settings for active tool"
