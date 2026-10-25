@@ -10,7 +10,11 @@ public abstract class ToolBase
         mainViewportArea.InputReceived += OnInputReceived;
     }
 
-    internal void Deactivate(MainViewportArea mainViewportArea) { }
+    internal void Deactivate(MainViewportArea mainViewportArea)
+    {
+        mainViewportArea.InputReceived -= OnInputReceived;
+        OnDeactivate();
+    }
 
     protected virtual void OnActivate() { }
 

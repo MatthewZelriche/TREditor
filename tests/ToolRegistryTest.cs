@@ -11,8 +11,8 @@ public sealed class ToolRegistryTest
     {
         ToolRegistry registry = CreateRegistry();
 
-        AssertThat(registry.GetTool("Move").GetType()).IsEqual(typeof(MoveTool));
-        AssertThat(registry.GetTool("Extrude").GetType()).IsEqual(typeof(ExtrudeTool));
+        AssertThat(registry.GetTool<MoveTool>().GetType()).IsEqual(typeof(MoveTool));
+        AssertThat(registry.GetTool<ExtrudeTool>().GetType()).IsEqual(typeof(ExtrudeTool));
     }
 
     [TestCase]
@@ -20,7 +20,10 @@ public sealed class ToolRegistryTest
     {
         ToolRegistry registry = CreateRegistry();
 
-        AssertThat(registry.Tools.ContainsKey("Unregistered")).IsFalse();
+        bool found = registry.TryGetTool(out UnregisteredTool? tool);
+
+        AssertThat(found).IsFalse();
+        AssertThat(tool).IsNull();
     }
 
     [TestCase]
@@ -28,10 +31,19 @@ public sealed class ToolRegistryTest
     {
         ToolRegistry registry = CreateRegistry();
 
-        bool found = registry.TryGetTool("Extrude", out ToolBase? tool);
+        bool found = registry.TryGetTool(out ExtrudeTool? tool);
 
         AssertThat(found).IsTrue();
         AssertThat(tool?.GetType()).IsEqual(typeof(ExtrudeTool));
+    }
+
+    [TestCase]
+    public void AllowsToolsWithTheSameDisplayName()
+    {
+        ToolRegistry registry = CreateRegistry();
+
+        AssertThat(registry.GetTool<MoveTool>().Name).IsEqual("Move");
+        AssertThat(registry.GetTool<AlternateMoveTool>().Name).IsEqual("Move");
     }
 
     [TrTool]
@@ -46,6 +58,14 @@ public sealed class ToolRegistryTest
     private sealed class ExtrudeTool : ToolBase
     {
         public override string Name => "Extrude";
+
+        protected override void OnInputReceived(ViewportInputEvent @event) { }
+    }
+
+    [TrTool]
+    private sealed class AlternateMoveTool : ToolBase
+    {
+        public override string Name => "Move";
 
         protected override void OnInputReceived(ViewportInputEvent @event) { }
     }

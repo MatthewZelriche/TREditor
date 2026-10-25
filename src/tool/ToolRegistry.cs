@@ -5,9 +5,7 @@ using System.Reflection;
 // Discovers and registers ToolBase classes marked with TrToolAttribute.
 public sealed class ToolRegistry
 {
-    private readonly Dictionary<string, ToolBase> _tools = new(StringComparer.Ordinal);
-
-    public IReadOnlyDictionary<string, ToolBase> Tools => _tools;
+    private readonly Dictionary<Type, ToolBase> _tools = [];
 
     public void RegisterFrom(Assembly assembly)
     {
@@ -35,24 +33,43 @@ public sealed class ToolRegistry
                 );
             }
 
-            if (!_tools.TryAdd(tool.Name, tool))
+            if (!_tools.TryAdd(type, tool))
             {
                 throw new InvalidOperationException(
-                    $"A tool named '{tool.Name}' is already registered."
+                    $"Tool type '{type.FullName}' is already registered."
                 );
             }
         }
     }
 
-    public bool TryGetTool(string name, out ToolBase? tool)
+    public bool TryGetTool(Type toolType, out ToolBase? tool)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return _tools.TryGetValue(name, out tool);
+        ArgumentNullException.ThrowIfNull(toolType);
+        return _tools.TryGetValue(toolType, out tool);
     }
 
-    public ToolBase GetTool(string name)
+    public bool TryGetTool<TTool>(out TTool? tool)
+        where TTool : ToolBase
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return _tools[name];
+        if (TryGetTool(typeof(TTool), out ToolBase? registeredTool))
+        {
+            tool = (TTool)registeredTool!;
+            return true;
+        }
+
+        tool = null;
+        return false;
+    }
+
+    public ToolBase GetTool(Type toolType)
+    {
+        ArgumentNullException.ThrowIfNull(toolType);
+        return _tools[toolType];
+    }
+
+    public TTool GetTool<TTool>()
+        where TTool : ToolBase
+    {
+        return (TTool)GetTool(typeof(TTool));
     }
 }

@@ -41,7 +41,7 @@ public partial class App : Node
         _fileMenuController.QuitRequested += OnQuitRequested;
 
         InitializeSelectionModeButtons();
-        SetActiveTool(_toolRegistry.GetTool("Create Primitive"));
+        SetActiveTool(_toolRegistry.GetTool<PrimitiveTool>());
     }
 
     private void InitializeSelectionModeButtons()
