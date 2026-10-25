@@ -5,9 +5,18 @@ using Godot;
 
 public partial class App : Node
 {
+    public enum SelectionMode
+    {
+        Object,
+        Vertex,
+        Edge,
+        Face,
+    }
+
     // UI-related logic
     private FileMenuController _fileMenuController = null!;
     private AcceptDialog _errorDialog = null!;
+    public SelectionMode CurrentSelectionMode { get; private set; } = SelectionMode.Object;
 
     // Document-related logic
     public Document CurrentDocument { get; private set; } = new();
@@ -31,7 +40,32 @@ public partial class App : Node
         _fileMenuController.SaveRequested += TrySaveDocument;
         _fileMenuController.QuitRequested += OnQuitRequested;
 
+        InitializeSelectionModeButtons();
         SetActiveTool(_toolRegistry.GetTool("Create Primitive"));
+    }
+
+    private void InitializeSelectionModeButtons()
+    {
+        foreach (SelectionMode mode in Enum.GetValues<SelectionMode>())
+        {
+            Button button = GetSelectionModeButton(mode);
+            button.Pressed += () => SetSelectionMode(mode);
+        }
+        SetSelectionMode(SelectionMode.Object);
+    }
+
+    private void SetSelectionMode(SelectionMode mode)
+    {
+        GetSelectionModeButton(CurrentSelectionMode).ButtonPressed = false;
+        CurrentSelectionMode = mode;
+        GetSelectionModeButton(CurrentSelectionMode).ButtonPressed = true;
+    }
+
+    private Button GetSelectionModeButton(SelectionMode mode)
+    {
+        const string buttonContainerPath =
+            "UI/MainArea/TopSettingsBar/MarginContainer/HBoxContainer";
+        return GetNode<Button>($"{buttonContainerPath}/{mode}");
     }
 
     // Starts a new, empty document.
