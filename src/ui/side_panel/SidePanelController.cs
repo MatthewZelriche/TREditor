@@ -8,11 +8,21 @@ public partial class SidePanelController : PanelContainer
     public event Action<Type>? ToolSelected;
 
     private VBoxContainer _toolButtons = null!;
+    private VBoxContainer _toolSettingsContent = null!;
+    private Label _emptySettingsState = null!;
+
+    public Control? CurrentToolSettings { get; private set; }
 
     public override void _Ready()
     {
         _toolButtons = GetNode<VBoxContainer>(
             "MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons"
+        );
+        _toolSettingsContent = GetNode<VBoxContainer>(
+            "MarginContainer/MainArea/ToolSettingsScroll/ToolSettings/Content"
+        );
+        _emptySettingsState = GetNode<Label>(
+            "MarginContainer/MainArea/ToolSettingsScroll/ToolSettings/EmptyState"
         );
     }
 
@@ -35,6 +45,22 @@ public partial class SidePanelController : PanelContainer
             Button button = new() { Text = tool.Name };
             button.Pressed += () => ToolSelected?.Invoke(toolType);
             _toolButtons.AddChild(button);
+        }
+    }
+
+    public void SetToolSettings(Control? settingsPanel)
+    {
+        if (CurrentToolSettings is not null)
+        {
+            _toolSettingsContent.RemoveChild(CurrentToolSettings);
+            CurrentToolSettings.QueueFree();
+        }
+
+        CurrentToolSettings = settingsPanel;
+        _emptySettingsState.Visible = settingsPanel is null;
+        if (settingsPanel is not null)
+        {
+            _toolSettingsContent.AddChild(settingsPanel);
         }
     }
 }

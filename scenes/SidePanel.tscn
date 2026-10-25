@@ -55,3 +55,7 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "No settings for active tool"
 horizontal_alignment = 1
+
+[node name="Content" type="VBoxContainer" parent="MarginContainer/MainArea/ToolSettingsScroll/ToolSettings"]
+layout_mode = 2
+size_flags_horizontal = 3

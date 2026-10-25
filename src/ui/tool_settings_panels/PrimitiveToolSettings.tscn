@@ -1,0 +1,114 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://cx8lh0klpvfsg" path="res://src/ui/tool_settings_panels/PrimitiveToolSettings.cs" id="1_settings"]
+
+[node name="PrimitiveToolSettings" type="VBoxContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+script = ExtResource("1_settings")
+
+[node name="PrimitiveTypeLabel" type="Label" parent="."]
+layout_mode = 2
+text = "Primitive Type"
+
+[node name="PrimitiveType" type="OptionButton" parent="."]
+layout_mode = 2
+
+[node name="BoxSettings" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Header" type="Label" parent="BoxSettings"]
+layout_mode = 2
+text = "Box Parameters"
+
+[node name="Parameters" type="GridContainer" parent="BoxSettings"]
+layout_mode = 2
+columns = 2
+
+[node name="SizeXLabel" type="Label" parent="BoxSettings/Parameters"]
+layout_mode = 2
+text = "Size X"
+
+[node name="SizeX" type="SpinBox" parent="BoxSettings/Parameters"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 0.01
+max_value = 1000.0
+step = 0.1
+value = 1.0
+
+[node name="SizeYLabel" type="Label" parent="BoxSettings/Parameters"]
+layout_mode = 2
+text = "Size Y"
+
+[node name="SizeY" type="SpinBox" parent="BoxSettings/Parameters"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 0.01
+max_value = 1000.0
+step = 0.1
+value = 1.0
+
+[node name="SizeZLabel" type="Label" parent="BoxSettings/Parameters"]
+layout_mode = 2
+text = "Size Z"
+
+[node name="SizeZ" type="SpinBox" parent="BoxSettings/Parameters"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 0.01
+max_value = 1000.0
+step = 0.1
+value = 1.0
+
+[node name="CylinderSettings" type="VBoxContainer" parent="."]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Header" type="Label" parent="CylinderSettings"]
+layout_mode = 2
+text = "Cylinder Parameters"
+
+[node name="Parameters" type="GridContainer" parent="CylinderSettings"]
+layout_mode = 2
+columns = 2
+
+[node name="RadiusLabel" type="Label" parent="CylinderSettings/Parameters"]
+layout_mode = 2
+text = "Radius"
+
+[node name="Radius" type="SpinBox" parent="CylinderSettings/Parameters"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 0.01
+max_value = 1000.0
+step = 0.1
+value = 1.0
+
+[node name="HeightLabel" type="Label" parent="CylinderSettings/Parameters"]
+layout_mode = 2
+text = "Height"
+
+[node name="Height" type="SpinBox" parent="CylinderSettings/Parameters"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 0.01
+max_value = 1000.0
+step = 0.1
+value = 2.0
+
+[node name="RadialSegmentsLabel" type="Label" parent="CylinderSettings/Parameters"]
+layout_mode = 2
+text = "Radial Segments"
+
+[node name="RadialSegments" type="SpinBox" parent="CylinderSettings/Parameters"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 3.0
+max_value = 256.0
+step = 1.0
+value = 16.0
+rounded = true

@@ -160,9 +160,19 @@ public partial class App : Node
         MainViewportArea mainViewportArea = GetNode<MainViewportArea>(
             "UI/MainArea/Viewport/Container"
         );
-        _activeTool?.Deactivate(mainViewportArea);
+        if (_activeTool is not null)
+        {
+            _activeTool.Deactivate(mainViewportArea);
+            if (_sidePanelController.CurrentToolSettings is not null)
+            {
+                _activeTool.DetachSettingsPanel(_sidePanelController.CurrentToolSettings);
+            }
+        }
+
         _activeTool = null;
 
+        Control? nextSettings = next.CreateSettingsPanel();
+        _sidePanelController.SetToolSettings(nextSettings);
         next.Activate(mainViewportArea);
         _activeTool = next;
     }

@@ -29,4 +29,6 @@ public abstract class ToolBase
     {
         return null;
     }
+
+    public virtual void DetachSettingsPanel(Control settingsPanel) { }
 }
