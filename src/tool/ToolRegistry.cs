@@ -72,4 +72,15 @@ public sealed class ToolRegistry
     {
         return (TTool)GetTool(typeof(TTool));
     }
+
+    public IEnumerable<ToolBase> GetToolsForMode(SelectionMode selectionMode)
+    {
+        foreach (ToolBase tool in _tools.Values)
+        {
+            if ((tool.SupportedModes & selectionMode) == selectionMode)
+            {
+                yield return tool;
+            }
+        }
+    }
 }

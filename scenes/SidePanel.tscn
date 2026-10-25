@@ -1,8 +1,11 @@
-[gd_scene format=3 uid="uid://gnlntu2jvrkn"]
+[gd_scene load_steps=2 format=3 uid="uid://gnlntu2jvrkn"]
+
+[ext_resource type="Script" uid="uid://blqg0o2y0bfmc" path="res://src/ui/side_panel/SidePanelController.cs" id="1_side_panel"]
 
 [node name="SidePanel" type="PanelContainer" unique_id=368532754]
 offset_right = 240.0
 offset_bottom = 600.0
+script = ExtResource("1_side_panel")
 
 [node name="MarginContainer" type="MarginContainer" parent="." unique_id=963408844]
 layout_mode = 2
@@ -29,9 +32,8 @@ layout_mode = 2
 text = "Tools"
 horizontal_alignment = 1
 
-[node name="CreatePrimitive" type="Button" parent="MarginContainer/MainArea/ToolListScroll/ToolList" unique_id=412045315]
+[node name="ToolButtons" type="VBoxContainer" parent="MarginContainer/MainArea/ToolListScroll/ToolList"]
 layout_mode = 2
-text = "Create Primitive"
 
 [node name="ToolSettingsScroll" type="ScrollContainer" parent="MarginContainer/MainArea" unique_id=409692583]
 layout_mode = 2

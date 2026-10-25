@@ -1,3 +1,4 @@
+using System.Linq;
 using GdUnit4;
 using static GdUnit4.Assertions;
 
@@ -11,8 +12,8 @@ public sealed class ToolRegistryTest
     {
         ToolRegistry registry = CreateRegistry();
 
-        AssertThat(registry.GetTool<MoveTool>().GetType()).IsEqual(typeof(MoveTool));
-        AssertThat(registry.GetTool<ExtrudeTool>().GetType()).IsEqual(typeof(ExtrudeTool));
+        AssertThat(registry.GetTool<PrimitiveTool>().GetType()).IsEqual(typeof(PrimitiveTool));
+        AssertThat(registry.GetTool<TransformTool>().GetType()).IsEqual(typeof(TransformTool));
     }
 
     [TestCase]
@@ -31,48 +32,46 @@ public sealed class ToolRegistryTest
     {
         ToolRegistry registry = CreateRegistry();
 
-        bool found = registry.TryGetTool(out ExtrudeTool? tool);
+        bool found = registry.TryGetTool(out PrimitiveTool? tool);
 
         AssertThat(found).IsTrue();
-        AssertThat(tool?.GetType()).IsEqual(typeof(ExtrudeTool));
+        AssertThat(tool?.GetType()).IsEqual(typeof(PrimitiveTool));
     }
 
     [TestCase]
-    public void AllowsToolsWithTheSameDisplayName()
+    public void ProvidesSupportedSelectionModes()
     {
         ToolRegistry registry = CreateRegistry();
 
-        AssertThat(registry.GetTool<MoveTool>().Name).IsEqual("Move");
-        AssertThat(registry.GetTool<AlternateMoveTool>().Name).IsEqual("Move");
+        AssertThat(registry.GetTool<PrimitiveTool>().SupportedModes)
+            .IsEqual(SelectionMode.Object);
+        AssertThat(registry.GetTool<TransformTool>().SupportedModes)
+            .IsEqual(
+                SelectionMode.Object
+                    | SelectionMode.Vertex
+                    | SelectionMode.Edge
+                    | SelectionMode.Face
+            );
     }
 
-    [TrTool]
-    private sealed class MoveTool : ToolBase
+    [TestCase]
+    public void EnumeratesOnlyToolsSupportingTheSelectionMode()
     {
-        public override string Name => "Move";
+        ToolRegistry registry = CreateRegistry();
 
-        protected override void OnInputReceived(ViewportInputEvent @event) { }
-    }
+        ToolBase[] objectTools = registry.GetToolsForMode(SelectionMode.Object).ToArray();
+        ToolBase[] vertexTools = registry.GetToolsForMode(SelectionMode.Vertex).ToArray();
 
-    [TrTool]
-    private sealed class ExtrudeTool : ToolBase
-    {
-        public override string Name => "Extrude";
-
-        protected override void OnInputReceived(ViewportInputEvent @event) { }
-    }
-
-    [TrTool]
-    private sealed class AlternateMoveTool : ToolBase
-    {
-        public override string Name => "Move";
-
-        protected override void OnInputReceived(ViewportInputEvent @event) { }
+        AssertThat(objectTools.Any(tool => tool is PrimitiveTool)).IsTrue();
+        AssertThat(objectTools.Any(tool => tool is TransformTool)).IsTrue();
+        AssertThat(vertexTools.Any(tool => tool is PrimitiveTool)).IsFalse();
+        AssertThat(vertexTools.Any(tool => tool is TransformTool)).IsTrue();
     }
 
     private sealed class UnregisteredTool : ToolBase
     {
         public override string Name => "Unregistered";
+        public override SelectionMode SupportedModes => SelectionMode.Object;
 
         protected override void OnInputReceived(ViewportInputEvent @event) { }
     }

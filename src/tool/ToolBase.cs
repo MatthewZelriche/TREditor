@@ -3,6 +3,9 @@ using Godot;
 public abstract class ToolBase
 {
     public abstract string Name { get; }
+    public abstract SelectionMode SupportedModes { get; }
+    protected static SelectionMode AllSelectionModes =>
+        SelectionMode.Object | SelectionMode.Vertex | SelectionMode.Edge | SelectionMode.Face;
 
     internal void Activate(MainViewportArea mainViewportArea)
     {

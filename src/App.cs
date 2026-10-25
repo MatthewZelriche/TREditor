@@ -3,18 +3,20 @@ using System.IO;
 using System.Reflection;
 using Godot;
 
+[Flags]
+public enum SelectionMode
+{
+    Object = 1 << 0,
+    Vertex = 1 << 1,
+    Edge = 1 << 2,
+    Face = 1 << 3,
+}
+
 public partial class App : Node
 {
-    public enum SelectionMode
-    {
-        Object,
-        Vertex,
-        Edge,
-        Face,
-    }
-
     // UI-related logic
     private FileMenuController _fileMenuController = null!;
+    private SidePanelController _sidePanelController = null!;
     private AcceptDialog _errorDialog = null!;
     public SelectionMode CurrentSelectionMode { get; private set; } = SelectionMode.Object;
 
@@ -34,11 +36,13 @@ public partial class App : Node
         _toolRegistry.RegisterFrom(Assembly.GetExecutingAssembly());
 
         _fileMenuController = GetNode<FileMenuController>("UI/TitleBarArea/MenuBar/File");
+        _sidePanelController = GetNode<SidePanelController>("UI/MainArea/Viewport/SidePanel");
         _errorDialog = GetNode<AcceptDialog>("ErrorDialog");
         _fileMenuController.NewRequested += NewDocument;
         _fileMenuController.OpenRequested += TryLoadDocument;
         _fileMenuController.SaveRequested += TrySaveDocument;
         _fileMenuController.QuitRequested += OnQuitRequested;
+        _sidePanelController.ToolSelected += OnToolSelected;
 
         InitializeSelectionModeButtons();
         SetActiveTool(_toolRegistry.GetTool<PrimitiveTool>());
@@ -59,6 +63,17 @@ public partial class App : Node
         GetSelectionModeButton(CurrentSelectionMode).ButtonPressed = false;
         CurrentSelectionMode = mode;
         GetSelectionModeButton(CurrentSelectionMode).ButtonPressed = true;
+
+        if (
+            _activeTool is not null
+            && (_activeTool.SupportedModes & CurrentSelectionMode) != CurrentSelectionMode
+        )
+        {
+            // Default tool for all modes
+            SetActiveTool(_toolRegistry.GetTool<TransformTool>());
+        }
+
+        _sidePanelController.SetTools(_toolRegistry.GetToolsForMode(CurrentSelectionMode));
     }
 
     private Button GetSelectionModeButton(SelectionMode mode)
@@ -135,7 +150,7 @@ public partial class App : Node
         GetTree().Quit();
     }
 
-    private void SetActiveTool(ToolBase? next)
+    private void SetActiveTool(ToolBase next)
     {
         if (ReferenceEquals(_activeTool, next))
         {
@@ -148,12 +163,12 @@ public partial class App : Node
         _activeTool?.Deactivate(mainViewportArea);
         _activeTool = null;
 
-        if (next is null)
-        {
-            return;
-        }
-
         next.Activate(mainViewportArea);
         _activeTool = next;
+    }
+
+    private void OnToolSelected(Type toolType)
+    {
+        SetActiveTool(_toolRegistry.GetTool(toolType));
     }
 }
