@@ -11,6 +11,15 @@ public partial class AppSubViewport : SubViewport
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        _appViewport.BroadcastInput(new ViewportInputEvent(GetCamera3D(), @event));
+        Ray? ray = null;
+        if (@event is InputEventMouse mouseEvent && GetCamera3D() is { } camera)
+        {
+            ray = new Ray(
+                camera.ProjectRayOrigin(mouseEvent.Position),
+                camera.ProjectRayNormal(mouseEvent.Position)
+            );
+        }
+
+        _appViewport.BroadcastInput(new ViewportInputEvent(ray, @event));
     }
 }
