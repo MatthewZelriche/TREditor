@@ -29,7 +29,7 @@ public partial class App : Node
     private ToolBase? _activeTool;
 
     // List of primary services
-    private readonly CommandStack _commands = new();
+    private CommandStack _commands = null!;
     private Services _services = null!;
 
     public override void _Ready()
@@ -46,7 +46,12 @@ public partial class App : Node
         _sidePanelController.ToolSelected += OnToolSelected;
 
         // Initialize Services
-        _services = new();
+        _commands = new CommandStack(CurrentDocument);
+        _services = new Services(
+            _commands,
+            CurrentDocument,
+            GetNode<Node3D>("%World")
+        );
 
         InitializeSelectionModeButtons();
         SetActiveTool(_toolRegistry.GetTool<PrimitiveTool>());
@@ -90,17 +95,21 @@ public partial class App : Node
     // Starts a new, empty document.
     public void NewDocument()
     {
-        CurrentDocument = new Document();
-        CurrentDocumentPath = null;
-        _fileMenuController.SetDocumentPath(CurrentDocumentPath);
+        SetDocument(new Document(), null);
     }
 
     // Replaces the current document with the document loaded from path.
     public void LoadDocument(string path)
     {
         Document document = Document.Deserialize(path);
+        SetDocument(document, path);
+    }
+
+    private void SetDocument(Document document, string? path)
+    {
         CurrentDocument = document;
         CurrentDocumentPath = path;
+        _services.SetDocument(document);
         _fileMenuController.SetDocumentPath(CurrentDocumentPath);
     }
 

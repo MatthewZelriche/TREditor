@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Godot;
+using TREditor.GDExtension;
 
 [TrTool]
 class PrimitiveTool : ToolBase
@@ -35,13 +36,34 @@ class PrimitiveTool : ToolBase
 
     protected override void OnInputReceived(ViewportInputEvent @event)
     {
-        if (@event.Ray is not { } ray)
+        if (
+            @event.InputEvent
+                is not InputEventMouseButton
+                {
+                    ButtonIndex: MouseButton.Left,
+                    Pressed: true,
+                }
+            || @event.Ray is not { } ray
+        )
         {
             return;
         }
 
-        HitResult? hit = _services.pickingService.PickObject(ray);
-        GD.Print("Primitive: ", hit);
+        if (_services.pickingService.PickObject(ray) is not { } hit)
+        {
+            return;
+        }
+
+        TRMesh mesh = _options.Primitive switch
+        {
+            PrimitiveToolSettings.PrimitiveKind.Box => TRMesh.CreateBox(_options.Box),
+            PrimitiveToolSettings.PrimitiveKind.Cylinder => TRMesh.CreateCylinder(
+                _options.Cylinder
+            ),
+            _ => throw new UnreachableException(),
+        };
+        Transform3D transform = new(Basis.Identity, hit.Position);
+        _services.commandStack.Execute(new AddMeshCommand(mesh, transform));
     }
 
     private void OnSettingsChanged(PrimitiveToolOptions options)

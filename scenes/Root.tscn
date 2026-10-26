@@ -150,9 +150,13 @@ text = "Grid: 2"
 [node name="WindowResizeFrame" parent="." unique_id=1682045731 instance=ExtResource("1_mvcll")]
 
 [node name="World" type="Node3D" parent="." unique_id=1894965412]
+unique_name_in_owner = true
 
 [node name="Grid" type="MeshInstance3D" parent="World" unique_id=502189041]
 script = ExtResource("3_gridsh")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="World" unique_id=561757900]
 environment = SubResource("Environment_otc8t")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="World" unique_id=2017202986]
+transform = Transform3D(0.9718868, 0.1597189, -0.17299102, 0, 0.7347296, 0.6783601, 0.23544855, -0.65928924, 0.714074, 0, 0, 0)

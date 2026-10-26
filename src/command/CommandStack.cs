@@ -6,6 +6,13 @@ public sealed class CommandStack
 {
     private readonly Stack<Command> _undoStack = new();
     private readonly Stack<Command> _redoStack = new();
+    private Document _document;
+
+    public CommandStack(Document document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        _document = document;
+    }
 
     public bool CanUndo => _undoStack.Count > 0;
 
@@ -19,7 +26,7 @@ public sealed class CommandStack
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        command.Execute();
+        command.Execute(_document);
         _undoStack.Push(command);
         _redoStack.Clear();
     }
@@ -32,7 +39,7 @@ public sealed class CommandStack
         }
 
         Command command = _undoStack.Peek();
-        command.Undo();
+        command.Undo(_document);
         _undoStack.Pop();
         _redoStack.Push(command);
         return true;
@@ -46,10 +53,22 @@ public sealed class CommandStack
         }
 
         Command command = _redoStack.Peek();
-        command.Execute();
+        command.Execute(_document);
         _redoStack.Pop();
         _undoStack.Push(command);
         return true;
+    }
+
+    public void SetDocument(Document document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (ReferenceEquals(_document, document))
+        {
+            return;
+        }
+
+        Clear();
+        _document = document;
     }
 
     public void Clear()

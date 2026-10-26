@@ -5,16 +5,38 @@ using Godot;
 using TREditor.GDExtension;
 using GodotDictionary = Godot.Collections.Dictionary;
 
+public readonly record struct DocumentMesh(TRMesh Mesh, Transform3D Transform);
+
+public enum DocumentMeshChangeKind
+{
+    Added,
+    Removed,
+    Geometry,
+    Transform,
+}
+
+public readonly record struct DocumentMeshChange(Guid MeshId, DocumentMeshChangeKind Kind);
+
 // The persistent, authoritative state of an editor scene.
 public partial class Document
 {
     private const int CurrentFormatVersion = 1;
 
     // All live TRMesh resources in the scene, keyed by their stable identifiers.
-    private Dictionary<Guid, TRMesh> Meshes { get; } = [];
+    private Dictionary<Guid, DocumentMesh> Meshes { get; } = [];
+    public event Action<DocumentMeshChange>? MeshChanged;
+
+    public int MeshCount => Meshes.Count;
 
     // Adds a mesh and returns the identifier assigned to it.
-    public Guid AddMesh(TRMesh mesh)
+    public Guid AddMesh(TRMesh mesh, Transform3D transform)
+    {
+        Guid id = Guid.NewGuid();
+        AddMesh(id, mesh, transform);
+        return id;
+    }
+
+    internal void AddMesh(Guid id, TRMesh mesh, Transform3D transform)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         if (!mesh.IsValid)
@@ -22,15 +44,57 @@ public partial class Document
             throw new ArgumentException("The resource must be a live TRMesh.", nameof(mesh));
         }
 
-        Guid id = Guid.NewGuid();
-        Meshes.Add(id, mesh);
-        return id;
+        Meshes.Add(id, new DocumentMesh(mesh, transform));
+        MeshChanged?.Invoke(new DocumentMeshChange(id, DocumentMeshChangeKind.Added));
+    }
+
+    public bool RemoveMesh(Guid id)
+    {
+        if (!Meshes.Remove(id))
+        {
+            return false;
+        }
+
+        MeshChanged?.Invoke(new DocumentMeshChange(id, DocumentMeshChangeKind.Removed));
+        return true;
     }
 
     // Gets the mesh with the specified identifier.
     public TRMesh GetMesh(Guid id)
     {
+        return Meshes[id].Mesh;
+    }
+
+    public Transform3D GetMeshTransform(Guid id)
+    {
+        return Meshes[id].Transform;
+    }
+
+    public void SetMeshTransform(Guid id, Transform3D transform)
+    {
+        DocumentMesh mesh = Meshes[id];
+        Meshes[id] = mesh with { Transform = transform };
+        MeshChanged?.Invoke(new DocumentMeshChange(id, DocumentMeshChangeKind.Transform));
+    }
+
+    public void MarkMeshGeometryDirty(Guid id)
+    {
+        if (!Meshes.ContainsKey(id))
+        {
+            throw new KeyNotFoundException($"The document does not contain mesh {id}.");
+        }
+
+        MeshChanged?.Invoke(new DocumentMeshChange(id, DocumentMeshChangeKind.Geometry));
+    }
+
+    internal DocumentMesh GetDocumentMesh(Guid id)
+    {
         return Meshes[id];
+    }
+
+    public IEnumerable<KeyValuePair<Guid, DocumentMesh>> GetMeshes()
+    {
+        return Meshes;
     }
 
     // Serializes this document to path.
@@ -39,9 +103,13 @@ public partial class Document
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
         GodotDictionary serializedMeshes = [];
-        foreach ((Guid id, TRMesh mesh) in Meshes)
+        foreach ((Guid id, DocumentMesh mesh) in Meshes)
         {
-            serializedMeshes[id.ToString("D")] = mesh.Serialize();
+            serializedMeshes[id.ToString("D")] = new GodotDictionary
+            {
+                ["data"] = mesh.Mesh.Serialize(),
+                ["transform"] = mesh.Transform,
+            };
         }
 
         GodotDictionary serializedDocument = new()
@@ -121,20 +189,47 @@ public partial class Document
             }
 
             Variant meshValue = serializedMeshes[idValue];
-            if (meshValue.VariantType != Variant.Type.PackedByteArray)
+            if (meshValue.VariantType != Variant.Type.Dictionary)
+            {
+                throw new InvalidDataException($"Mesh {id} is not a dictionary.");
+            }
+
+            GodotDictionary serializedMesh = meshValue.AsGodotDictionary();
+            Variant dataValue = GetRequiredMeshValue(serializedMesh, "data", id);
+            if (dataValue.VariantType != Variant.Type.PackedByteArray)
             {
                 throw new InvalidDataException(
                     $"Mesh {id} does not contain binary half-edge data."
                 );
             }
 
-            if (!document.Meshes.TryAdd(id, TRMesh.FromSerializedData(meshValue.AsByteArray())))
+            Variant transformValue = GetRequiredMeshValue(serializedMesh, "transform", id);
+            if (transformValue.VariantType != Variant.Type.Transform3D)
+            {
+                throw new InvalidDataException($"Mesh {id} does not contain a valid transform.");
+            }
+
+            DocumentMesh mesh = new(
+                TRMesh.FromSerializedData(dataValue.AsByteArray()),
+                transformValue.AsTransform3D()
+            );
+            if (!document.Meshes.TryAdd(id, mesh))
             {
                 throw new InvalidDataException($"The document contains duplicate mesh GUID {id}.");
             }
         }
 
         return document;
+    }
+
+    private static Variant GetRequiredMeshValue(GodotDictionary serializedMesh, string key, Guid id)
+    {
+        if (!serializedMesh.TryGetValue(key, out Variant value))
+        {
+            throw new InvalidDataException($"Mesh {id} is missing '{key}'.");
+        }
+
+        return value;
     }
 
     private static Variant GetRequiredValue(GodotDictionary dictionary, string key)

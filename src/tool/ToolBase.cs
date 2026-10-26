@@ -10,9 +10,9 @@ public abstract class ToolBase
 
     internal void Activate(MainViewportArea mainViewportArea, Services services)
     {
+        _services = services;
         OnActivate();
         mainViewportArea.InputReceived += OnInputReceived;
-        _services = services;
     }
 
     internal void Deactivate(MainViewportArea mainViewportArea)

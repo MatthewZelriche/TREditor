@@ -9,11 +9,13 @@ public sealed class CommandStackTest
     [TestCase]
     public void ExecutesUndoesAndRedoesCommands()
     {
-        CommandStack stack = new();
+        Document document = new();
+        CommandStack stack = new(document);
         TestCommand command = new();
 
         stack.Execute(command);
         AssertThat(command.Value).IsEqual(1);
+        AssertThat(ReferenceEquals(command.LastDocument, document)).IsTrue();
         AssertThat(stack.CanUndo).IsTrue();
         AssertThat(stack.CanRedo).IsFalse();
 
@@ -31,7 +33,7 @@ public sealed class CommandStackTest
     [TestCase]
     public void ExecutesCommandsInStackOrder()
     {
-        CommandStack stack = new();
+        CommandStack stack = new(new Document());
         TestCommand first = new();
         TestCommand second = new();
 
@@ -46,7 +48,7 @@ public sealed class CommandStackTest
     [TestCase]
     public void NewCommandClearsRedoHistory()
     {
-        CommandStack stack = new();
+        CommandStack stack = new(new Document());
 
         stack.Execute(new TestCommand());
         stack.Undo();
@@ -59,7 +61,7 @@ public sealed class CommandStackTest
     [TestCase]
     public void EmptyOperationsDoNothing()
     {
-        CommandStack stack = new();
+        CommandStack stack = new(new Document());
 
         AssertThat(stack.Undo()).IsFalse();
         AssertThat(stack.Redo()).IsFalse();
@@ -68,7 +70,7 @@ public sealed class CommandStackTest
     [TestCase]
     public void ClearDropsAllHistory()
     {
-        CommandStack stack = new();
+        CommandStack stack = new(new Document());
 
         stack.Execute(new TestCommand());
         stack.Undo();
@@ -80,17 +82,38 @@ public sealed class CommandStackTest
         AssertThat(stack.RedoCount).IsEqual(0);
     }
 
+    [TestCase]
+    public void ChangingDocumentClearsHistoryAndTargetsNewDocument()
+    {
+        Document firstDocument = new();
+        Document secondDocument = new();
+        CommandStack stack = new(firstDocument);
+        stack.Execute(new TestCommand());
+
+        stack.SetDocument(secondDocument);
+
+        AssertThat(stack.CanUndo).IsFalse();
+        AssertThat(stack.CanRedo).IsFalse();
+
+        TestCommand command = new();
+        stack.Execute(command);
+        AssertThat(ReferenceEquals(command.LastDocument, secondDocument)).IsTrue();
+    }
+
     private sealed class TestCommand : Command
     {
         public int Value { get; private set; }
+        public Document? LastDocument { get; private set; }
 
-        public override void Execute()
+        public override void Execute(Document document)
         {
+            LastDocument = document;
             Value++;
         }
 
-        public override void Undo()
+        public override void Undo(Document document)
         {
+            LastDocument = document;
             Value--;
         }
     }
