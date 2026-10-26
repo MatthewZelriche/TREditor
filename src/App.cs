@@ -30,6 +30,7 @@ public partial class App : Node
 
     // List of primary services
     private readonly CommandStack _commands = new();
+    private Services _services = null!;
 
     public override void _Ready()
     {
@@ -43,6 +44,9 @@ public partial class App : Node
         _fileMenuController.SaveRequested += TrySaveDocument;
         _fileMenuController.QuitRequested += OnQuitRequested;
         _sidePanelController.ToolSelected += OnToolSelected;
+
+        // Initialize Services
+        _services = new();
 
         InitializeSelectionModeButtons();
         SetActiveTool(_toolRegistry.GetTool<PrimitiveTool>());
@@ -173,7 +177,7 @@ public partial class App : Node
 
         Control? nextSettings = next.CreateSettingsPanel();
         _sidePanelController.SetToolSettings(nextSettings);
-        next.Activate(mainViewportArea);
+        next.Activate(mainViewportArea, _services);
         _activeTool = next;
     }
 

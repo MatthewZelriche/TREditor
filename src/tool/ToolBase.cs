@@ -6,11 +6,13 @@ public abstract class ToolBase
     public abstract SelectionMode SupportedModes { get; }
     protected static SelectionMode AllSelectionModes =>
         SelectionMode.Object | SelectionMode.Vertex | SelectionMode.Edge | SelectionMode.Face;
+    private protected Services _services = null!;
 
-    internal void Activate(MainViewportArea mainViewportArea)
+    internal void Activate(MainViewportArea mainViewportArea, Services services)
     {
         OnActivate();
         mainViewportArea.InputReceived += OnInputReceived;
+        _services = services;
     }
 
     internal void Deactivate(MainViewportArea mainViewportArea)

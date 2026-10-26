@@ -35,7 +35,13 @@ class PrimitiveTool : ToolBase
 
     protected override void OnInputReceived(ViewportInputEvent @event)
     {
-        GD.Print("Primitive: ", @event);
+        if (@event.Ray is not { } ray)
+        {
+            return;
+        }
+
+        HitResult? hit = _services.pickingService.PickObject(ray);
+        GD.Print("Primitive: ", hit);
     }
 
     private void OnSettingsChanged(PrimitiveToolOptions options)
