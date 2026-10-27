@@ -7,3 +7,8 @@
 - [x] File -> Save
 - [x] File -> Save As...
 - [x] File -> Quit
+
+#### Edit Menu
+
+- [x] Undo <operation>
+- [x] Redo <operation>

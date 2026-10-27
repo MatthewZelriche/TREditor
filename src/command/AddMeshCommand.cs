@@ -10,6 +10,8 @@ public sealed class AddMeshCommand : Command
 
     public Guid MeshId { get; } = Guid.NewGuid();
 
+    public override string Name => "Add Mesh";
+
     public AddMeshCommand(TRMesh mesh, Transform3D transform)
     {
         _mesh = mesh;

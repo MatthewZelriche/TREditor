@@ -4,6 +4,7 @@
 [ext_resource type="Script" uid="uid://lrang868hx5j" path="res://src/App.cs" id="1_5npxh"]
 [ext_resource type="PackedScene" uid="uid://b7kqm4wndrs0e" path="res://scenes/WindowResizeBorder.tscn" id="1_mvcll"]
 [ext_resource type="Script" uid="uid://cce76kbu0m3jp" path="res://src/ui/file_menu/FileMenuController.cs" id="2_file_menu"]
+[ext_resource type="Script" path="res://src/ui/edit_menu/EditMenuController.cs" id="2_edit_menu"]
 [ext_resource type="PackedScene" uid="uid://gnlntu2jvrkn" path="res://scenes/SidePanel.tscn" id="2_m7djw"]
 [ext_resource type="Script" uid="uid://02fgjr64h7kl" path="res://src/ui/viewport_area/MainViewportArea.cs" id="2_t5xp5"]
 [ext_resource type="Script" uid="uid://ddtiannuk6i5i" path="res://src/scene/GridShader.cs" id="3_gridsh"]
@@ -62,6 +63,12 @@ filters = PackedStringArray("*.treditor;TREditor Document")
 use_native_dialog = true
 
 [node name="Edit" type="PopupMenu" parent="UI/TitleBarArea/MenuBar" unique_id=1713408954]
+item_count = 2
+item_0/text = "Undo"
+item_0/id = 0
+item_1/text = "Redo"
+item_1/id = 1
+script = ExtResource("2_edit_menu")
 
 [node name="Settings" type="PopupMenu" parent="UI/TitleBarArea/MenuBar" unique_id=809613664]
 

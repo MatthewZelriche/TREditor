@@ -105,6 +105,8 @@ public sealed class CommandStackTest
         public int Value { get; private set; }
         public Document? LastDocument { get; private set; }
 
+        public override string Name => "Test";
+
         public override void Execute(Document document)
         {
             LastDocument = document;

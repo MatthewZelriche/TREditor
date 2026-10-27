@@ -16,6 +16,7 @@ public partial class App : Node
 {
     // UI-related logic
     private FileMenuController _fileMenuController = null!;
+    private EditMenuController _editMenuController = null!;
     private SidePanelController _sidePanelController = null!;
     private AcceptDialog _errorDialog = null!;
     public SelectionMode CurrentSelectionMode { get; private set; } = SelectionMode.Object;
@@ -37,6 +38,7 @@ public partial class App : Node
         _toolRegistry.RegisterFrom(Assembly.GetExecutingAssembly());
 
         _fileMenuController = GetNode<FileMenuController>("UI/TitleBarArea/MenuBar/File");
+        _editMenuController = GetNode<EditMenuController>("UI/TitleBarArea/MenuBar/Edit");
         _sidePanelController = GetNode<SidePanelController>("UI/MainArea/Viewport/SidePanel");
         _errorDialog = GetNode<AcceptDialog>("ErrorDialog");
         _fileMenuController.NewRequested += NewDocument;
@@ -47,6 +49,9 @@ public partial class App : Node
 
         // Initialize Services
         _commands = new CommandStack(CurrentDocument);
+        _commands.Changed += UpdateEditMenu;
+        _editMenuController.UndoRequested += () => _commands.Undo();
+        _editMenuController.RedoRequested += () => _commands.Redo();
         _services = new Services(
             _commands,
             CurrentDocument,
@@ -156,6 +161,11 @@ public partial class App : Node
     private static bool IsDocumentError(Exception exception)
     {
         return exception is IOException or InvalidDataException or InvalidOperationException;
+    }
+
+    private void UpdateEditMenu()
+    {
+        _editMenuController.SetHistory(_commands.NextUndo?.Name, _commands.NextRedo?.Name);
     }
 
     private void OnQuitRequested()

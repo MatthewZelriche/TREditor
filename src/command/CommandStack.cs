@@ -14,6 +14,9 @@ public sealed class CommandStack
         _document = document;
     }
 
+    // Raised whenever the undo or redo history changes.
+    public event Action? Changed;
+
     public bool CanUndo => _undoStack.Count > 0;
 
     public bool CanRedo => _redoStack.Count > 0;
@@ -22,6 +25,10 @@ public sealed class CommandStack
 
     public int RedoCount => _redoStack.Count;
 
+    public Command? NextUndo => _undoStack.TryPeek(out Command? command) ? command : null;
+
+    public Command? NextRedo => _redoStack.TryPeek(out Command? command) ? command : null;
+
     public void Execute(Command command)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -29,6 +36,7 @@ public sealed class CommandStack
         command.Execute(_document);
         _undoStack.Push(command);
         _redoStack.Clear();
+        Changed?.Invoke();
     }
 
     public bool Undo()
@@ -42,6 +50,7 @@ public sealed class CommandStack
         command.Undo(_document);
         _undoStack.Pop();
         _redoStack.Push(command);
+        Changed?.Invoke();
         return true;
     }
 
@@ -56,6 +65,7 @@ public sealed class CommandStack
         command.Execute(_document);
         _redoStack.Pop();
         _undoStack.Push(command);
+        Changed?.Invoke();
         return true;
     }
 
@@ -75,5 +85,6 @@ public sealed class CommandStack
     {
         _undoStack.Clear();
         _redoStack.Clear();
+        Changed?.Invoke();
     }
 }
