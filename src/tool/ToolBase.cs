@@ -6,9 +6,9 @@ public abstract class ToolBase
     public abstract SelectionMode SupportedModes { get; }
     protected static SelectionMode AllSelectionModes =>
         SelectionMode.Object | SelectionMode.Vertex | SelectionMode.Edge | SelectionMode.Face;
-    private protected Services _services = null!;
+    private protected ToolServices _services = null!;
 
-    internal void Activate(MainViewportArea mainViewportArea, Services services)
+    internal void Activate(MainViewportArea mainViewportArea, ToolServices services)
     {
         _services = services;
         OnActivate();

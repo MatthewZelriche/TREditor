@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using Godot;
 using TREditor.GDExtension;
 
-class RenderService
+class DocumentRenderer
 {
     private readonly Node3D _renderRoot;
     private readonly Dictionary<Guid, TRMeshInstance3D> _renderedMeshes = [];
     private Document _document;
 
-    public RenderService(Node3D renderRoot, Document document)
+    public DocumentRenderer(Node3D renderRoot, Document document)
     {
         _renderRoot = renderRoot;
         _document = document;

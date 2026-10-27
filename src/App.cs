@@ -37,7 +37,8 @@ public partial class App : Node
 
     // List of primary services
     private CommandStack _commands = null!;
-    private Services _services = null!;
+    private DocumentRenderer _documentRenderer = null!;
+    private ToolServices _toolServices = null!;
 
     public override void _Ready()
     {
@@ -65,7 +66,8 @@ public partial class App : Node
         _commands.Changed += UpdateEditMenu;
         _editMenuController.UndoRequested += () => _commands.Undo();
         _editMenuController.RedoRequested += () => _commands.Redo();
-        _services = new Services(_commands, CurrentDocument, GetNode<Node3D>("%World"));
+        _documentRenderer = new DocumentRenderer(GetNode<Node3D>("%World"), CurrentDocument);
+        _toolServices = new ToolServices(_commands);
 
         InitializeSelectionModeButtons();
         RegisterShortcutBehavior();
@@ -153,7 +155,8 @@ public partial class App : Node
     {
         CurrentDocument = document;
         CurrentDocumentPath = path;
-        _services.SetDocument(document);
+        _commands.SetDocument(document);
+        _documentRenderer.SetDocument(document);
         _fileMenuController.SetDocumentPath(CurrentDocumentPath);
     }
 
@@ -235,7 +238,7 @@ public partial class App : Node
 
         Control? nextSettings = next.CreateSettingsPanel();
         _sidePanelController.SetToolSettings(nextSettings);
-        next.Activate(mainViewportArea, _services);
+        next.Activate(mainViewportArea, _toolServices);
         _activeTool = next;
     }
 
