@@ -26,6 +26,27 @@ public partial class EditMenuController : PopupMenu
         SetHistoryItem(EditMenuItem.Redo, "Redo", redoName);
     }
 
+    // Shows each item's current binding. Activation is left to the shortcut dispatcher so mouse
+    // bindings and key bindings behave the same.
+    public void RefreshShortcuts(Keybindings keybindings)
+    {
+        SetActionShortcut(EditMenuItem.Undo, keybindings.GetBinding(AppActions.Undo));
+        SetActionShortcut(EditMenuItem.Redo, keybindings.GetBinding(AppActions.Redo));
+    }
+
+    private void SetActionShortcut(EditMenuItem item, InputEventWithModifiers? binding)
+    {
+        int index = GetItemIndex((int)item);
+        Shortcut shortcut = new();
+        if (binding is not null)
+        {
+            // Physical bindings would display as e.g. "Z (Physical)" rather than the key's label.
+            shortcut.Events = [Keybindings.ToDisplayEvent(binding)];
+        }
+        SetItemShortcut(index, shortcut);
+        SetItemShortcutDisabled(index, true);
+    }
+
     private void SetHistoryItem(EditMenuItem item, string verb, string? operationName)
     {
         int index = GetItemIndex((int)item);

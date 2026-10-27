@@ -5,6 +5,8 @@
 [ext_resource type="PackedScene" uid="uid://b7kqm4wndrs0e" path="res://scenes/WindowResizeBorder.tscn" id="1_mvcll"]
 [ext_resource type="Script" uid="uid://cce76kbu0m3jp" path="res://src/ui/file_menu/FileMenuController.cs" id="2_file_menu"]
 [ext_resource type="Script" path="res://src/ui/edit_menu/EditMenuController.cs" id="2_edit_menu"]
+[ext_resource type="Script" path="res://src/ui/settings_menu/SettingsMenuController.cs" id="2_settings_menu"]
+[ext_resource type="PackedScene" path="res://scenes/KeybindMenu.tscn" id="3_keybind_menu"]
 [ext_resource type="PackedScene" uid="uid://gnlntu2jvrkn" path="res://scenes/SidePanel.tscn" id="2_m7djw"]
 [ext_resource type="Script" uid="uid://02fgjr64h7kl" path="res://src/ui/viewport_area/MainViewportArea.cs" id="2_t5xp5"]
 [ext_resource type="Script" uid="uid://ddtiannuk6i5i" path="res://src/scene/GridShader.cs" id="3_gridsh"]
@@ -17,6 +19,8 @@ background_color = Color(0.07123143, 0.07123137, 0.07123137, 1)
 script = ExtResource("1_5npxh")
 
 [node name="ErrorDialog" type="AcceptDialog" parent="." unique_id=1335627]
+
+[node name="KeybindMenu" parent="." instance=ExtResource("3_keybind_menu")]
 
 [node name="UI" type="VBoxContainer" parent="." unique_id=900839313]
 anchors_preset = 15
@@ -71,6 +75,13 @@ item_1/id = 1
 script = ExtResource("2_edit_menu")
 
 [node name="Settings" type="PopupMenu" parent="UI/TitleBarArea/MenuBar" unique_id=809613664]
+item_count = 2
+item_0/text = "Keybindings..."
+item_0/id = 0
+item_1/text = "Preferences..."
+item_1/id = 1
+item_1/disabled = true
+script = ExtResource("2_settings_menu")
 
 [node name="About" type="PopupMenu" parent="UI/TitleBarArea/MenuBar" unique_id=1852584873]
 

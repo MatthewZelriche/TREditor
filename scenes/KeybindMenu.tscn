@@ -1,0 +1,43 @@
+[gd_scene format=3 uid="uid://b13ytr0h5xjd3"]
+
+[ext_resource type="Script" uid="uid://cn22jhygqwwis" path="res://src/ui/keybind_menu/KeybindMenu.cs" id="1_keybind_menu"]
+
+[node name="KeybindMenu" type="AcceptDialog" unique_id=61087906]
+oversampling_override = 1.0
+title = "Keybindings"
+size = Vector2i(560, 2033)
+ok_button_text = "Close"
+script = ExtResource("1_keybind_menu")
+
+[node name="Content" type="VBoxContainer" parent="." unique_id=667515018]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 552.0
+offset_bottom = 1984.0
+
+[node name="Hint" type="Label" parent="Content" unique_id=1772942604]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Click a binding, then press a key or mouse button together with any modifiers. Press Escape or left-click to cancel."
+autowrap_mode = 3
+
+[node name="Scroll" type="ScrollContainer" parent="Content" unique_id=1896906047]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Rows" type="GridContainer" parent="Content/Scroll" unique_id=1915076372]
+layout_mode = 2
+size_flags_horizontal = 3
+columns = 4
+
+[node name="ResetAll" type="Button" parent="Content" unique_id=2049249587]
+layout_mode = 2
+size_flags_horizontal = 8
+text = "Reset All to Defaults"
+
+[node name="ConflictDialog" type="ConfirmationDialog" parent="." unique_id=1960592467]
+title = "Keybinding Conflict"
+size = Vector2i(420, 100)
+ok_button_text = "Reassign"
+dialog_autowrap = true

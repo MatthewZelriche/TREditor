@@ -17,7 +17,9 @@ public partial class App : Node
     // UI-related logic
     private FileMenuController _fileMenuController = null!;
     private EditMenuController _editMenuController = null!;
+    private SettingsMenuController _settingsMenuController = null!;
     private SidePanelController _sidePanelController = null!;
+    private KeybindMenu _keybindMenu = null!;
     private AcceptDialog _errorDialog = null!;
     public SelectionMode CurrentSelectionMode { get; private set; } = SelectionMode.Object;
 
@@ -29,6 +31,10 @@ public partial class App : Node
     private readonly ToolRegistry _toolRegistry = new();
     private ToolBase? _activeTool;
 
+    private const string KeybindingsPath = "user://keybinds.cfg";
+    private Keybindings _keybindings = null!;
+    private readonly ShortcutDispatcher _shortcuts = new();
+
     // List of primary services
     private CommandStack _commands = null!;
     private Services _services = null!;
@@ -39,27 +45,60 @@ public partial class App : Node
 
         _fileMenuController = GetNode<FileMenuController>("UI/TitleBarArea/MenuBar/File");
         _editMenuController = GetNode<EditMenuController>("UI/TitleBarArea/MenuBar/Edit");
+        _settingsMenuController = GetNode<SettingsMenuController>(
+            "UI/TitleBarArea/MenuBar/Settings"
+        );
         _sidePanelController = GetNode<SidePanelController>("UI/MainArea/Viewport/SidePanel");
+        _keybindMenu = GetNode<KeybindMenu>("KeybindMenu");
         _errorDialog = GetNode<AcceptDialog>("ErrorDialog");
         _fileMenuController.NewRequested += NewDocument;
         _fileMenuController.OpenRequested += TryLoadDocument;
         _fileMenuController.SaveRequested += TrySaveDocument;
         _fileMenuController.QuitRequested += OnQuitRequested;
+        _settingsMenuController.KeybindingsRequested += () => _keybindMenu.PopupCentered();
         _sidePanelController.ToolSelected += OnToolSelected;
+
+        InitializeKeybindings();
 
         // Initialize Services
         _commands = new CommandStack(CurrentDocument);
         _commands.Changed += UpdateEditMenu;
         _editMenuController.UndoRequested += () => _commands.Undo();
         _editMenuController.RedoRequested += () => _commands.Redo();
-        _services = new Services(
-            _commands,
-            CurrentDocument,
-            GetNode<Node3D>("%World")
-        );
+        _services = new Services(_commands, CurrentDocument, GetNode<Node3D>("%World"));
 
         InitializeSelectionModeButtons();
+        RegisterShortcutBehavior();
         SetActiveTool(_toolRegistry.GetTool<PrimitiveTool>());
+    }
+
+    private void RegisterShortcutBehavior()
+    {
+        _shortcuts.Register(AppActions.Undo, () => _commands.Undo(), allowEcho: true);
+        _shortcuts.Register(AppActions.Redo, () => _commands.Redo(), allowEcho: true);
+    }
+
+    private void InitializeKeybindings()
+    {
+        _keybindings = Keybindings.LoadOrCreate(AppActions.All, KeybindingsPath);
+        _keybindings.Changed += () => _editMenuController.RefreshShortcuts(_keybindings);
+        _keybindMenu.SetKeybindings(_keybindings);
+        _editMenuController.RefreshShortcuts(_keybindings);
+    }
+
+    // For intercepting and dispatching global shortcut keys
+    public override void _Input(InputEvent @event)
+    {
+        // Text fields keep their own editing shortcuts.
+        if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit)
+        {
+            return;
+        }
+
+        if (_shortcuts.TryDispatch(@event))
+        {
+            GetViewport().SetInputAsHandled();
+        }
     }
 
     private void InitializeSelectionModeButtons()

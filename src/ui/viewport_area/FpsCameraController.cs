@@ -1,7 +1,7 @@
 using Godot;
 
-// While holding the right mouse button, move with WASD, look with the mouse, use Space and Ctrl
-// to move up and down, and hold Shift to move faster. Escape releases the mouse.
+// While holding the right mouse button, move with the camera keybindings (WASD by default), look
+// with the mouse, and hold Shift to move faster. Escape releases the mouse.
 public partial class FpsCameraController : Camera3D
 {
     [Export]
@@ -155,19 +155,19 @@ public partial class FpsCameraController : Camera3D
     {
         Basis basis = GlobalBasis;
         Vector3 direction = Vector3.Zero;
-        if (Input.IsPhysicalKeyPressed(Key.W))
+        if (Input.IsActionPressed(AppActions.CameraForward))
         {
             direction -= basis.Z;
         }
-        if (Input.IsPhysicalKeyPressed(Key.S))
+        if (Input.IsActionPressed(AppActions.CameraBack))
         {
             direction += basis.Z;
         }
-        if (Input.IsPhysicalKeyPressed(Key.D))
+        if (Input.IsActionPressed(AppActions.CameraRight))
         {
             direction += basis.X;
         }
-        if (Input.IsPhysicalKeyPressed(Key.A))
+        if (Input.IsActionPressed(AppActions.CameraLeft))
         {
             direction -= basis.X;
         }

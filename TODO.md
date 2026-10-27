@@ -12,3 +12,8 @@
 
 - [x] Undo <operation>
 - [x] Redo <operation>
+
+#### Settings Menu
+
+- [x] Keybindings...
+- [ ] Preferences...
