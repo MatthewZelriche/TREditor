@@ -4,6 +4,64 @@ namespace TREditor.Mesh;
 
 internal sealed unsafe partial class HalfEdgeMesh
 {
+    // Enumerates each undirected edge once.
+    public readonly struct EdgesView
+    {
+        private readonly HalfEdgeMesh? _mesh;
+
+        internal EdgesView(HalfEdgeMesh mesh)
+        {
+            _mesh = mesh;
+        }
+
+        public Enumerator GetEnumerator()
+        {
+            return _mesh is null ? default : new Enumerator(_mesh);
+        }
+
+        public struct Enumerator
+        {
+            private readonly HalfEdgeMesh? _mesh;
+            private int _index;
+
+            internal Enumerator(HalfEdgeMesh mesh)
+            {
+                _mesh = mesh;
+                _index = 0;
+                Current = default;
+            }
+
+            public MeshEdge Current { get; private set; }
+
+            public bool MoveNext()
+            {
+                if (_mesh is null)
+                {
+                    return false;
+                }
+
+                while (_index < _mesh._halfEdges.Count)
+                {
+                    HalfEdgeID halfEdgeID = _mesh._halfEdges.HandleAt(_index++);
+                    HalfEdge* halfEdge = _mesh._halfEdges.Get(halfEdgeID);
+                    Debug.Assert(halfEdge is not null && halfEdge->Twin.IsValid);
+                    if (halfEdgeID.CompareTo(halfEdge->Twin) > 0)
+                    {
+                        continue;
+                    }
+
+                    HalfEdge* twin = _mesh._halfEdges.Get(halfEdge->Twin);
+                    Debug.Assert(twin is not null);
+                    Current = new MeshEdge(_mesh, halfEdgeID, halfEdge->Twin);
+                    return true;
+                }
+
+                Current = default;
+                return false;
+            }
+        }
+    }
+
     // Enumerates every outgoing half-edge in a vertex's connected fan,
     // including boundary half-edges whose face is invalid.
     public readonly struct HalfEdgesAroundVertexView

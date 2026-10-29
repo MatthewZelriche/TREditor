@@ -33,6 +33,36 @@ internal sealed unsafe partial class HalfEdgeMesh : IDisposable
         return new HalfEdgesAroundFaceView(this, face);
     }
 
+    public EdgesView Edges()
+    {
+        return new EdgesView(this);
+    }
+
+    public Vector3 GetVertexPosition(VertexID vertex)
+    {
+        Vector3* position = GetPosition(vertex);
+        Debug.Assert(position is not null, "Vertex handle is invalid.");
+        return *position;
+    }
+
+    public (VertexID First, VertexID Second) GetVertices(MeshEdge edge)
+    {
+        if (!edge.BelongsTo(this))
+        {
+            throw new ArgumentException("The edge does not belong to this mesh.", nameof(edge));
+        }
+
+        HalfEdge* first = _halfEdges.Get(edge.First);
+        HalfEdge* second = _halfEdges.Get(edge.Second);
+        if (first is null || second is null)
+        {
+            throw new ArgumentException("The edge contains an invalid half-edge.", nameof(edge));
+        }
+        Debug.Assert(first->Twin == edge.Second && second->Twin == edge.First);
+
+        return (first->Origin, second->Origin);
+    }
+
     public MeshRecording BeginRecording()
     {
         if (_isRecording)

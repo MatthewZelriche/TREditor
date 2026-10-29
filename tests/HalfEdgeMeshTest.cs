@@ -97,6 +97,45 @@ public sealed unsafe class HalfEdgeMeshTest
     }
 
     [TestCase]
+    public void EdgesEnumeratesEachUndirectedEdgeOnce()
+    {
+        using HalfEdgeMesh mesh = new();
+        VertexID a = mesh.AddVertex(new Vector3(0f, 0f, 0f));
+        VertexID b = mesh.AddVertex(new Vector3(1f, 0f, 0f));
+        VertexID c = mesh.AddVertex(new Vector3(0f, 1f, 0f));
+        VertexID d = mesh.AddVertex(new Vector3(1f, 1f, 0f));
+        mesh.AddFace(new VertexID[] { a, b, c });
+        mesh.AddFace(new VertexID[] { b, a, d });
+
+        AssertThat(Count(mesh.Edges())).IsEqual(5);
+        SlotMap<HalfEdgeMapTag, HalfEdge> halfEdges = GetHalfEdges(mesh);
+        foreach (MeshEdge edge in mesh.Edges())
+        {
+            HalfEdge* firstHalfEdge = halfEdges.Get(edge.First);
+            HalfEdge* secondHalfEdge = halfEdges.Get(edge.Second);
+            (VertexID first, VertexID second) = mesh.GetVertices(edge);
+
+            AssertThat(firstHalfEdge->Twin == edge.Second).IsTrue();
+            AssertThat(secondHalfEdge->Twin == edge.First).IsTrue();
+            AssertThat(first != second).IsTrue();
+        }
+        AssertThat(mesh.GetVertexPosition(d)).IsEqual(new Vector3(1f, 1f, 0f));
+    }
+
+    [TestCase]
+    public void GetVerticesRejectsEdgeFromAnotherMesh()
+    {
+        using HalfEdgeMesh first = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
+        using HalfEdgeMesh second = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
+        HalfEdgeMesh.EdgesView.Enumerator edges = first.Edges().GetEnumerator();
+        AssertThat(edges.MoveNext()).IsTrue();
+        MeshEdge edge = edges.Current;
+
+        AssertThat(Throws<ArgumentException>(() => second.GetVertices(edge))).IsTrue();
+        AssertThat(Throws<ArgumentException>(() => first.GetVertices(default))).IsTrue();
+    }
+
+    [TestCase]
     public void AddFaceRejectsOccupiedDirectedEdgeWithoutMutation()
     {
         using HalfEdgeMesh mesh = new();
@@ -254,6 +293,16 @@ public sealed unsafe class HalfEdgeMeshTest
         return count;
     }
 
+    private static int Count(HalfEdgeMesh.EdgesView view)
+    {
+        int count = 0;
+        foreach (MeshEdge _ in view)
+        {
+            count++;
+        }
+        return count;
+    }
+
     private static int Count(HalfEdgeMesh.HalfEdgesAroundFaceView view)
     {
         int count = 0;
@@ -292,5 +341,19 @@ public sealed unsafe class HalfEdgeMeshTest
     private static FieldInfo GetMapField(string name)
     {
         return typeof(HalfEdgeMesh).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+    }
+
+    private static bool Throws<TException>(Action action)
+        where TException : Exception
+    {
+        try
+        {
+            action();
+            return false;
+        }
+        catch (TException)
+        {
+            return true;
+        }
     }
 }
