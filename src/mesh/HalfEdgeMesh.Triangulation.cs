@@ -1,13 +1,11 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Godot;
 using TREditor.Mesh.Utils;
+using ZeroAlloc.Collections;
 
 namespace TREditor.Mesh;
 
-// TODO: This *definitely* needs to be optimized. There are way too many list allocations here
 internal sealed unsafe partial class HalfEdgeMesh
 {
     public TriangulatedMesh Triangulate()
@@ -19,57 +17,89 @@ internal sealed unsafe partial class HalfEdgeMesh
             indexCapacity = checked((_halfEdges.Count - (_faces.Count * 2)) * 3);
         }
 
-        List<Vector3> vertices = new(cornerCapacity);
-        List<Vector3> normals = new(cornerCapacity);
-        List<Vector2> uvs = new(cornerCapacity);
-        List<int> indices = new(indexCapacity);
-
-        List<Corner> corners = [];
-        List<int> polygon = [];
-        List<int> triangles = [];
-        for (int faceIndex = 0; faceIndex < _faces.Count; faceIndex++)
+        PooledList<Vector3> vertices = new(cornerCapacity);
+        PooledList<Vector3> normals = new(cornerCapacity);
+        PooledList<Vector2> uvs = new(cornerCapacity);
+        PooledList<int> indices = new(indexCapacity);
+        PooledList<Corner> corners = new();
+        PooledList<int> polygon = new();
+        PooledList<int> triangles = new();
+        try
         {
-            FaceID face = _faces.HandleAt(faceIndex);
-            corners.Clear();
-            foreach (HalfEdgeID edgeID in HalfEdges(face))
+            for (int faceIndex = 0; faceIndex < _faces.Count; faceIndex++)
             {
-                HalfEdge* edge = _halfEdges.Get(edgeID);
-                Debug.Assert(edge is not null);
-                Vertex* vertex = _vertices.Get(edge->Origin);
-                Debug.Assert(vertex is not null);
-                corners.Add(new Corner(vertex->Position, edge->UV));
-            }
-            Debug.Assert(corners.Count >= 3);
+                FaceID face = _faces.HandleAt(faceIndex);
+                corners.Clear();
+                foreach (HalfEdgeID edgeID in HalfEdges(face))
+                {
+                    HalfEdge* edge = _halfEdges.Get(edgeID);
+                    Debug.Assert(edge is not null);
+                    Vertex* vertex = _vertices.Get(edge->Origin);
+                    Debug.Assert(vertex is not null);
+                    corners.Add(new Corner(vertex->Position, edge->UV));
+                }
+                Debug.Assert(corners.Count >= 3);
 
-            Span<Corner> faceCorners = CollectionsMarshal.AsSpan(corners);
-            Vector3 normal = CalculateNormal(faceCorners);
-            if (normal.IsZeroApprox())
-            {
-                continue;
+                Span<Corner> faceCorners = corners.AsSpan();
+                Vector3 normal = CalculateNormal(faceCorners);
+                if (normal.IsZeroApprox())
+                {
+                    continue;
+                }
+
+                Project(faceCorners, normal);
+                double area = SignedArea(faceCorners);
+                double epsilon = AreaEpsilon(faceCorners);
+                if (Math.Abs(area) <= epsilon)
+                {
+                    continue;
+                }
+
+                double orientation = area > 0d ? 1d : -1d;
+                bool convex = IsConvex(faceCorners, orientation, epsilon);
+                if (
+                    !convex
+                    && !TriangulateConcave(
+                        faceCorners,
+                        orientation,
+                        epsilon,
+                        ref polygon,
+                        ref triangles
+                    )
+                )
+                {
+                    continue;
+                }
+
+                AppendFace(
+                    ref vertices,
+                    ref normals,
+                    ref uvs,
+                    ref indices,
+                    faceCorners,
+                    normal,
+                    convex,
+                    triangles.AsReadOnlySpan()
+                );
             }
 
-            Project(faceCorners, normal);
-            double area = SignedArea(faceCorners);
-            double epsilon = AreaEpsilon(faceCorners);
-            if (Math.Abs(area) <= epsilon)
-            {
-                continue;
-            }
-
-            double orientation = area > 0d ? 1d : -1d;
-            bool convex = IsConvex(faceCorners, orientation, epsilon);
-            if (
-                !convex
-                && !TriangulateConcave(faceCorners, orientation, epsilon, polygon, triangles)
-            )
-            {
-                continue;
-            }
-
-            AppendFace(vertices, normals, uvs, indices, faceCorners, normal, convex, triangles);
+            return new TriangulatedMesh(
+                vertices.ToArray(),
+                normals.ToArray(),
+                uvs.ToArray(),
+                indices.ToArray()
+            );
         }
-
-        return new TriangulatedMesh([.. vertices], [.. normals], [.. uvs], [.. indices]);
+        finally
+        {
+            triangles.Dispose();
+            polygon.Dispose();
+            corners.Dispose();
+            indices.Dispose();
+            uvs.Dispose();
+            normals.Dispose();
+            vertices.Dispose();
+        }
     }
 
     private static Vector3 CalculateNormal(ReadOnlySpan<Corner> corners)
@@ -142,19 +172,17 @@ internal sealed unsafe partial class HalfEdgeMesh
         ReadOnlySpan<Corner> corners,
         double orientation,
         double epsilon,
-        List<int> polygon,
-        List<int> triangles
+        ref PooledList<int> polygon,
+        ref PooledList<int> triangles
     )
     {
         polygon.Clear();
-        polygon.EnsureCapacity(corners.Length);
         for (int index = 0; index < corners.Length; index++)
         {
             polygon.Add(index);
         }
 
         triangles.Clear();
-        triangles.EnsureCapacity(checked((corners.Length - 2) * 3));
         while (polygon.Count > 3)
         {
             bool foundEar = false;
@@ -172,7 +200,7 @@ internal sealed unsafe partial class HalfEdgeMesh
                 }
 
                 bool containsVertex = false;
-                foreach (int candidate in polygon)
+                foreach (int candidate in polygon.AsReadOnlySpan())
                 {
                     if (candidate == previous || candidate == current || candidate == next)
                     {
@@ -219,14 +247,14 @@ internal sealed unsafe partial class HalfEdgeMesh
     }
 
     private static void AppendFace(
-        List<Vector3> vertices,
-        List<Vector3> normals,
-        List<Vector2> uvs,
-        List<int> indices,
+        ref PooledList<Vector3> vertices,
+        ref PooledList<Vector3> normals,
+        ref PooledList<Vector2> uvs,
+        ref PooledList<int> indices,
         ReadOnlySpan<Corner> corners,
         Vector3 normal,
         bool convex,
-        List<int> triangles
+        ReadOnlySpan<int> triangles
     )
     {
         int baseIndex = vertices.Count;
@@ -250,7 +278,7 @@ internal sealed unsafe partial class HalfEdgeMesh
             return;
         }
 
-        for (int index = 0; index < triangles.Count; index += 3)
+        for (int index = 0; index < triangles.Length; index += 3)
         {
             indices.Add(baseIndex + triangles[index]);
             indices.Add(baseIndex + triangles[index + 2]);

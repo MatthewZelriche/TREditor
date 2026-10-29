@@ -18,6 +18,10 @@
     <PackageReference Include="gdUnit4.test.adapter" Version="3.1.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="ZeroAlloc.Collections" Version="1.2.4" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(Configuration)' == 'ExportRelease'">
     <Compile Remove="tests\**\*.cs" />
   </ItemGroup>
