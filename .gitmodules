@@ -1,6 +1,3 @@
-[submodule "vendor/TRMeshGDExt"]
-	path = vendor/TRMeshGDExt
-	url = https://github.com/MatthewZelriche/TRMeshGDExt.git
 [submodule "addons/TilingContainer"]
 	path = addons/TilingContainer
 	url = https://github.com/MatthewZelriche/TilingContainer.git

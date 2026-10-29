@@ -1,0 +1,296 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using GdUnit4;
+using Godot;
+using TREditor.Mesh;
+using TREditor.Mesh.Storage;
+using static GdUnit4.Assertions;
+
+namespace TREditor.Tests;
+
+[TestSuite]
+public sealed unsafe class HalfEdgeMeshTest
+{
+    private static readonly FieldInfo VerticesField = GetMapField("_vertices");
+    private static readonly FieldInfo HalfEdgesField = GetMapField("_halfEdges");
+    private static readonly FieldInfo FacesField = GetMapField("_faces");
+
+    [TestCase]
+    public void AddVertexStoresPosition()
+    {
+        using HalfEdgeMesh mesh = new();
+        Vector3 initial = new(1f, 2f, 3f);
+
+        VertexID vertex = mesh.AddVertex(initial);
+        Vertex* row = GetVertices(mesh).Get(vertex);
+
+        AssertThat(vertex.IsValid).IsTrue();
+        AssertThat(row is not null).IsTrue();
+        AssertThat(row->Position).IsEqual(initial);
+    }
+
+    [TestCase]
+    public void InvalidAndIsolatedElementsProduceEmptyViews()
+    {
+        using HalfEdgeMesh mesh = new();
+        VertexID isolated = mesh.AddVertex(Vector3.Zero);
+
+        AssertThat(Count(mesh.HalfEdges(isolated))).IsEqual(0);
+        AssertThat(Count(mesh.HalfEdges(default(VertexID)))).IsEqual(0);
+        AssertThat(Count(mesh.HalfEdges(default(FaceID)))).IsEqual(0);
+    }
+
+    [TestCase]
+    public void AddFaceCreatesPairedEdgesAndPreservesCornerUVs()
+    {
+        using HalfEdgeMesh mesh = new();
+        VertexID a = mesh.AddVertex(new Vector3(0f, 0f, 0f));
+        VertexID b = mesh.AddVertex(new Vector3(1f, 0f, 0f));
+        VertexID c = mesh.AddVertex(new Vector3(0f, 1f, 0f));
+        VertexID[] vertices = [a, b, c];
+        Vector2[] cornerUVs =
+        [
+            new Vector2(0.25f, 0.25f),
+            new Vector2(0.75f, 0.25f),
+            new Vector2(0.25f, 0.75f),
+        ];
+
+        FaceID face = mesh.AddFace(vertices, cornerUVs);
+        List<HalfEdgeID> faceEdges = Collect(mesh.HalfEdges(face));
+        SlotMap<HalfEdgeMapTag, HalfEdge> halfEdges = GetHalfEdges(mesh);
+
+        AssertThat(face.IsValid).IsTrue();
+        AssertThat(faceEdges.Count).IsEqual(3);
+        AssertThat(halfEdges.Count).IsEqual(6);
+        AssertThat(Count(mesh.HalfEdges(a))).IsEqual(2);
+        AssertThat(Count(mesh.HalfEdges(b))).IsEqual(2);
+        AssertThat(Count(mesh.HalfEdges(c))).IsEqual(2);
+        for (int index = 0; index < faceEdges.Count; index++)
+        {
+            HalfEdge* edge = halfEdges.Get(faceEdges[index]);
+            AssertThat(edge->Origin == vertices[index]).IsTrue();
+            AssertThat(edge->UV).IsEqual(cornerUVs[index]);
+        }
+    }
+
+    [TestCase]
+    public void AddFaceSplicesAdjacentFaceIntoBoundary()
+    {
+        using HalfEdgeMesh mesh = new();
+        VertexID a = mesh.AddVertex(new Vector3(0f, 0f, 0f));
+        VertexID b = mesh.AddVertex(new Vector3(1f, 0f, 0f));
+        VertexID c = mesh.AddVertex(new Vector3(0f, 1f, 0f));
+        VertexID d = mesh.AddVertex(new Vector3(1f, 1f, 0f));
+
+        FaceID first = mesh.AddFace(new VertexID[] { a, b, c });
+        FaceID second = mesh.AddFace(new VertexID[] { b, a, d });
+
+        AssertThat(first.IsValid).IsTrue();
+        AssertThat(second.IsValid).IsTrue();
+        AssertThat(Count(mesh.HalfEdges(a))).IsEqual(3);
+        AssertThat(Count(mesh.HalfEdges(b))).IsEqual(3);
+        AssertThat(Count(mesh.HalfEdges(c))).IsEqual(2);
+        AssertThat(Count(mesh.HalfEdges(d))).IsEqual(2);
+        AssertThat(Count(mesh.HalfEdges(first))).IsEqual(3);
+        AssertThat(Count(mesh.HalfEdges(second))).IsEqual(3);
+    }
+
+    [TestCase]
+    public void AddFaceRejectsOccupiedDirectedEdgeWithoutMutation()
+    {
+        using HalfEdgeMesh mesh = new();
+        VertexID a = mesh.AddVertex(new Vector3(0f, 0f, 0f));
+        VertexID b = mesh.AddVertex(new Vector3(1f, 0f, 0f));
+        VertexID c = mesh.AddVertex(new Vector3(0f, 1f, 0f));
+        VertexID d = mesh.AddVertex(new Vector3(1f, 1f, 0f));
+        FaceID first = mesh.AddFace(new VertexID[] { a, b, c });
+        int halfEdgeCount = GetHalfEdges(mesh).Count;
+        int faceCount = GetFaces(mesh).Count;
+
+        FaceID conflicting = mesh.AddFace(new VertexID[] { a, b, d });
+
+        AssertThat(first.IsValid).IsTrue();
+        AssertThat(conflicting.IsValid).IsFalse();
+        AssertThat(GetHalfEdges(mesh).Count).IsEqual(halfEdgeCount);
+        AssertThat(GetFaces(mesh).Count).IsEqual(faceCount);
+        AssertThat(Count(mesh.HalfEdges(d))).IsEqual(0);
+    }
+
+    [TestCase]
+    public void AddFaceRejectsDisconnectedVertexFan()
+    {
+        using HalfEdgeMesh mesh = new();
+        VertexID a = mesh.AddVertex(new Vector3(0f, 0f, 0f));
+        VertexID b = mesh.AddVertex(new Vector3(1f, 0f, 0f));
+        VertexID c = mesh.AddVertex(new Vector3(0f, 1f, 0f));
+        VertexID d = mesh.AddVertex(new Vector3(-1f, 0f, 0f));
+        VertexID e = mesh.AddVertex(new Vector3(0f, -1f, 0f));
+
+        FaceID first = mesh.AddFace(new VertexID[] { a, b, c });
+        FaceID disconnected = mesh.AddFace(new VertexID[] { a, d, e });
+
+        AssertThat(first.IsValid).IsTrue();
+        AssertThat(disconnected.IsValid).IsFalse();
+        AssertThat(Count(mesh.HalfEdges(a))).IsEqual(2);
+        AssertThat(Count(mesh.HalfEdges(d))).IsEqual(0);
+        AssertThat(Count(mesh.HalfEdges(e))).IsEqual(0);
+    }
+
+    [TestCase]
+    public void AddFaceCanConsumeEntireBoundaryLoop()
+    {
+        using HalfEdgeMesh mesh = new();
+        VertexID a = mesh.AddVertex(new Vector3(0f, 0f, 0f));
+        VertexID b = mesh.AddVertex(new Vector3(1f, 0f, 0f));
+        VertexID c = mesh.AddVertex(new Vector3(0f, 1f, 0f));
+
+        FaceID front = mesh.AddFace(new VertexID[] { a, b, c });
+        FaceID back = mesh.AddFace(new VertexID[] { b, a, c });
+
+        AssertThat(front.IsValid).IsTrue();
+        AssertThat(back.IsValid).IsTrue();
+        AssertThat(Count(mesh.HalfEdges(a))).IsEqual(2);
+        AssertThat(Count(mesh.HalfEdges(b))).IsEqual(2);
+        AssertThat(Count(mesh.HalfEdges(c))).IsEqual(2);
+    }
+
+    [TestCase]
+    public void AddFaceGeneratesNormalizedPlanarUVs()
+    {
+        using HalfEdgeMesh mesh = new();
+        VertexID a = mesh.AddVertex(new Vector3(0f, 0f, 2f));
+        VertexID b = mesh.AddVertex(new Vector3(2f, 0f, 2f));
+        VertexID c = mesh.AddVertex(new Vector3(0f, 2f, 2f));
+
+        FaceID face = mesh.AddFace(new VertexID[] { a, b, c });
+        List<HalfEdgeID> faceEdges = Collect(mesh.HalfEdges(face));
+        SlotMap<HalfEdgeMapTag, HalfEdge> halfEdges = GetHalfEdges(mesh);
+
+        AssertThat(face.IsValid).IsTrue();
+        AssertThat(halfEdges.Get(faceEdges[0])->UV).IsEqual(new Vector2(0f, 0f));
+        AssertThat(halfEdges.Get(faceEdges[1])->UV).IsEqual(new Vector2(1f, 0f));
+        AssertThat(halfEdges.Get(faceEdges[2])->UV).IsEqual(new Vector2(0f, 1f));
+    }
+
+    [TestCase]
+    public void AddFaceBuildsClosedTetrahedralManifold()
+    {
+        using HalfEdgeMesh mesh = new();
+        VertexID a = mesh.AddVertex(new Vector3(0f, 0f, 0f));
+        VertexID b = mesh.AddVertex(new Vector3(1f, 0f, 0f));
+        VertexID c = mesh.AddVertex(new Vector3(0f, 1f, 0f));
+        VertexID d = mesh.AddVertex(new Vector3(0f, 0f, 1f));
+        VertexID[][] faces =
+        [
+            [a, b, c],
+            [b, a, d],
+            [c, b, d],
+            [a, c, d],
+        ];
+
+        foreach (VertexID[] vertices in faces)
+        {
+            FaceID face = mesh.AddFace(vertices);
+            AssertThat(face.IsValid).IsTrue();
+            AssertThat(Count(mesh.HalfEdges(face))).IsEqual(3);
+        }
+
+        AssertThat(Count(mesh.HalfEdges(a))).IsEqual(3);
+        AssertThat(Count(mesh.HalfEdges(b))).IsEqual(3);
+        AssertThat(Count(mesh.HalfEdges(c))).IsEqual(3);
+        AssertThat(Count(mesh.HalfEdges(d))).IsEqual(3);
+    }
+
+    [TestCase]
+    public void AddFaceRejectsMalformedInputsWithoutMutation()
+    {
+        using HalfEdgeMesh mesh = new();
+        VertexID a = mesh.AddVertex(new Vector3(0f, 0f, 0f));
+        VertexID b = mesh.AddVertex(new Vector3(1f, 0f, 0f));
+        VertexID c = mesh.AddVertex(new Vector3(0f, 1f, 0f));
+
+        AssertThat(mesh.AddFace(new VertexID[] { a, b }).IsValid).IsFalse();
+        AssertThat(mesh.AddFace(new VertexID[] { a, b, a }).IsValid).IsFalse();
+        AssertThat(
+                mesh.AddFace(
+                        new VertexID[] { a, b, c },
+                        new Vector2[] { Vector2.Zero, Vector2.Right }
+                    )
+                    .IsValid
+            )
+            .IsFalse();
+        AssertThat(mesh.AddFace(new VertexID[] { a, b, default }).IsValid).IsFalse();
+        AssertThat(GetHalfEdges(mesh).Count).IsEqual(0);
+        AssertThat(GetFaces(mesh).Count).IsEqual(0);
+    }
+
+    [TestCase]
+    public void AddFaceUsesPooledScratchForLargePolygon()
+    {
+        const int vertexCount = 65;
+        using HalfEdgeMesh mesh = new();
+        VertexID[] vertices = new VertexID[vertexCount];
+        for (int index = 0; index < vertexCount; index++)
+        {
+            float angle = Mathf.Tau * index / vertexCount;
+            vertices[index] = mesh.AddVertex(new Vector3(MathF.Cos(angle), MathF.Sin(angle), 0f));
+        }
+
+        FaceID face = mesh.AddFace(vertices);
+
+        AssertThat(face.IsValid).IsTrue();
+        AssertThat(Count(mesh.HalfEdges(face))).IsEqual(vertexCount);
+        AssertThat(Count(mesh.HalfEdges(vertices[0]))).IsEqual(2);
+    }
+
+    private static int Count(HalfEdgeMesh.HalfEdgesAroundVertexView view)
+    {
+        int count = 0;
+        foreach (HalfEdgeID _ in view)
+        {
+            count++;
+        }
+        return count;
+    }
+
+    private static int Count(HalfEdgeMesh.HalfEdgesAroundFaceView view)
+    {
+        int count = 0;
+        foreach (HalfEdgeID _ in view)
+        {
+            count++;
+        }
+        return count;
+    }
+
+    private static List<HalfEdgeID> Collect(HalfEdgeMesh.HalfEdgesAroundFaceView view)
+    {
+        List<HalfEdgeID> result = [];
+        foreach (HalfEdgeID halfEdge in view)
+        {
+            result.Add(halfEdge);
+        }
+        return result;
+    }
+
+    private static SlotMap<VertexMapTag, Vertex> GetVertices(HalfEdgeMesh mesh)
+    {
+        return (SlotMap<VertexMapTag, Vertex>)VerticesField.GetValue(mesh)!;
+    }
+
+    private static SlotMap<HalfEdgeMapTag, HalfEdge> GetHalfEdges(HalfEdgeMesh mesh)
+    {
+        return (SlotMap<HalfEdgeMapTag, HalfEdge>)HalfEdgesField.GetValue(mesh)!;
+    }
+
+    private static SlotMap<FaceMapTag, Face> GetFaces(HalfEdgeMesh mesh)
+    {
+        return (SlotMap<FaceMapTag, Face>)FacesField.GetValue(mesh)!;
+    }
+
+    private static FieldInfo GetMapField(string name)
+    {
+        return typeof(HalfEdgeMesh).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+    }
+}

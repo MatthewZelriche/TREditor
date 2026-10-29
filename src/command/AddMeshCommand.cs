@@ -1,18 +1,18 @@
 using System;
 using System.Diagnostics;
 using Godot;
-using TREditor.GDExtension;
+using TREditor.Mesh;
 
-public sealed class AddMeshCommand : Command
+internal sealed class AddMeshCommand : Command
 {
-    private readonly TRMesh _mesh;
+    private readonly HalfEdgeMesh _mesh;
     private readonly Transform3D _transform;
 
     public Guid MeshId { get; } = Guid.NewGuid();
 
     public override string Name => "Add Mesh";
 
-    public AddMeshCommand(TRMesh mesh, Transform3D transform)
+    public AddMeshCommand(HalfEdgeMesh mesh, Transform3D transform)
     {
         _mesh = mesh;
         _transform = transform;

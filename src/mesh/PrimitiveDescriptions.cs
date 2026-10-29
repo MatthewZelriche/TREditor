@@ -1,6 +1,6 @@
 using Godot;
 
-namespace TREditor.GDExtension;
+namespace TREditor.Mesh;
 
 // Describes a box centered at the origin.
 public readonly record struct BoxDescription(Vector3 Size);

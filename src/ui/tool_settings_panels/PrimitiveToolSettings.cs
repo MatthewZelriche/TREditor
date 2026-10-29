@@ -1,6 +1,6 @@
 using System;
 using Godot;
-using TREditor.GDExtension;
+using TREditor.Mesh;
 
 public readonly record struct PrimitiveToolOptions(
     PrimitiveToolSettings.PrimitiveKind Primitive,

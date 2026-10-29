@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using TREditor.GDExtension;
+using TREditor.Mesh;
 
 class DocumentRenderer
 {
     private readonly Node3D _renderRoot;
-    private readonly Dictionary<Guid, TRMeshInstance3D> _renderedMeshes = [];
+    private readonly Dictionary<Guid, MeshInstance3D> _renderedMeshes = [];
     private Document _document;
 
     public DocumentRenderer(Node3D renderRoot, Document document)
@@ -51,8 +51,9 @@ class DocumentRenderer
                 RemoveRenderedMesh(change.MeshId);
                 break;
             case DocumentMeshChangeKind.Geometry:
-                RemoveRenderedMesh(change.MeshId);
-                AddRenderedMesh(change.MeshId, _document.GetDocumentMesh(change.MeshId));
+                _renderedMeshes[change.MeshId].Mesh = BuildRenderMesh(
+                    _document.GetMesh(change.MeshId)
+                );
                 break;
             case DocumentMeshChangeKind.Transform:
                 _renderedMeshes[change.MeshId].Transform = _document.GetMeshTransform(
@@ -64,30 +65,36 @@ class DocumentRenderer
 
     private void AddRenderedMesh(Guid id, DocumentMesh mesh)
     {
-        TRMeshInstance3D instance = new TRMeshInstance3D(mesh.Mesh)
+        MeshInstance3D instance = new()
         {
             Name = $"Mesh_{id:N}",
+            Mesh = BuildRenderMesh(mesh.Mesh),
             Transform = mesh.Transform,
         };
-        _renderRoot.AddChild(instance.NativeNode);
+        _renderRoot.AddChild(instance);
         _renderedMeshes.Add(id, instance);
     }
 
     private void RemoveRenderedMesh(Guid id)
     {
-        TRMeshInstance3D instance = _renderedMeshes[id];
-        _renderRoot.RemoveChild(instance.NativeNode);
-        instance.NativeNode.QueueFree();
+        MeshInstance3D instance = _renderedMeshes[id];
+        _renderRoot.RemoveChild(instance);
+        instance.QueueFree();
         _renderedMeshes.Remove(id);
     }
 
     private void ClearRenderRoot()
     {
-        foreach (TRMeshInstance3D mesh in _renderedMeshes.Values)
+        foreach (MeshInstance3D instance in _renderedMeshes.Values)
         {
-            _renderRoot.RemoveChild(mesh.NativeNode);
-            mesh.NativeNode.QueueFree();
+            _renderRoot.RemoveChild(instance);
+            instance.QueueFree();
         }
         _renderedMeshes.Clear();
+    }
+
+    private static ArrayMesh? BuildRenderMesh(HalfEdgeMesh mesh)
+    {
+        return mesh.Triangulate().ToArrayMesh();
     }
 }

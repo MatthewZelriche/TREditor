@@ -2,10 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Godot;
-using TREditor.GDExtension;
+using TREditor.Mesh;
 using GodotDictionary = Godot.Collections.Dictionary;
 
-public readonly record struct DocumentMesh(TRMesh Mesh, Transform3D Transform);
+// Meshes may be shared with the command history, so the document never disposes them.
+// Instead we rely on the underlying NativeLists's finalizer to clean up the memory.
+// TODO: In the future we will want a more robust method for deterministically freeing
+// memory.
+internal readonly record struct DocumentMesh(HalfEdgeMesh Mesh, Transform3D Transform);
 
 public enum DocumentMeshChangeKind
 {
@@ -20,30 +24,25 @@ public readonly record struct DocumentMeshChange(Guid MeshId, DocumentMeshChange
 // The persistent, authoritative state of an editor scene.
 public partial class Document
 {
-    private const int CurrentFormatVersion = 1;
+    private const int CurrentFormatVersion = 2;
 
-    // All live TRMesh resources in the scene, keyed by their stable identifiers.
+    // All meshes in the scene, keyed by their stable identifiers.
     private Dictionary<Guid, DocumentMesh> Meshes { get; } = [];
     public event Action<DocumentMeshChange>? MeshChanged;
 
     public int MeshCount => Meshes.Count;
 
     // Adds a mesh and returns the identifier assigned to it.
-    public Guid AddMesh(TRMesh mesh, Transform3D transform)
+    internal Guid AddMesh(HalfEdgeMesh mesh, Transform3D transform)
     {
         Guid id = Guid.NewGuid();
         AddMesh(id, mesh, transform);
         return id;
     }
 
-    internal void AddMesh(Guid id, TRMesh mesh, Transform3D transform)
+    internal void AddMesh(Guid id, HalfEdgeMesh mesh, Transform3D transform)
     {
         ArgumentNullException.ThrowIfNull(mesh);
-        if (!mesh.IsValid)
-        {
-            throw new ArgumentException("The resource must be a live TRMesh.", nameof(mesh));
-        }
-
         Meshes.Add(id, new DocumentMesh(mesh, transform));
         MeshChanged?.Invoke(new DocumentMeshChange(id, DocumentMeshChangeKind.Added));
     }
@@ -60,7 +59,7 @@ public partial class Document
     }
 
     // Gets the mesh with the specified identifier.
-    public TRMesh GetMesh(Guid id)
+    internal HalfEdgeMesh GetMesh(Guid id)
     {
         return Meshes[id].Mesh;
     }
@@ -92,7 +91,7 @@ public partial class Document
         return Meshes[id];
     }
 
-    public IEnumerable<KeyValuePair<Guid, DocumentMesh>> GetMeshes()
+    internal IEnumerable<KeyValuePair<Guid, DocumentMesh>> GetMeshes()
     {
         return Meshes;
     }
@@ -210,7 +209,7 @@ public partial class Document
             }
 
             DocumentMesh mesh = new(
-                TRMesh.FromSerializedData(dataValue.AsByteArray()),
+                HalfEdgeMesh.Deserialize(dataValue.AsByteArray()),
                 transformValue.AsTransform3D()
             );
             if (!document.Meshes.TryAdd(id, mesh))

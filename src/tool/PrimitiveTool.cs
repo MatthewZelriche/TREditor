@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using Godot;
-using TREditor.GDExtension;
+using TREditor.Mesh;
 
 [TrTool]
 class PrimitiveTool : ToolBase
@@ -54,10 +54,12 @@ class PrimitiveTool : ToolBase
             return;
         }
 
-        TRMesh mesh = _options.Primitive switch
+        HalfEdgeMesh mesh = _options.Primitive switch
         {
-            PrimitiveToolSettings.PrimitiveKind.Box => TRMesh.CreateBox(_options.Box),
-            PrimitiveToolSettings.PrimitiveKind.Cylinder => TRMesh.CreateCylinder(
+            PrimitiveToolSettings.PrimitiveKind.Box => PrimitiveMeshFactory.CreateBox(
+                _options.Box
+            ),
+            PrimitiveToolSettings.PrimitiveKind.Cylinder => PrimitiveMeshFactory.CreateCylinder(
                 _options.Cylinder
             ),
             _ => throw new UnreachableException(),
