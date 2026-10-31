@@ -5,10 +5,31 @@ using TREditor.Mesh;
 [TrTool]
 class PrimitiveTool : ToolBase
 {
+    private enum CreationState
+    {
+        Ready,
+        SizingBase,
+        SizingHeight,
+    }
+
     private const string SettingsPanelPath =
         "res://src/ui/tool_settings_panels/PrimitiveToolSettings.tscn";
+    private const float MinimumDimension = 0.001f;
+
     private PrimitiveToolOptions _options = PrimitiveToolOptions.Default;
     private PrimitiveToolSettings? _settingsPanel;
+    private CreationState _state;
+    private Vector3 _baseAnchor;
+    private Vector3 _baseEnd;
+    private Vector3 _baseCenter;
+    private Vector3 _surfaceNormal;
+    private Vector2 _boxBaseSize;
+    private float _cylinderRadius;
+    private Vector3 _heightPlanePosition;
+    private Vector3 _heightPlaneNormal;
+    private float _signedHeight;
+    private bool _hasValidBase;
+    private bool _hasValidHeight;
 
     public override string Name => "Create Primitive";
     public override SelectionMode SupportedModes => SelectionMode.Object;
@@ -34,42 +55,251 @@ class PrimitiveTool : ToolBase
         _settingsPanel = null;
     }
 
+    protected override void OnDeactivate()
+    {
+        ResetCreation();
+    }
+
     protected override void OnInputReceived(ViewportInputEvent @event)
     {
+        if (@event.InputEvent is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
+        {
+            if (_state != CreationState.Ready)
+            {
+                ResetCreation();
+            }
+            return;
+        }
+
+        if (@event.Ray is not { } ray)
+        {
+            return;
+        }
+
+        if (@event.InputEvent is InputEventMouseMotion)
+        {
+            UpdatePreview(ray);
+            return;
+        }
+
         if (
             @event.InputEvent
-                is not InputEventMouseButton
-                {
-                    ButtonIndex: MouseButton.Left,
-                    Pressed: true,
-                }
-            || @event.Ray is not { } ray
+            is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }
         )
         {
             return;
         }
 
+        switch (_state)
+        {
+            case CreationState.Ready:
+                BeginBase(ray);
+                break;
+            case CreationState.SizingBase:
+                LockBase(ray);
+                break;
+            case CreationState.SizingHeight:
+                CompleteCreation(ray);
+                break;
+        }
+    }
+
+    private void BeginBase(Ray ray)
+    {
         if (_services.pickingService.PickObject(ray) is not { } hit)
         {
             return;
         }
 
-        HalfEdgeMesh mesh = _options.Primitive switch
+        _baseAnchor = hit.Position;
+        _baseEnd = hit.Position;
+        _surfaceNormal = hit.Normal;
+        _state = CreationState.SizingBase;
+        _hasValidBase = false;
+        _services.editorVisualService.ClearMeshGhost();
+    }
+
+    private void LockBase(Ray ray)
+    {
+        UpdateBase(ray);
+        if (!_hasValidBase)
+        {
+            return;
+        }
+
+        // Primitive geometry is still aligned to world Y, so placement currently assumes that
+        // the selected surface is horizontal.
+        Vector3 heightPlaneNormal =
+            ray.Direction - _surfaceNormal * ray.Direction.Dot(_surfaceNormal);
+
+        // Height dragging currently has no fallback when the camera looks directly along the
+        // selected surface normal.
+        if (heightPlaneNormal.LengthSquared() <= Mathf.Epsilon * Mathf.Epsilon)
+        {
+            return;
+        }
+
+        _heightPlanePosition = _baseEnd;
+        _heightPlaneNormal = heightPlaneNormal.Normalized();
+        _signedHeight = 0f;
+        _hasValidHeight = false;
+        _state = CreationState.SizingHeight;
+        _services.editorVisualService.ClearMeshGhost();
+    }
+
+    private void CompleteCreation(Ray ray)
+    {
+        UpdateHeight(ray);
+        if (!_hasValidHeight)
+        {
+            return;
+        }
+
+        HalfEdgeMesh mesh = CreateMesh(Mathf.Abs(_signedHeight));
+        _services.commandStack.Execute(new AddMeshCommand(mesh, CreateMeshTransform()));
+        ResetCreation();
+    }
+
+    private void UpdatePreview(Ray ray)
+    {
+        switch (_state)
+        {
+            case CreationState.SizingBase:
+                UpdateBase(ray);
+                break;
+            case CreationState.SizingHeight:
+                UpdateHeight(ray);
+                break;
+        }
+    }
+
+    private void UpdateBase(Ray ray)
+    {
+        if (
+            _services.pickingService.IntersectRayPlane(ray, _baseAnchor, _surfaceNormal)
+            is not { } hit
+        )
+        {
+            return;
+        }
+
+        _baseEnd = hit.Position;
+        SetBaseShape();
+        ShowBasePreview();
+    }
+
+    private void SetBaseShape()
+    {
+        Vector3 offset = _baseEnd - _baseAnchor;
+        _boxBaseSize = new Vector2(Mathf.Abs(offset.X), Mathf.Abs(offset.Z));
+        _cylinderRadius = new Vector2(offset.X, offset.Z).Length();
+        _baseCenter = _options.Primitive switch
+        {
+            PrimitiveToolSettings.PrimitiveKind.Box => (_baseAnchor + _baseEnd) / 2f,
+            PrimitiveToolSettings.PrimitiveKind.Cylinder => _baseAnchor,
+            _ => throw new UnreachableException(),
+        };
+        _hasValidBase = HasValidBase();
+    }
+
+    private void ShowBasePreview()
+    {
+        if (!_hasValidBase)
+        {
+            _services.editorVisualService.ClearMeshGhost();
+            return;
+        }
+
+        using HalfEdgeMesh previewMesh = CreateMesh(1f);
+        Transform3D transform = new(Basis.Identity, _baseCenter);
+        _services.editorVisualService.CreatePlanarWireGhost(previewMesh, transform);
+    }
+
+    private void UpdateHeight(Ray ray)
+    {
+        if (
+            _services.pickingService.IntersectRayPlane(
+                ray,
+                _heightPlanePosition,
+                _heightPlaneNormal
+            )
+            is not { } hit
+        )
+        {
+            return;
+        }
+
+        _signedHeight = (hit.Position - _heightPlanePosition).Dot(_surfaceNormal);
+        _hasValidHeight = _hasValidBase && Mathf.Abs(_signedHeight) >= MinimumDimension;
+        if (!_hasValidHeight)
+        {
+            _services.editorVisualService.ClearMeshGhost();
+            return;
+        }
+
+        using HalfEdgeMesh previewMesh = CreateMesh(Mathf.Abs(_signedHeight));
+        _services.editorVisualService.CreateMeshGhost(previewMesh, CreateMeshTransform());
+    }
+
+    private bool HasValidBase()
+    {
+        return _options.Primitive switch
+        {
+            PrimitiveToolSettings.PrimitiveKind.Box => _boxBaseSize.X >= MinimumDimension
+                && _boxBaseSize.Y >= MinimumDimension,
+            PrimitiveToolSettings.PrimitiveKind.Cylinder => _cylinderRadius >= MinimumDimension,
+            _ => throw new UnreachableException(),
+        };
+    }
+
+    private HalfEdgeMesh CreateMesh(float height)
+    {
+        return _options.Primitive switch
         {
             PrimitiveToolSettings.PrimitiveKind.Box => PrimitiveMeshFactory.CreateBox(
-                _options.Box
+                new BoxDescription(new Vector3(_boxBaseSize.X, height, _boxBaseSize.Y))
             ),
             PrimitiveToolSettings.PrimitiveKind.Cylinder => PrimitiveMeshFactory.CreateCylinder(
-                _options.Cylinder
+                new CylinderDescription(_cylinderRadius, height, _options.Cylinder.RadialSegments)
             ),
             _ => throw new UnreachableException(),
         };
-        Transform3D transform = new(Basis.Identity, hit.Position);
-        _services.commandStack.Execute(new AddMeshCommand(mesh, transform));
+    }
+
+    private Transform3D CreateMeshTransform()
+    {
+        Vector3 center = _baseCenter + Vector3.Up * (_signedHeight / 2f);
+        return new Transform3D(Basis.Identity, center);
+    }
+
+    private void ResetCreation()
+    {
+        _services.editorVisualService.ClearMeshGhost();
+        _state = CreationState.Ready;
+        _hasValidBase = false;
+        _hasValidHeight = false;
     }
 
     private void OnSettingsChanged(PrimitiveToolOptions options)
     {
         _options = options;
+        if (_state == CreationState.SizingBase)
+        {
+            SetBaseShape();
+            ShowBasePreview();
+        }
+        else if (_state == CreationState.SizingHeight)
+        {
+            SetBaseShape();
+            if (_hasValidBase && _hasValidHeight)
+            {
+                using HalfEdgeMesh previewMesh = CreateMesh(Mathf.Abs(_signedHeight));
+                _services.editorVisualService.CreateMeshGhost(previewMesh, CreateMeshTransform());
+            }
+            else
+            {
+                _services.editorVisualService.ClearMeshGhost();
+            }
+        }
     }
 }

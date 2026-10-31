@@ -4,10 +4,13 @@ using TREditor.Mesh;
 
 class EditorVisualService
 {
+    private readonly Node3D _visualRoot;
+    private Node3D? _meshGhost;
+
     private readonly StandardMaterial3D _ghostFillMaterial = new()
     {
-        AlbedoColor = new Color(0.055f, 0.065f, 0.085f, 0.58f),
-        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        AlbedoColor = new Color(0.055f, 0.065f, 0.085f),
+        Transparency = BaseMaterial3D.TransparencyEnum.Disabled,
         ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
         CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         DisableFog = true,
@@ -21,31 +24,85 @@ class EditorVisualService
         DisableFog = true,
     };
 
-    public Node3D CreateMeshGhost(HalfEdgeMesh source)
+    public EditorVisualService(Node3D visualRoot)
     {
-        MeshInstance3D fill = new()
-        {
-            Name = "Fill",
-            Mesh = source.Triangulate().ToArrayMesh(),
-            MaterialOverride = _ghostFillMaterial,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
+        _visualRoot = visualRoot;
+    }
 
-        MeshInstance3D wire = new()
+    public void CreateMeshGhost(HalfEdgeMesh source, Transform3D transform)
+    {
+        Node3D ghost = new();
+        ghost.AddChild(
+            new MeshInstance3D
+            {
+                Name = "Fill",
+                Mesh = source.Triangulate().ToArrayMesh(),
+                MaterialOverride = _ghostFillMaterial,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            }
+        );
+        ghost.AddChild(CreateWireInstance(BuildWireMesh(source)));
+        ReplaceMeshGhost(ghost, transform);
+    }
+
+    public void CreatePlanarWireGhost(HalfEdgeMesh source, Transform3D transform)
+    {
+        Node3D ghost = new();
+        ghost.AddChild(CreateWireInstance(BuildPlanarWireMesh(source)));
+        ReplaceMeshGhost(ghost, transform);
+    }
+
+    public void ClearMeshGhost()
+    {
+        if (_meshGhost is null)
+        {
+            return;
+        }
+
+        _meshGhost.Visible = false;
+        _visualRoot.RemoveChild(_meshGhost);
+        _meshGhost.QueueFree();
+        _meshGhost = null;
+    }
+
+    private void ReplaceMeshGhost(Node3D ghost, Transform3D transform)
+    {
+        ClearMeshGhost();
+        ghost.Name = "MeshGhost";
+        ghost.Transform = transform;
+        _visualRoot.AddChild(ghost);
+        _meshGhost = ghost;
+    }
+
+    private MeshInstance3D CreateWireInstance(ArrayMesh? mesh)
+    {
+        return new MeshInstance3D
         {
             Name = "Wire",
-            Mesh = BuildWireMesh(source),
+            Mesh = mesh,
             MaterialOverride = _ghostWireMaterial,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
-
-        Node3D ghost = new() { Name = "MeshGhost" };
-        ghost.AddChild(fill);
-        ghost.AddChild(wire);
-        return ghost;
     }
 
     private static ArrayMesh? BuildWireMesh(HalfEdgeMesh source)
+    {
+        return CreateLineMesh(CollectWireVertices(source));
+    }
+
+    private static ArrayMesh? BuildPlanarWireMesh(HalfEdgeMesh source)
+    {
+        List<Vector3> vertices = CollectWireVertices(source);
+        for (int index = 0; index < vertices.Count; index++)
+        {
+            Vector3 position = vertices[index];
+            position.Y = 0f;
+            vertices[index] = position;
+        }
+        return CreateLineMesh(vertices);
+    }
+
+    private static List<Vector3> CollectWireVertices(HalfEdgeMesh source)
     {
         List<Vector3> wireVertices = [];
         foreach (MeshEdge edge in source.Edges())
@@ -54,15 +111,19 @@ class EditorVisualService
             wireVertices.Add(source.GetVertexPosition(first));
             wireVertices.Add(source.GetVertexPosition(second));
         }
+        return wireVertices;
+    }
 
-        if (wireVertices.Count == 0)
+    private static ArrayMesh? CreateLineMesh(List<Vector3> vertices)
+    {
+        if (vertices.Count == 0)
         {
             return null;
         }
 
         Godot.Collections.Array wireArrays = [];
         wireArrays.Resize((int)Mesh.ArrayType.Max);
-        wireArrays[(int)Mesh.ArrayType.Vertex] = wireVertices.ToArray();
+        wireArrays[(int)Mesh.ArrayType.Vertex] = vertices.ToArray();
 
         ArrayMesh wireMesh = new();
         wireMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, wireArrays);

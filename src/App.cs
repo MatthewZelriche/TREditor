@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Reflection;
 using Godot;
-using TREditor.Mesh;
 
 [Flags]
 public enum SelectionMode
@@ -67,16 +66,9 @@ public partial class App : Node
         _commands.Changed += UpdateEditMenu;
         _editMenuController.UndoRequested += () => _commands.Undo();
         _editMenuController.RedoRequested += () => _commands.Redo();
-        _documentRenderer = new DocumentRenderer(GetNode<Node3D>("%World"), CurrentDocument);
-        _toolServices = new ToolServices(_commands);
-
-        // Temporary visual check for the primitive ghost material and wire cage.
-        using HalfEdgeMesh previewSource = PrimitiveMeshFactory.CreateCylinder(
-            new CylinderDescription(2.0f, 3.0f, 16)
-        );
-        Node3D ghost = _toolServices.editorVisualService.CreateMeshGhost(previewSource);
-        ghost.Position = new Vector3(4.0f, 1.5f, 0.0f);
-        GetNode<Node3D>("%World").AddChild(ghost);
+        Node3D world = GetNode<Node3D>("%World");
+        _documentRenderer = new DocumentRenderer(world, CurrentDocument);
+        _toolServices = new ToolServices(_commands, world);
 
         InitializeSelectionModeButtons();
         RegisterShortcutBehavior();
