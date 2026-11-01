@@ -1,3 +1,6 @@
 [submodule "addons/TilingContainer"]
 	path = addons/TilingContainer
 	url = https://github.com/MatthewZelriche/TilingContainer.git
+[submodule "addons/Gizmo3D"]
+	path = addons/Gizmo3D
+	url = https://github.com/chrisizeful/Gizmo3D.git
