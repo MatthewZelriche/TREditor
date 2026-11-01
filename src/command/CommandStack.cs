@@ -6,12 +6,12 @@ public sealed class CommandStack
 {
     private readonly Stack<Command> _undoStack = new();
     private readonly Stack<Command> _redoStack = new();
-    private Document _document;
+    private Session _session;
 
-    public CommandStack(Document document)
+    public CommandStack(Session session)
     {
-        ArgumentNullException.ThrowIfNull(document);
-        _document = document;
+        ArgumentNullException.ThrowIfNull(session);
+        _session = session;
     }
 
     // Raised whenever the undo or redo history changes.
@@ -33,7 +33,7 @@ public sealed class CommandStack
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        command.Execute(_document);
+        command.Execute(_session);
         _undoStack.Push(command);
         _redoStack.Clear();
         Changed?.Invoke();
@@ -47,7 +47,7 @@ public sealed class CommandStack
         }
 
         Command command = _undoStack.Peek();
-        command.Undo(_document);
+        command.Undo(_session);
         _undoStack.Pop();
         _redoStack.Push(command);
         Changed?.Invoke();
@@ -62,23 +62,23 @@ public sealed class CommandStack
         }
 
         Command command = _redoStack.Peek();
-        command.Execute(_document);
+        command.Execute(_session);
         _redoStack.Pop();
         _undoStack.Push(command);
         Changed?.Invoke();
         return true;
     }
 
-    public void SetDocument(Document document)
+    public void SetSession(Session session)
     {
-        ArgumentNullException.ThrowIfNull(document);
-        if (ReferenceEquals(_document, document))
+        ArgumentNullException.ThrowIfNull(session);
+        if (ReferenceEquals(_session, session))
         {
             return;
         }
 
         Clear();
-        _document = document;
+        _session = session;
     }
 
     public void Clear()

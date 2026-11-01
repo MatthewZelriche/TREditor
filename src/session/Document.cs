@@ -21,7 +21,7 @@ public enum DocumentMeshChangeKind
 
 public readonly record struct DocumentMeshChange(Guid MeshId, DocumentMeshChangeKind Kind);
 
-// The persistent, authoritative state of an editor scene.
+// The persistent, authoritative state of an editor session.
 public partial class Document
 {
     private const int CurrentFormatVersion = 2;

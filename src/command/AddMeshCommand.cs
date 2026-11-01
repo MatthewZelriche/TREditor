@@ -18,14 +18,14 @@ internal sealed class AddMeshCommand : Command
         _transform = transform;
     }
 
-    public override void Execute(Document document)
+    public override void Execute(Session session)
     {
-        document.AddMesh(MeshId, _mesh, _transform);
+        session.Document.AddMesh(MeshId, _mesh, _transform);
     }
 
-    public override void Undo(Document document)
+    public override void Undo(Session session)
     {
-        bool removed = document.RemoveMesh(MeshId);
+        bool removed = session.Document.RemoveMesh(MeshId);
         Debug.Assert(removed);
     }
 }

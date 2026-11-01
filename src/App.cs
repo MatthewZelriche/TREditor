@@ -3,15 +3,6 @@ using System.IO;
 using System.Reflection;
 using Godot;
 
-[Flags]
-public enum SelectionMode
-{
-    Object = 1 << 0,
-    Vertex = 1 << 1,
-    Edge = 1 << 2,
-    Face = 1 << 3,
-}
-
 public partial class App : Node
 {
     // UI-related logic
@@ -21,10 +12,11 @@ public partial class App : Node
     private SidePanelController _sidePanelController = null!;
     private KeybindMenu _keybindMenu = null!;
     private AcceptDialog _errorDialog = null!;
-    public SelectionMode CurrentSelectionMode { get; private set; } = SelectionMode.Object;
+    public SelectionMode CurrentSelectionMode => CurrentSession.Selection.Mode;
 
-    // Document-related logic
-    public Document CurrentDocument { get; private set; } = new();
+    // Session-related logic
+    public Session CurrentSession { get; private set; } = new(new Document());
+    public Document CurrentDocument => CurrentSession.Document;
     public string? CurrentDocumentPath { get; private set; }
 
     // Plugin-handling logic (TODO)
@@ -62,7 +54,7 @@ public partial class App : Node
         InitializeKeybindings();
 
         // Initialize Services
-        _commands = new CommandStack(CurrentDocument);
+        _commands = new CommandStack(CurrentSession);
         _commands.Changed += UpdateEditMenu;
         _editMenuController.UndoRequested += () => _commands.Undo();
         _editMenuController.RedoRequested += () => _commands.Redo();
@@ -117,7 +109,7 @@ public partial class App : Node
     private void SetSelectionMode(SelectionMode mode)
     {
         GetSelectionModeButton(CurrentSelectionMode).ButtonPressed = false;
-        CurrentSelectionMode = mode;
+        CurrentSession.Selection.SetMode(mode);
         GetSelectionModeButton(CurrentSelectionMode).ButtonPressed = true;
 
         if (
@@ -154,9 +146,9 @@ public partial class App : Node
 
     private void SetDocument(Document document, string? path)
     {
-        CurrentDocument = document;
+        CurrentSession = new Session(document);
         CurrentDocumentPath = path;
-        _commands.SetDocument(document);
+        _commands.SetSession(CurrentSession);
         _documentRenderer.SetDocument(document);
         _fileMenuController.SetDocumentPath(CurrentDocumentPath);
     }

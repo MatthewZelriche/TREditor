@@ -9,13 +9,13 @@ public sealed class CommandStackTest
     [TestCase]
     public void ExecutesUndoesAndRedoesCommands()
     {
-        Document document = new();
-        CommandStack stack = new(document);
+        Session session = new(new Document());
+        CommandStack stack = new(session);
         TestCommand command = new();
 
         stack.Execute(command);
         AssertThat(command.Value).IsEqual(1);
-        AssertThat(ReferenceEquals(command.LastDocument, document)).IsTrue();
+        AssertThat(ReferenceEquals(command.LastSession, session)).IsTrue();
         AssertThat(stack.CanUndo).IsTrue();
         AssertThat(stack.CanRedo).IsFalse();
 
@@ -33,7 +33,7 @@ public sealed class CommandStackTest
     [TestCase]
     public void ExecutesCommandsInStackOrder()
     {
-        CommandStack stack = new(new Document());
+        CommandStack stack = new(new Session(new Document()));
         TestCommand first = new();
         TestCommand second = new();
 
@@ -48,7 +48,7 @@ public sealed class CommandStackTest
     [TestCase]
     public void NewCommandClearsRedoHistory()
     {
-        CommandStack stack = new(new Document());
+        CommandStack stack = new(new Session(new Document()));
 
         stack.Execute(new TestCommand());
         stack.Undo();
@@ -61,7 +61,7 @@ public sealed class CommandStackTest
     [TestCase]
     public void EmptyOperationsDoNothing()
     {
-        CommandStack stack = new(new Document());
+        CommandStack stack = new(new Session(new Document()));
 
         AssertThat(stack.Undo()).IsFalse();
         AssertThat(stack.Redo()).IsFalse();
@@ -70,7 +70,7 @@ public sealed class CommandStackTest
     [TestCase]
     public void ClearDropsAllHistory()
     {
-        CommandStack stack = new(new Document());
+        CommandStack stack = new(new Session(new Document()));
 
         stack.Execute(new TestCommand());
         stack.Undo();
@@ -83,39 +83,39 @@ public sealed class CommandStackTest
     }
 
     [TestCase]
-    public void ChangingDocumentClearsHistoryAndTargetsNewDocument()
+    public void ChangingSessionClearsHistoryAndTargetsNewSession()
     {
-        Document firstDocument = new();
-        Document secondDocument = new();
-        CommandStack stack = new(firstDocument);
+        Session firstSession = new(new Document());
+        Session secondSession = new(new Document());
+        CommandStack stack = new(firstSession);
         stack.Execute(new TestCommand());
 
-        stack.SetDocument(secondDocument);
+        stack.SetSession(secondSession);
 
         AssertThat(stack.CanUndo).IsFalse();
         AssertThat(stack.CanRedo).IsFalse();
 
         TestCommand command = new();
         stack.Execute(command);
-        AssertThat(ReferenceEquals(command.LastDocument, secondDocument)).IsTrue();
+        AssertThat(ReferenceEquals(command.LastSession, secondSession)).IsTrue();
     }
 
     private sealed class TestCommand : Command
     {
         public int Value { get; private set; }
-        public Document? LastDocument { get; private set; }
+        public Session? LastSession { get; private set; }
 
         public override string Name => "Test";
 
-        public override void Execute(Document document)
+        public override void Execute(Session session)
         {
-            LastDocument = document;
+            LastSession = session;
             Value++;
         }
 
-        public override void Undo(Document document)
+        public override void Undo(Session session)
         {
-            LastDocument = document;
+            LastSession = session;
             Value--;
         }
     }
