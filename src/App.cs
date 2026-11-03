@@ -61,6 +61,7 @@ public partial class App : Node
         Node3D world = GetNode<Node3D>("%World");
         _documentRenderer = new DocumentRenderer(world, CurrentDocument);
         _toolServices = new ToolServices(_commands, world);
+        CurrentSession.Selection.Changed += OnSelectionChanged;
 
         InitializeSelectionModeButtons();
         RegisterShortcutBehavior();
@@ -103,13 +104,22 @@ public partial class App : Node
             Button button = GetSelectionModeButton(mode);
             button.Pressed += () => SetSelectionMode(mode);
         }
-        SetSelectionMode(SelectionMode.Object);
+        OnSelectionChanged();
     }
 
     private void SetSelectionMode(SelectionMode mode)
     {
-        GetSelectionModeButton(CurrentSelectionMode).ButtonPressed = false;
-        CurrentSession.Selection.SetMode(mode);
+        if (mode == CurrentSelectionMode)
+        {
+            GetSelectionModeButton(mode).ButtonPressed = true;
+            return;
+        }
+
+        _commands.Execute(new SelectionChangedCommand(mode));
+    }
+
+    private void OnSelectionChanged()
+    {
         GetSelectionModeButton(CurrentSelectionMode).ButtonPressed = true;
 
         if (
@@ -146,11 +156,14 @@ public partial class App : Node
 
     private void SetDocument(Document document, string? path)
     {
+        CurrentSession.Selection.Changed -= OnSelectionChanged;
         CurrentSession = new Session(document);
+        CurrentSession.Selection.Changed += OnSelectionChanged;
         CurrentDocumentPath = path;
         _commands.SetSession(CurrentSession);
         _documentRenderer.SetDocument(document);
         _fileMenuController.SetDocumentPath(CurrentDocumentPath);
+        OnSelectionChanged();
     }
 
     // Saves the current document to path.
