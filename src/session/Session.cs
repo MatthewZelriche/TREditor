@@ -7,9 +7,12 @@ public sealed class Session
 
     public SelectionState Selection { get; } = new();
 
+    public CommandStack Commands { get; }
+
     public Session(Document document)
     {
         ArgumentNullException.ThrowIfNull(document);
         Document = document;
+        Commands = new CommandStack(this);
     }
 }

@@ -156,7 +156,7 @@ class PrimitiveTool : ToolBase
         }
 
         HalfEdgeMesh mesh = CreateMesh(Mathf.Abs(_signedHeight));
-        _services.commandStack.Execute(new AddMeshCommand(mesh, CreateMeshTransform()));
+        _services.Commands.Execute(new AddMeshCommand(mesh, CreateMeshTransform()));
         ResetCreation();
     }
 

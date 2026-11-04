@@ -7,13 +7,15 @@ namespace TREditor.Tests;
 public sealed class SessionTest
 {
     [TestCase]
-    public void ContainsDocumentAndIndependentSelectionState()
+    public void ContainsDocumentAndIndependentEditorState()
     {
         Document document = new();
         Session session = new(document);
+        Session otherSession = new(new Document());
 
         AssertThat(ReferenceEquals(session.Document, document)).IsTrue();
         AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Object);
-        AssertThat(new Session(new Document()).Selection.Mode).IsEqual(SelectionMode.Object);
+        AssertThat(otherSession.Selection.Mode).IsEqual(SelectionMode.Object);
+        AssertThat(ReferenceEquals(session.Commands, otherSession.Commands)).IsFalse();
     }
 }

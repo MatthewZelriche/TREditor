@@ -11,7 +11,7 @@ public sealed class SelectionStateTest
     public void SelectsMultipleObjects()
     {
         Session session = new(new Document());
-        CommandStack commands = new(session);
+        CommandStack commands = session.Commands;
         Guid first = Guid.NewGuid();
         Guid second = Guid.NewGuid();
 
@@ -38,7 +38,7 @@ public sealed class SelectionStateTest
     public void ComponentSelectionReplacesObjectSelectionAndUndoRestoresIt()
     {
         Session session = new(new Document());
-        CommandStack commands = new(session);
+        CommandStack commands = session.Commands;
         Guid selectedObject = Guid.NewGuid();
         Guid firstMesh = Guid.NewGuid();
         Guid secondMesh = Guid.NewGuid();
@@ -87,7 +87,7 @@ public sealed class SelectionStateTest
     public void RedoRestoresExactSelectionAndRaisesChanged()
     {
         Session session = new(new Document());
-        CommandStack commands = new(session);
+        CommandStack commands = session.Commands;
         Guid selectedObject = Guid.NewGuid();
         int changeCount = 0;
         session.Selection.Changed += () => changeCount++;
@@ -110,7 +110,7 @@ public sealed class SelectionStateTest
     public void ChangingModeClearsSelectionAndIsUndoable()
     {
         Session session = new(new Document());
-        CommandStack commands = new(session);
+        CommandStack commands = session.Commands;
         Guid selectedObject = Guid.NewGuid();
         commands.Execute(
             new SelectionChangedCommand(

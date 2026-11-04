@@ -10,7 +10,7 @@ public sealed class CommandStackTest
     public void ExecutesUndoesAndRedoesCommands()
     {
         Session session = new(new Document());
-        CommandStack stack = new(session);
+        CommandStack stack = session.Commands;
         TestCommand command = new();
 
         stack.Execute(command);
@@ -33,7 +33,7 @@ public sealed class CommandStackTest
     [TestCase]
     public void ExecutesCommandsInStackOrder()
     {
-        CommandStack stack = new(new Session(new Document()));
+        CommandStack stack = new Session(new Document()).Commands;
         TestCommand first = new();
         TestCommand second = new();
 
@@ -48,7 +48,7 @@ public sealed class CommandStackTest
     [TestCase]
     public void NewCommandClearsRedoHistory()
     {
-        CommandStack stack = new(new Session(new Document()));
+        CommandStack stack = new Session(new Document()).Commands;
 
         stack.Execute(new TestCommand());
         stack.Undo();
@@ -61,7 +61,7 @@ public sealed class CommandStackTest
     [TestCase]
     public void EmptyOperationsDoNothing()
     {
-        CommandStack stack = new(new Session(new Document()));
+        CommandStack stack = new Session(new Document()).Commands;
 
         AssertThat(stack.Undo()).IsFalse();
         AssertThat(stack.Redo()).IsFalse();
@@ -70,7 +70,7 @@ public sealed class CommandStackTest
     [TestCase]
     public void ClearDropsAllHistory()
     {
-        CommandStack stack = new(new Session(new Document()));
+        CommandStack stack = new Session(new Document()).Commands;
 
         stack.Execute(new TestCommand());
         stack.Undo();
@@ -83,21 +83,23 @@ public sealed class CommandStackTest
     }
 
     [TestCase]
-    public void ChangingSessionClearsHistoryAndTargetsNewSession()
+    public void SessionsOwnIndependentCommandHistory()
     {
         Session firstSession = new(new Document());
         Session secondSession = new(new Document());
-        CommandStack stack = new(firstSession);
-        stack.Execute(new TestCommand());
+        TestCommand firstCommand = new();
+        firstSession.Commands.Execute(firstCommand);
 
-        stack.SetSession(secondSession);
+        AssertThat(firstSession.Commands.CanUndo).IsTrue();
+        AssertThat(secondSession.Commands.CanUndo).IsFalse();
 
-        AssertThat(stack.CanUndo).IsFalse();
-        AssertThat(stack.CanRedo).IsFalse();
+        TestCommand secondCommand = new();
+        secondSession.Commands.Execute(secondCommand);
 
-        TestCommand command = new();
-        stack.Execute(command);
-        AssertThat(ReferenceEquals(command.LastSession, secondSession)).IsTrue();
+        AssertThat(ReferenceEquals(firstCommand.LastSession, firstSession)).IsTrue();
+        AssertThat(ReferenceEquals(secondCommand.LastSession, secondSession)).IsTrue();
+        AssertThat(firstSession.Commands.UndoCount).IsEqual(1);
+        AssertThat(secondSession.Commands.UndoCount).IsEqual(1);
     }
 
     private sealed class TestCommand : Command

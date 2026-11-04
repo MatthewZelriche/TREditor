@@ -28,7 +28,6 @@ public partial class App : Node
     private readonly ShortcutDispatcher _shortcuts = new();
 
     // List of primary services
-    private CommandStack _commands = null!;
     private DocumentRenderer _documentRenderer = null!;
     private ToolServices _toolServices = null!;
 
@@ -54,13 +53,12 @@ public partial class App : Node
         InitializeKeybindings();
 
         // Initialize Services
-        _commands = new CommandStack(CurrentSession);
-        _commands.Changed += UpdateEditMenu;
-        _editMenuController.UndoRequested += () => _commands.Undo();
-        _editMenuController.RedoRequested += () => _commands.Redo();
+        CurrentSession.Commands.Changed += UpdateEditMenu;
+        _editMenuController.UndoRequested += () => CurrentSession.Commands.Undo();
+        _editMenuController.RedoRequested += () => CurrentSession.Commands.Redo();
         Node3D world = GetNode<Node3D>("%World");
         _documentRenderer = new DocumentRenderer(world, CurrentDocument);
-        _toolServices = new ToolServices(_commands, world);
+        _toolServices = new ToolServices(() => CurrentSession, world);
         CurrentSession.Selection.Changed += OnSelectionChanged;
 
         InitializeSelectionModeButtons();
@@ -70,8 +68,16 @@ public partial class App : Node
 
     private void RegisterShortcutBehavior()
     {
-        _shortcuts.Register(AppActions.Undo, () => _commands.Undo(), allowEcho: true);
-        _shortcuts.Register(AppActions.Redo, () => _commands.Redo(), allowEcho: true);
+        _shortcuts.Register(
+            AppActions.Undo,
+            () => CurrentSession.Commands.Undo(),
+            allowEcho: true
+        );
+        _shortcuts.Register(
+            AppActions.Redo,
+            () => CurrentSession.Commands.Redo(),
+            allowEcho: true
+        );
     }
 
     private void InitializeKeybindings()
@@ -115,7 +121,7 @@ public partial class App : Node
             return;
         }
 
-        _commands.Execute(new SelectionChangedCommand(mode));
+        CurrentSession.Commands.Execute(new SelectionChangedCommand(mode));
     }
 
     private void OnSelectionChanged()
@@ -157,12 +163,14 @@ public partial class App : Node
     private void SetDocument(Document document, string? path)
     {
         CurrentSession.Selection.Changed -= OnSelectionChanged;
+        CurrentSession.Commands.Changed -= UpdateEditMenu;
         CurrentSession = new Session(document);
         CurrentSession.Selection.Changed += OnSelectionChanged;
+        CurrentSession.Commands.Changed += UpdateEditMenu;
         CurrentDocumentPath = path;
-        _commands.SetSession(CurrentSession);
         _documentRenderer.SetDocument(document);
         _fileMenuController.SetDocumentPath(CurrentDocumentPath);
+        UpdateEditMenu();
         OnSelectionChanged();
     }
 
@@ -213,7 +221,10 @@ public partial class App : Node
 
     private void UpdateEditMenu()
     {
-        _editMenuController.SetHistory(_commands.NextUndo?.Name, _commands.NextRedo?.Name);
+        _editMenuController.SetHistory(
+            CurrentSession.Commands.NextUndo?.Name,
+            CurrentSession.Commands.NextRedo?.Name
+        );
     }
 
     private void OnQuitRequested()

@@ -6,9 +6,9 @@ public sealed class CommandStack
 {
     private readonly Stack<Command> _undoStack = new();
     private readonly Stack<Command> _redoStack = new();
-    private Session _session;
+    private readonly Session _session;
 
-    public CommandStack(Session session)
+    internal CommandStack(Session session)
     {
         ArgumentNullException.ThrowIfNull(session);
         _session = session;
@@ -67,18 +67,6 @@ public sealed class CommandStack
         _undoStack.Push(command);
         Changed?.Invoke();
         return true;
-    }
-
-    public void SetSession(Session session)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-        if (ReferenceEquals(_session, session))
-        {
-            return;
-        }
-
-        Clear();
-        _session = session;
     }
 
     public void Clear()

@@ -1,14 +1,19 @@
+using System;
 using Godot;
 
 class ToolServices
 {
+    private readonly Func<Session> _getCurrentSession;
+
     public readonly PickingService pickingService = new();
     public readonly EditorVisualService editorVisualService;
-    public readonly CommandStack commandStack;
+    public CommandStack Commands => _getCurrentSession().Commands;
+    public SelectionState Selection => _getCurrentSession().Selection;
 
-    public ToolServices(CommandStack commandStack, Node3D visualRoot)
+    public ToolServices(Func<Session> getCurrentSession, Node3D visualRoot)
     {
-        this.commandStack = commandStack;
+        ArgumentNullException.ThrowIfNull(getCurrentSession);
+        _getCurrentSession = getCurrentSession;
         editorVisualService = new EditorVisualService(visualRoot);
     }
 }
