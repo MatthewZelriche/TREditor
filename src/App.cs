@@ -65,7 +65,7 @@ public partial class App : Node
 
         InitializeSelectionModeButtons();
         RegisterShortcutBehavior();
-        SetActiveTool(_toolRegistry.GetTool<PrimitiveTool>());
+        SetActiveTool(_toolRegistry.GetTool<TransformTool>());
     }
 
     private void RegisterShortcutBehavior()
