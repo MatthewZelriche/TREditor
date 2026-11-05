@@ -106,7 +106,15 @@ class PrimitiveTool : ToolBase
 
     private void BeginBase(Ray ray)
     {
-        if (_services.pickingService.PickObject(ray) is not { } hit)
+        HitResult? surfaceHit =
+            _services.pickingService.PickObject(ray) is { } objectHit
+                ? new HitResult(objectHit.Position, objectHit.Normal, objectHit.Distance)
+                : PickingService.IntersectRayPlane(
+                    ray,
+                    Vector3.Zero,
+                    Vector3.Up
+                );
+        if (surfaceHit is not { } hit)
         {
             return;
         }
@@ -176,7 +184,7 @@ class PrimitiveTool : ToolBase
     private void UpdateBase(Ray ray)
     {
         if (
-            _services.pickingService.IntersectRayPlane(ray, _baseAnchor, _surfaceNormal)
+            PickingService.IntersectRayPlane(ray, _baseAnchor, _surfaceNormal)
             is not { } hit
         )
         {
@@ -218,7 +226,7 @@ class PrimitiveTool : ToolBase
     private void UpdateHeight(Ray ray)
     {
         if (
-            _services.pickingService.IntersectRayPlane(
+            PickingService.IntersectRayPlane(
                 ray,
                 _heightPlanePosition,
                 _heightPlaneNormal

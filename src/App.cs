@@ -29,6 +29,7 @@ public partial class App : Node
 
     // List of primary services
     private DocumentRenderer _documentRenderer = null!;
+    private PickingService _pickingService = null!;
     private ToolServices _toolServices = null!;
 
     public override void _Ready()
@@ -58,12 +59,18 @@ public partial class App : Node
         _editMenuController.RedoRequested += () => CurrentSession.Commands.Redo();
         Node3D world = GetNode<Node3D>("%World");
         _documentRenderer = new DocumentRenderer(world, CurrentDocument);
-        _toolServices = new ToolServices(() => CurrentSession, world);
+        _pickingService = new PickingService(world, CurrentDocument);
+        _toolServices = new ToolServices(() => CurrentSession, _pickingService, world);
         CurrentSession.Selection.Changed += OnSelectionChanged;
 
         InitializeSelectionModeButtons();
         RegisterShortcutBehavior();
         SetActiveTool(_toolRegistry.GetTool<TransformTool>());
+    }
+
+    public override void _ExitTree()
+    {
+        _pickingService?.Dispose();
     }
 
     private void RegisterShortcutBehavior()
@@ -169,6 +176,7 @@ public partial class App : Node
         CurrentSession.Commands.Changed += UpdateEditMenu;
         CurrentDocumentPath = path;
         _documentRenderer.SetDocument(document);
+        _pickingService.SetDocument(document);
         _fileMenuController.SetDocumentPath(CurrentDocumentPath);
         UpdateEditMenu();
         OnSelectionChanged();
