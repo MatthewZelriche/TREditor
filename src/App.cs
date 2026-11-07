@@ -23,8 +23,6 @@ public partial class App : Node
     private readonly ToolRegistry _toolRegistry = new();
     private ToolBase? _activeTool;
 
-    private const string KeybindingsPath = "user://keybinds.cfg";
-    private Keybindings _keybindings = null!;
     private readonly ShortcutDispatcher _shortcuts = new();
 
     // List of primary services
@@ -51,7 +49,9 @@ public partial class App : Node
         _settingsMenuController.KeybindingsRequested += () => _keybindMenu.PopupCentered();
         _sidePanelController.ToolSelected += OnToolSelected;
 
-        InitializeKeybindings();
+        _keybindMenu.CurrentBindings.Changed += () =>
+            _editMenuController.RefreshShortcuts(_keybindMenu.CurrentBindings);
+        _editMenuController.RefreshShortcuts(_keybindMenu.CurrentBindings);
 
         // Initialize Services
         CurrentSession.Commands.Changed += UpdateEditMenu;
@@ -75,24 +75,8 @@ public partial class App : Node
 
     private void RegisterShortcutBehavior()
     {
-        _shortcuts.Register(
-            AppActions.Undo,
-            () => CurrentSession.Commands.Undo(),
-            allowEcho: true
-        );
-        _shortcuts.Register(
-            AppActions.Redo,
-            () => CurrentSession.Commands.Redo(),
-            allowEcho: true
-        );
-    }
-
-    private void InitializeKeybindings()
-    {
-        _keybindings = Keybindings.LoadOrCreate(AppActions.All, KeybindingsPath);
-        _keybindings.Changed += () => _editMenuController.RefreshShortcuts(_keybindings);
-        _keybindMenu.SetKeybindings(_keybindings);
-        _editMenuController.RefreshShortcuts(_keybindings);
+        _shortcuts.Register(AppActions.Undo, () => CurrentSession.Commands.Undo(), allowEcho: true);
+        _shortcuts.Register(AppActions.Redo, () => CurrentSession.Commands.Redo(), allowEcho: true);
     }
 
     // For intercepting and dispatching global shortcut keys

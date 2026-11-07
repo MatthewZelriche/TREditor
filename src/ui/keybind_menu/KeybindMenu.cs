@@ -6,6 +6,7 @@ public partial class KeybindMenu : AcceptDialog
 {
     private const string CapturePrompt = "Press a key or mouse button...";
     private const string UnboundText = "Unbound";
+    private const string KeybindingsPath = "user://keybinds.cfg";
 
     private readonly Dictionary<StringName, Button> _bindingButtons = [];
     private Keybindings _keybindings = null!;
@@ -19,8 +20,13 @@ public partial class KeybindMenu : AcceptDialog
         InputEventWithModifiers Binding
     )? _pendingConflict;
 
+    public Keybindings CurrentBindings => _keybindings;
+
     public override void _Ready()
     {
+        _keybindings = Keybindings.LoadOrCreate(AppActions.All, KeybindingsPath);
+        _keybindings.Changed += RefreshBindingTexts;
+
         _rows = GetNode<GridContainer>("Content/Scroll/Rows");
         _conflictDialog = GetNode<ConfirmationDialog>("ConflictDialog");
         GetNode<Button>("Content/ResetAll").Pressed += () => _keybindings.ResetToDefaults();
@@ -34,14 +40,8 @@ public partial class KeybindMenu : AcceptDialog
                 EndCapture();
             }
         };
-    }
 
-    public void SetKeybindings(Keybindings keybindings)
-    {
-        _keybindings = keybindings;
-        _keybindings.Changed += RefreshBindingTexts;
-
-        foreach (KeybindAction action in keybindings.Actions)
+        foreach (KeybindAction action in _keybindings.Actions)
         {
             _rows.AddChild(
                 new Label
