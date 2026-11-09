@@ -15,7 +15,6 @@ public sealed class CommandStackTest
 
         stack.Execute(command);
         AssertThat(command.Value).IsEqual(1);
-        AssertThat(ReferenceEquals(command.LastSession, session)).IsTrue();
         AssertThat(stack.CanUndo).IsTrue();
         AssertThat(stack.CanRedo).IsFalse();
 
@@ -96,8 +95,8 @@ public sealed class CommandStackTest
         TestCommand secondCommand = new();
         secondSession.Commands.Execute(secondCommand);
 
-        AssertThat(ReferenceEquals(firstCommand.LastSession, firstSession)).IsTrue();
-        AssertThat(ReferenceEquals(secondCommand.LastSession, secondSession)).IsTrue();
+        AssertThat(firstCommand.Value).IsEqual(1);
+        AssertThat(secondCommand.Value).IsEqual(1);
         AssertThat(firstSession.Commands.UndoCount).IsEqual(1);
         AssertThat(secondSession.Commands.UndoCount).IsEqual(1);
     }
@@ -105,19 +104,16 @@ public sealed class CommandStackTest
     private sealed class TestCommand : Command
     {
         public int Value { get; private set; }
-        public Session? LastSession { get; private set; }
 
         public override string Name => "Test";
 
-        public override void Execute(Session session)
+        public override void Execute()
         {
-            LastSession = session;
             Value++;
         }
 
-        public override void Undo(Session session)
+        public override void Undo()
         {
-            LastSession = session;
             Value--;
         }
     }

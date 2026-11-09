@@ -21,35 +21,15 @@ class PickingService : IDisposable
     private readonly Node3D _pickingRoot;
     private readonly Dictionary<Guid, PickingEntry> _entries = [];
     private readonly Dictionary<ulong, Guid> _colliderMeshIds = [];
-    private Document _document;
     private bool _disposed;
 
-    public PickingService(Node3D worldRoot, Document document)
+    public PickingService(Node3D worldRoot)
     {
         ArgumentNullException.ThrowIfNull(worldRoot);
-        ArgumentNullException.ThrowIfNull(document);
 
         _worldRoot = worldRoot;
-        _document = document;
-        _document.MeshChanged += OnMeshChanged;
         _pickingRoot = new Node3D { Name = "Picking" };
         _worldRoot.AddChild(_pickingRoot);
-        BuildDocument();
-    }
-
-    public void SetDocument(Document document)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        if (ReferenceEquals(_document, document))
-        {
-            return;
-        }
-
-        _document.MeshChanged -= OnMeshChanged;
-        ClearEntries();
-        _document = document;
-        _document.MeshChanged += OnMeshChanged;
-        BuildDocument();
     }
 
     public void Dispose()
@@ -60,9 +40,40 @@ class PickingService : IDisposable
         }
 
         _disposed = true;
-        _document.MeshChanged -= OnMeshChanged;
         ClearEntries();
         _pickingRoot.Free();
+    }
+
+    public void AddMesh(Guid id, Transform3D transform, TriangulatedMesh triangulated)
+    {
+        PickingEntry entry = new(id, _pickingRoot, transform);
+        _entries.Add(id, entry);
+        _colliderMeshIds.Add(entry.Body.GetInstanceId(), id);
+        UpdateGeometry(id, triangulated);
+    }
+
+    public void RemoveMesh(Guid id)
+    {
+        PickingEntry entry = _entries[id];
+        _colliderMeshIds.Remove(entry.Body.GetInstanceId());
+        _entries.Remove(id);
+        entry.Dispose();
+    }
+
+    public void UpdateGeometry(Guid id, TriangulatedMesh triangulated)
+    {
+        Vector3[] collisionFaces = new Vector3[triangulated.Indices.Length];
+        for (int index = 0; index < triangulated.Indices.Length; index++)
+        {
+            collisionFaces[index] = triangulated.Vertices[triangulated.Indices[index]];
+        }
+
+        _entries[id].Shape.Data = collisionFaces;
+    }
+
+    public void UpdateTransform(Guid id, Transform3D transform)
+    {
+        _entries[id].Body.Transform = transform;
     }
 
     public ObjectHitResult? PickObject(Ray ray)
@@ -132,65 +143,6 @@ class PickingService : IDisposable
 
         Vector3 position = ray.Origin + ray.Direction * rayDistance;
         return new HitResult(position, normal, position.DistanceTo(ray.Origin));
-    }
-
-    private void BuildDocument()
-    {
-        foreach ((Guid id, DocumentMesh mesh) in _document.GetMeshes())
-        {
-            AddEntry(id, mesh);
-        }
-    }
-
-    private void OnMeshChanged(DocumentMeshChange change)
-    {
-        switch (change.Kind)
-        {
-            case DocumentMeshChangeKind.Added:
-                AddEntry(change.MeshId, _document.GetDocumentMesh(change.MeshId));
-                break;
-            case DocumentMeshChangeKind.Removed:
-                RemoveEntry(change.MeshId);
-                break;
-            case DocumentMeshChangeKind.Geometry:
-                UpdateGeometry(change.MeshId, _document.GetMesh(change.MeshId));
-                break;
-            case DocumentMeshChangeKind.Transform:
-                _entries[change.MeshId].Body.Transform = _document.GetMeshTransform(
-                    change.MeshId
-                );
-                break;
-        }
-    }
-
-    private void AddEntry(Guid id, DocumentMesh mesh)
-    {
-        PickingEntry entry = new(id, _pickingRoot, mesh.Transform);
-        _entries.Add(id, entry);
-        _colliderMeshIds.Add(entry.Body.GetInstanceId(), id);
-        UpdateGeometry(id, mesh.Mesh);
-    }
-
-    private void RemoveEntry(Guid id)
-    {
-        PickingEntry entry = _entries[id];
-        _colliderMeshIds.Remove(entry.Body.GetInstanceId());
-        _entries.Remove(id);
-        entry.Dispose();
-    }
-
-    private void UpdateGeometry(Guid id, HalfEdgeMesh mesh)
-    {
-        // TODO: Rendering and picking currently triangulate independently on geometry changes.
-        // Consider having Document triangulate once and include the result in DocumentMeshChange.
-        TriangulatedMesh triangulated = mesh.Triangulate();
-        Vector3[] collisionFaces = new Vector3[triangulated.Indices.Length];
-        for (int index = 0; index < triangulated.Indices.Length; index++)
-        {
-            collisionFaces[index] = triangulated.Vertices[triangulated.Indices[index]];
-        }
-
-        _entries[id].Shape.Data = collisionFaces;
     }
 
     private void ClearEntries()

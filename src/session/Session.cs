@@ -13,6 +13,6 @@ public sealed class Session
     {
         ArgumentNullException.ThrowIfNull(document);
         Document = document;
-        Commands = new CommandStack(this);
+        Commands = new CommandStack();
     }
 }

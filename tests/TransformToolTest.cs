@@ -22,12 +22,14 @@ public sealed class TransformToolTest
         Guid meshId = session.Document.AddMesh(mesh, Transform3D.Identity);
         Node3D visualRoot = new();
         tree.Root.AddChild(visualRoot);
-        PickingService pickingService = new(visualRoot, session.Document);
+        DocumentSceneSynchronizer synchronizer = new(visualRoot, session.Document);
         try
         {
-            ToolServices services = new(() => session, pickingService, visualRoot);
-            TestTransformTool tool = new();
-            tool.SetServices(services);
+            TestTransformTool tool = new(
+                session.Commands,
+                session.Selection,
+                synchronizer.Picking
+            );
             using InputEventMouseButton click = new()
             {
                 ButtonIndex = MouseButton.Left,
@@ -49,17 +51,19 @@ public sealed class TransformToolTest
         }
         finally
         {
-            pickingService.Dispose();
+            synchronizer.Dispose();
             visualRoot.Free();
         }
     }
 
     private sealed class TestTransformTool : TransformTool
     {
-        public void SetServices(ToolServices services)
-        {
-            _services = services;
-        }
+        public TestTransformTool(
+            CommandStack commands,
+            SelectionState selection,
+            PickingService picking
+        )
+            : base(commands, selection, picking) { }
 
         public void ReceiveInput(ViewportInputEvent @event)
         {

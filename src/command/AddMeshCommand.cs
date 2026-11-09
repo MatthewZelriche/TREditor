@@ -5,6 +5,7 @@ using TREditor.Mesh;
 
 internal sealed class AddMeshCommand : Command
 {
+    private readonly Document _document;
     private readonly HalfEdgeMesh _mesh;
     private readonly Transform3D _transform;
 
@@ -12,20 +13,22 @@ internal sealed class AddMeshCommand : Command
 
     public override string Name => "Add Mesh";
 
-    public AddMeshCommand(HalfEdgeMesh mesh, Transform3D transform)
+    public AddMeshCommand(Document document, HalfEdgeMesh mesh, Transform3D transform)
     {
+        ArgumentNullException.ThrowIfNull(document);
+        _document = document;
         _mesh = mesh;
         _transform = transform;
     }
 
-    public override void Execute(Session session)
+    public override void Execute()
     {
-        session.Document.AddMesh(MeshId, _mesh, _transform);
+        _document.AddMesh(MeshId, _mesh, _transform);
     }
 
-    public override void Undo(Session session)
+    public override void Undo()
     {
-        bool removed = session.Document.RemoveMesh(MeshId);
+        bool removed = _document.RemoveMesh(MeshId);
         Debug.Assert(removed);
     }
 }

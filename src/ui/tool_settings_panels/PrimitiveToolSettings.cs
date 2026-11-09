@@ -2,28 +2,8 @@ using System;
 using Godot;
 using TREditor.Mesh;
 
-public readonly record struct PrimitiveToolOptions(
-    PrimitiveToolSettings.PrimitiveKind Primitive,
-    BoxDescription Box,
-    CylinderDescription Cylinder
-)
-{
-    public static PrimitiveToolOptions Default =>
-        new(
-            PrimitiveToolSettings.PrimitiveKind.Box,
-            new BoxDescription(Vector3.One),
-            new CylinderDescription(1, 2, 16)
-        );
-}
-
 public partial class PrimitiveToolSettings : VBoxContainer
 {
-    public enum PrimitiveKind
-    {
-        Box,
-        Cylinder,
-    }
-
     private OptionButton _primitiveType = null!;
     private Control _boxSettings = null!;
     private SpinBox _boxSizeX = null!;

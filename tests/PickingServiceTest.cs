@@ -18,7 +18,8 @@ public sealed class PickingServiceTest
         Node3D world = new();
         tree.Root.AddChild(world);
         Document document = new();
-        PickingService pickingService = new(world, document);
+        DocumentSceneSynchronizer synchronizer = new(world, document);
+        PickingService pickingService = synchronizer.Picking;
         using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
             new BoxDescription(Vector3.One)
         );
@@ -41,7 +42,7 @@ public sealed class PickingServiceTest
         }
         finally
         {
-            pickingService.Dispose();
+            synchronizer.Dispose();
             world.Free();
         }
     }
@@ -65,7 +66,8 @@ public sealed class PickingServiceTest
             nearMesh,
             new Transform3D(Basis.Identity, new Vector3(0f, 0f, 2f))
         );
-        PickingService pickingService = new(world, document);
+        DocumentSceneSynchronizer synchronizer = new(world, document);
+        PickingService pickingService = synchronizer.Picking;
 
         try
         {
@@ -82,7 +84,7 @@ public sealed class PickingServiceTest
         }
         finally
         {
-            pickingService.Dispose();
+            synchronizer.Dispose();
             world.Free();
         }
     }
@@ -99,7 +101,8 @@ public sealed class PickingServiceTest
             new BoxDescription(Vector3.One)
         );
         Guid meshId = document.AddMesh(mesh, Transform3D.Identity);
-        PickingService pickingService = new(world, document);
+        DocumentSceneSynchronizer synchronizer = new(world, document);
+        PickingService pickingService = synchronizer.Picking;
         Ray originalRay = new(new Vector3(0f, 0f, 2f), Vector3.Forward);
         Ray movedRay = new(new Vector3(4f, 0f, 2f), Vector3.Forward);
 
@@ -124,14 +127,14 @@ public sealed class PickingServiceTest
         }
         finally
         {
-            pickingService.Dispose();
+            synchronizer.Dispose();
             world.Free();
         }
     }
 
     [TestCase]
     [RequireGodotRuntime]
-    public async Task RebuildsEntriesWhenDocumentChanges()
+    public async Task RebuildsEntriesWhenSynchronizerChanges()
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         Node3D world = new();
@@ -149,7 +152,8 @@ public sealed class PickingServiceTest
             secondMesh,
             new Transform3D(Basis.Identity, new Vector3(4f, 0f, 0f))
         );
-        PickingService pickingService = new(world, firstDocument);
+        DocumentSceneSynchronizer synchronizer = new(world, firstDocument);
+        PickingService pickingService = synchronizer.Picking;
         Ray firstRay = new(new Vector3(0f, 0f, 2f), Vector3.Forward);
         Ray secondRay = new(new Vector3(4f, 0f, 2f), Vector3.Forward);
 
@@ -158,7 +162,9 @@ public sealed class PickingServiceTest
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
             AssertThat(pickingService.PickObject(firstRay).HasValue).IsTrue();
 
-            pickingService.SetDocument(secondDocument);
+            synchronizer.Dispose();
+            synchronizer = new DocumentSceneSynchronizer(world, secondDocument);
+            pickingService = synchronizer.Picking;
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
             AssertThat(pickingService.PickObject(firstRay).HasValue).IsFalse();
@@ -166,7 +172,7 @@ public sealed class PickingServiceTest
         }
         finally
         {
-            pickingService.Dispose();
+            synchronizer.Dispose();
             world.Free();
         }
     }
@@ -183,7 +189,8 @@ public sealed class PickingServiceTest
             new BoxDescription(Vector3.One)
         );
         document.AddMesh(mesh, Transform3D.Identity);
-        PickingService pickingService = new(world, document);
+        DocumentSceneSynchronizer synchronizer = new(world, document);
+        PickingService pickingService = synchronizer.Picking;
 
         try
         {
@@ -198,7 +205,7 @@ public sealed class PickingServiceTest
         }
         finally
         {
-            pickingService.Dispose();
+            synchronizer.Dispose();
             world.Free();
         }
     }

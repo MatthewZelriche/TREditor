@@ -2,7 +2,6 @@ using System.Diagnostics;
 using Godot;
 using TREditor.Mesh;
 
-[TrTool]
 class PrimitiveTool : ToolBase
 {
     private enum CreationState
@@ -15,6 +14,12 @@ class PrimitiveTool : ToolBase
     private const string SettingsPanelPath =
         "res://src/ui/tool_settings_panels/PrimitiveToolSettings.tscn";
     private const float MinimumDimension = 0.001f;
+
+    // App-level Services.
+    private readonly Document _document;
+    private readonly CommandStack _commands;
+    private readonly PickingService _picking;
+    private readonly EditorVisualService _editorVisuals;
 
     private PrimitiveToolOptions _options = PrimitiveToolOptions.Default;
     private PrimitiveToolSettings? _settingsPanel;
@@ -33,6 +38,19 @@ class PrimitiveTool : ToolBase
 
     public override string Name => "Create Primitive";
     public override SelectionMode SupportedModes => SelectionMode.Object;
+
+    public PrimitiveTool(
+        Document document,
+        CommandStack commands,
+        PickingService picking,
+        EditorVisualService editorVisuals
+    )
+    {
+        _document = document;
+        _commands = commands;
+        _picking = picking;
+        _editorVisuals = editorVisuals;
+    }
 
     public override Control CreateSettingsPanel()
     {
@@ -106,14 +124,9 @@ class PrimitiveTool : ToolBase
 
     private void BeginBase(Ray ray)
     {
-        HitResult? surfaceHit =
-            _services.pickingService.PickObject(ray) is { } objectHit
-                ? new HitResult(objectHit.Position, objectHit.Normal, objectHit.Distance)
-                : PickingService.IntersectRayPlane(
-                    ray,
-                    Vector3.Zero,
-                    Vector3.Up
-                );
+        HitResult? surfaceHit = _picking.PickObject(ray) is { } objectHit
+            ? new HitResult(objectHit.Position, objectHit.Normal, objectHit.Distance)
+            : PickingService.IntersectRayPlane(ray, Vector3.Zero, Vector3.Up);
         if (surfaceHit is not { } hit)
         {
             return;
@@ -124,7 +137,7 @@ class PrimitiveTool : ToolBase
         _surfaceNormal = hit.Normal;
         _state = CreationState.SizingBase;
         _hasValidBase = false;
-        _services.editorVisualService.ClearMeshGhost();
+        _editorVisuals.ClearMeshGhost();
     }
 
     private void LockBase(Ray ray)
@@ -152,7 +165,7 @@ class PrimitiveTool : ToolBase
         _signedHeight = 0f;
         _hasValidHeight = false;
         _state = CreationState.SizingHeight;
-        _services.editorVisualService.ClearMeshGhost();
+        _editorVisuals.ClearMeshGhost();
     }
 
     private void CompleteCreation(Ray ray)
@@ -164,7 +177,7 @@ class PrimitiveTool : ToolBase
         }
 
         HalfEdgeMesh mesh = CreateMesh(Mathf.Abs(_signedHeight));
-        _services.Commands.Execute(new AddMeshCommand(mesh, CreateMeshTransform()));
+        _commands.Execute(new AddMeshCommand(_document, mesh, CreateMeshTransform()));
         ResetCreation();
     }
 
@@ -183,10 +196,7 @@ class PrimitiveTool : ToolBase
 
     private void UpdateBase(Ray ray)
     {
-        if (
-            PickingService.IntersectRayPlane(ray, _baseAnchor, _surfaceNormal)
-            is not { } hit
-        )
+        if (PickingService.IntersectRayPlane(ray, _baseAnchor, _surfaceNormal) is not { } hit)
         {
             return;
         }
@@ -203,8 +213,8 @@ class PrimitiveTool : ToolBase
         _cylinderRadius = new Vector2(offset.X, offset.Z).Length();
         _baseCenter = _options.Primitive switch
         {
-            PrimitiveToolSettings.PrimitiveKind.Box => (_baseAnchor + _baseEnd) / 2f,
-            PrimitiveToolSettings.PrimitiveKind.Cylinder => _baseAnchor,
+            PrimitiveKind.Box => (_baseAnchor + _baseEnd) / 2f,
+            PrimitiveKind.Cylinder => _baseAnchor,
             _ => throw new UnreachableException(),
         };
         _hasValidBase = HasValidBase();
@@ -214,23 +224,19 @@ class PrimitiveTool : ToolBase
     {
         if (!_hasValidBase)
         {
-            _services.editorVisualService.ClearMeshGhost();
+            _editorVisuals.ClearMeshGhost();
             return;
         }
 
         using HalfEdgeMesh previewMesh = CreateMesh(1f);
         Transform3D transform = new(Basis.Identity, _baseCenter);
-        _services.editorVisualService.CreatePlanarWireGhost(previewMesh, transform);
+        _editorVisuals.CreatePlanarWireGhost(previewMesh, transform);
     }
 
     private void UpdateHeight(Ray ray)
     {
         if (
-            PickingService.IntersectRayPlane(
-                ray,
-                _heightPlanePosition,
-                _heightPlaneNormal
-            )
+            PickingService.IntersectRayPlane(ray, _heightPlanePosition, _heightPlaneNormal)
             is not { } hit
         )
         {
@@ -241,21 +247,21 @@ class PrimitiveTool : ToolBase
         _hasValidHeight = _hasValidBase && Mathf.Abs(_signedHeight) >= MinimumDimension;
         if (!_hasValidHeight)
         {
-            _services.editorVisualService.ClearMeshGhost();
+            _editorVisuals.ClearMeshGhost();
             return;
         }
 
         using HalfEdgeMesh previewMesh = CreateMesh(Mathf.Abs(_signedHeight));
-        _services.editorVisualService.CreateMeshGhost(previewMesh, CreateMeshTransform());
+        _editorVisuals.CreateMeshGhost(previewMesh, CreateMeshTransform());
     }
 
     private bool HasValidBase()
     {
         return _options.Primitive switch
         {
-            PrimitiveToolSettings.PrimitiveKind.Box => _boxBaseSize.X >= MinimumDimension
+            PrimitiveKind.Box => _boxBaseSize.X >= MinimumDimension
                 && _boxBaseSize.Y >= MinimumDimension,
-            PrimitiveToolSettings.PrimitiveKind.Cylinder => _cylinderRadius >= MinimumDimension,
+            PrimitiveKind.Cylinder => _cylinderRadius >= MinimumDimension,
             _ => throw new UnreachableException(),
         };
     }
@@ -264,10 +270,10 @@ class PrimitiveTool : ToolBase
     {
         return _options.Primitive switch
         {
-            PrimitiveToolSettings.PrimitiveKind.Box => PrimitiveMeshFactory.CreateBox(
+            PrimitiveKind.Box => PrimitiveMeshFactory.CreateBox(
                 new BoxDescription(new Vector3(_boxBaseSize.X, height, _boxBaseSize.Y))
             ),
-            PrimitiveToolSettings.PrimitiveKind.Cylinder => PrimitiveMeshFactory.CreateCylinder(
+            PrimitiveKind.Cylinder => PrimitiveMeshFactory.CreateCylinder(
                 new CylinderDescription(_cylinderRadius, height, _options.Cylinder.RadialSegments)
             ),
             _ => throw new UnreachableException(),
@@ -282,7 +288,7 @@ class PrimitiveTool : ToolBase
 
     private void ResetCreation()
     {
-        _services.editorVisualService.ClearMeshGhost();
+        _editorVisuals.ClearMeshGhost();
         _state = CreationState.Ready;
         _hasValidBase = false;
         _hasValidHeight = false;
@@ -302,11 +308,11 @@ class PrimitiveTool : ToolBase
             if (_hasValidBase && _hasValidHeight)
             {
                 using HalfEdgeMesh previewMesh = CreateMesh(Mathf.Abs(_signedHeight));
-                _services.editorVisualService.CreateMeshGhost(previewMesh, CreateMeshTransform());
+                _editorVisuals.CreateMeshGhost(previewMesh, CreateMeshTransform());
             }
             else
             {
-                _services.editorVisualService.ClearMeshGhost();
+                _editorVisuals.ClearMeshGhost();
             }
         }
     }

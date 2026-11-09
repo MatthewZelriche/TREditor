@@ -6,13 +6,8 @@ public sealed class CommandStack
 {
     private readonly Stack<Command> _undoStack = new();
     private readonly Stack<Command> _redoStack = new();
-    private readonly Session _session;
 
-    internal CommandStack(Session session)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-        _session = session;
-    }
+    internal CommandStack() { }
 
     // Raised whenever the undo or redo history changes.
     public event Action? Changed;
@@ -33,7 +28,7 @@ public sealed class CommandStack
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        command.Execute(_session);
+        command.Execute();
         _undoStack.Push(command);
         _redoStack.Clear();
         Changed?.Invoke();
@@ -47,7 +42,7 @@ public sealed class CommandStack
         }
 
         Command command = _undoStack.Peek();
-        command.Undo(_session);
+        command.Undo();
         _undoStack.Pop();
         _redoStack.Push(command);
         Changed?.Invoke();
@@ -62,7 +57,7 @@ public sealed class CommandStack
         }
 
         Command command = _redoStack.Peek();
-        command.Execute(_session);
+        command.Execute();
         _redoStack.Pop();
         _undoStack.Push(command);
         Changed?.Invoke();

@@ -17,6 +17,7 @@ public sealed class SelectionStateTest
 
         commands.Execute(
             new SelectionChangedCommand(
+                session.Selection,
                 SelectionMode.Object,
                 new[]
                 {
@@ -46,6 +47,7 @@ public sealed class SelectionStateTest
         MeshSelectionGroup second = new(secondMesh, new ulong[] { 7 });
         commands.Execute(
             new SelectionChangedCommand(
+                session.Selection,
                 SelectionMode.Object,
                 new[] { new MeshSelectionGroup(selectedObject) }
             )
@@ -53,6 +55,7 @@ public sealed class SelectionStateTest
 
         commands.Execute(
             new SelectionChangedCommand(
+                session.Selection,
                 SelectionMode.Vertex,
                 new[] { first, second }
             )
@@ -93,6 +96,7 @@ public sealed class SelectionStateTest
         session.Selection.Changed += () => changeCount++;
         commands.Execute(
             new SelectionChangedCommand(
+                session.Selection,
                 SelectionMode.Object,
                 new[] { new MeshSelectionGroup(selectedObject) }
             )
@@ -114,12 +118,13 @@ public sealed class SelectionStateTest
         Guid selectedObject = Guid.NewGuid();
         commands.Execute(
             new SelectionChangedCommand(
+                session.Selection,
                 SelectionMode.Object,
                 new[] { new MeshSelectionGroup(selectedObject) }
             )
         );
 
-        commands.Execute(new SelectionChangedCommand(SelectionMode.Face));
+        commands.Execute(new SelectionChangedCommand(session.Selection, SelectionMode.Face));
 
         AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Face);
         AssertThat(session.Selection.IsEmpty).IsTrue();
@@ -140,6 +145,7 @@ public sealed class SelectionStateTest
         try
         {
             _ = new SelectionChangedCommand(
+                new SelectionState(),
                 SelectionMode.Object,
                 new[] { new MeshSelectionGroup(meshId, new ulong[] { 1 }) }
             );
@@ -152,6 +158,7 @@ public sealed class SelectionStateTest
         try
         {
             _ = new SelectionChangedCommand(
+                new SelectionState(),
                 SelectionMode.Vertex,
                 new[] { new MeshSelectionGroup(meshId) }
             );

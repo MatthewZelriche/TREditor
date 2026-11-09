@@ -8,16 +8,16 @@ namespace TREditor.Tests;
 public sealed class ToolRegistryTest
 {
     [TestCase]
-    public void DiscoversAttributedTools()
+    public void CreatesRegisteredToolsFromFactories()
     {
         ToolRegistry registry = CreateRegistry();
 
-        AssertThat(registry.GetTool<PrimitiveTool>().GetType()).IsEqual(typeof(PrimitiveTool));
-        AssertThat(registry.GetTool<TransformTool>().GetType()).IsEqual(typeof(TransformTool));
+        AssertThat(registry.GetTool<ObjectTool>().GetType()).IsEqual(typeof(ObjectTool));
+        AssertThat(registry.GetTool<AllModesTool>().GetType()).IsEqual(typeof(AllModesTool));
     }
 
     [TestCase]
-    public void IgnoresClassesWithoutAttribute()
+    public void IgnoresUnregisteredClasses()
     {
         ToolRegistry registry = CreateRegistry();
 
@@ -28,14 +28,14 @@ public sealed class ToolRegistryTest
     }
 
     [TestCase]
-    public void LooksUpRegisteredToolsWithoutThrowing()
+    public void CreatesEachRegisteredToolOnce()
     {
         ToolRegistry registry = CreateRegistry();
 
-        bool found = registry.TryGetTool(out PrimitiveTool? tool);
+        ObjectTool first = registry.GetTool<ObjectTool>();
+        ObjectTool second = registry.GetTool<ObjectTool>();
 
-        AssertThat(found).IsTrue();
-        AssertThat(tool?.GetType()).IsEqual(typeof(PrimitiveTool));
+        AssertThat(ReferenceEquals(first, second)).IsTrue();
     }
 
     [TestCase]
@@ -43,9 +43,9 @@ public sealed class ToolRegistryTest
     {
         ToolRegistry registry = CreateRegistry();
 
-        AssertThat(registry.GetTool<PrimitiveTool>().SupportedModes)
+        AssertThat(registry.GetTool<ObjectTool>().SupportedModes)
             .IsEqual(SelectionMode.Object);
-        AssertThat(registry.GetTool<TransformTool>().SupportedModes)
+        AssertThat(registry.GetTool<AllModesTool>().SupportedModes)
             .IsEqual(
                 SelectionMode.Object
                     | SelectionMode.Vertex
@@ -62,10 +62,26 @@ public sealed class ToolRegistryTest
         ToolBase[] objectTools = registry.GetToolsForMode(SelectionMode.Object).ToArray();
         ToolBase[] vertexTools = registry.GetToolsForMode(SelectionMode.Vertex).ToArray();
 
-        AssertThat(objectTools.Any(tool => tool is PrimitiveTool)).IsTrue();
-        AssertThat(objectTools.Any(tool => tool is TransformTool)).IsTrue();
-        AssertThat(vertexTools.Any(tool => tool is PrimitiveTool)).IsFalse();
-        AssertThat(vertexTools.Any(tool => tool is TransformTool)).IsTrue();
+        AssertThat(objectTools.Any(tool => tool is ObjectTool)).IsTrue();
+        AssertThat(objectTools.Any(tool => tool is AllModesTool)).IsTrue();
+        AssertThat(vertexTools.Any(tool => tool is ObjectTool)).IsFalse();
+        AssertThat(vertexTools.Any(tool => tool is AllModesTool)).IsTrue();
+    }
+
+    private sealed class ObjectTool : ToolBase
+    {
+        public override string Name => "Object";
+        public override SelectionMode SupportedModes => SelectionMode.Object;
+
+        protected override void OnInputReceived(ViewportInputEvent @event) { }
+    }
+
+    private sealed class AllModesTool : ToolBase
+    {
+        public override string Name => "All modes";
+        public override SelectionMode SupportedModes => AllSelectionModes;
+
+        protected override void OnInputReceived(ViewportInputEvent @event) { }
     }
 
     private sealed class UnregisteredTool : ToolBase
@@ -79,7 +95,8 @@ public sealed class ToolRegistryTest
     private static ToolRegistry CreateRegistry()
     {
         ToolRegistry registry = new();
-        registry.RegisterFrom(typeof(ToolRegistryTest).Assembly);
+        registry.Register(() => new ObjectTool());
+        registry.Register(() => new AllModesTool());
         return registry;
     }
 }

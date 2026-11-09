@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Reflection;
 using Godot;
 
 public partial class App : Node
@@ -19,21 +18,19 @@ public partial class App : Node
     public Document CurrentDocument => CurrentSession.Document;
     public string? CurrentDocumentPath { get; private set; }
 
-    // Plugin-handling logic (TODO)
-    private readonly ToolRegistry _toolRegistry = new();
+    // Tool-handling logic
+    private ToolRegistry _toolRegistry = null!;
     private ToolBase? _activeTool;
 
     private readonly ShortcutDispatcher _shortcuts = new();
 
-    // List of primary services
-    private DocumentRenderer _documentRenderer = null!;
-    private PickingService _pickingService = null!;
-    private ToolServices _toolServices = null!;
+    // Document scene synchronization and editor visuals
+    private Node3D _world = null!;
+    private DocumentSceneSynchronizer _documentSceneSynchronizer = null!;
+    private EditorVisualService _editorVisuals = null!;
 
     public override void _Ready()
     {
-        _toolRegistry.RegisterFrom(Assembly.GetExecutingAssembly());
-
         _fileMenuController = GetNode<FileMenuController>("UI/TitleBarArea/MenuBar/File");
         _editMenuController = GetNode<EditMenuController>("UI/TitleBarArea/MenuBar/Edit");
         _settingsMenuController = GetNode<SettingsMenuController>(
@@ -57,10 +54,10 @@ public partial class App : Node
         CurrentSession.Commands.Changed += UpdateEditMenu;
         _editMenuController.UndoRequested += () => CurrentSession.Commands.Undo();
         _editMenuController.RedoRequested += () => CurrentSession.Commands.Redo();
-        Node3D world = GetNode<Node3D>("%World");
-        _documentRenderer = new DocumentRenderer(world, CurrentDocument);
-        _pickingService = new PickingService(world, CurrentDocument);
-        _toolServices = new ToolServices(() => CurrentSession, _pickingService, world);
+        _world = GetNode<Node3D>("%World");
+        _editorVisuals = new EditorVisualService(_world);
+        _documentSceneSynchronizer = new DocumentSceneSynchronizer(_world, CurrentDocument);
+        _toolRegistry = CreateToolRegistry();
         CurrentSession.Selection.Changed += OnSelectionChanged;
 
         InitializeSelectionModeButtons();
@@ -70,7 +67,7 @@ public partial class App : Node
 
     public override void _ExitTree()
     {
-        _pickingService?.Dispose();
+        _documentSceneSynchronizer?.Dispose();
     }
 
     private void RegisterShortcutBehavior()
@@ -112,7 +109,9 @@ public partial class App : Node
             return;
         }
 
-        CurrentSession.Commands.Execute(new SelectionChangedCommand(mode));
+        CurrentSession.Commands.Execute(
+            new SelectionChangedCommand(CurrentSession.Selection, mode)
+        );
     }
 
     private void OnSelectionChanged()
@@ -153,17 +152,29 @@ public partial class App : Node
 
     private void SetDocument(Document document, string? path)
     {
+        Type? activeToolType = _activeTool?.GetType();
+        DeactivateActiveTool();
         CurrentSession.Selection.Changed -= OnSelectionChanged;
         CurrentSession.Commands.Changed -= UpdateEditMenu;
+        _documentSceneSynchronizer.Dispose();
         CurrentSession = new Session(document);
+        _documentSceneSynchronizer = new DocumentSceneSynchronizer(_world, document);
+        _toolRegistry = CreateToolRegistry();
         CurrentSession.Selection.Changed += OnSelectionChanged;
         CurrentSession.Commands.Changed += UpdateEditMenu;
         CurrentDocumentPath = path;
-        _documentRenderer.SetDocument(document);
-        _pickingService.SetDocument(document);
         _fileMenuController.SetDocumentPath(CurrentDocumentPath);
         UpdateEditMenu();
         OnSelectionChanged();
+
+        ToolBase next =
+            activeToolType is not null
+            && _toolRegistry.TryGetTool(activeToolType, out ToolBase? replacement)
+            && replacement is not null
+            && (replacement.SupportedModes & CurrentSelectionMode) == CurrentSelectionMode
+                ? replacement
+                : _toolRegistry.GetTool<TransformTool>();
+        SetActiveTool(next);
     }
 
     // Saves the current document to path.
@@ -231,24 +242,47 @@ public partial class App : Node
             return;
         }
 
-        MainViewportArea mainViewportArea = GetNode<MainViewportArea>(
-            "UI/MainArea/Viewport/Container"
-        );
-        if (_activeTool is not null)
-        {
-            _activeTool.Deactivate(mainViewportArea);
-            if (_sidePanelController.CurrentToolSettings is not null)
-            {
-                _activeTool.DetachSettingsPanel(_sidePanelController.CurrentToolSettings);
-            }
-        }
-
-        _activeTool = null;
+        DeactivateActiveTool();
 
         Control? nextSettings = next.CreateSettingsPanel();
         _sidePanelController.SetToolSettings(nextSettings);
-        next.Activate(mainViewportArea, _toolServices);
+        next.Activate(GetMainViewportArea());
         _activeTool = next;
+    }
+
+    private void DeactivateActiveTool()
+    {
+        if (_activeTool is null)
+        {
+            return;
+        }
+
+        _activeTool.Deactivate(GetMainViewportArea());
+        if (_sidePanelController.CurrentToolSettings is not null)
+        {
+            _activeTool.DetachSettingsPanel(_sidePanelController.CurrentToolSettings);
+        }
+        _sidePanelController.SetToolSettings(null);
+        _activeTool = null;
+    }
+
+    private MainViewportArea GetMainViewportArea() =>
+        GetNode<MainViewportArea>("UI/MainArea/Viewport/Container");
+
+    private ToolRegistry CreateToolRegistry()
+    {
+        Document document = CurrentDocument;
+        CommandStack commands = CurrentSession.Commands;
+        SelectionState selection = CurrentSession.Selection;
+        PickingService picking = _documentSceneSynchronizer.Picking;
+        EditorVisualService editorVisuals = _editorVisuals;
+
+        ToolRegistry registry = new();
+        registry.Register(
+            () => new PrimitiveTool(document, commands, picking, editorVisuals)
+        );
+        registry.Register(() => new TransformTool(commands, selection, picking));
+        return registry;
     }
 
     private void OnToolSelected(Type toolType)
