@@ -280,6 +280,42 @@ public sealed class KeybindingsTest
 
     [TestCase]
     [RequireGodotRuntime]
+    public void SelectionModesHaveExpectedDefaultBindings()
+    {
+        Keybindings keybindings = new(AppActions.All);
+
+        AssertThat(
+                Matches(
+                    keybindings.GetBinding(AppActions.SelectionObject),
+                    new InputEventKey { PhysicalKeycode = Key.Key1 }
+                )
+            )
+            .IsTrue();
+        AssertThat(
+                Matches(
+                    keybindings.GetBinding(AppActions.SelectionVertex),
+                    new InputEventKey { PhysicalKeycode = Key.Key2 }
+                )
+            )
+            .IsTrue();
+        AssertThat(
+                Matches(
+                    keybindings.GetBinding(AppActions.SelectionEdge),
+                    new InputEventKey { PhysicalKeycode = Key.Key3 }
+                )
+            )
+            .IsTrue();
+        AssertThat(
+                Matches(
+                    keybindings.GetBinding(AppActions.SelectionFace),
+                    new InputEventKey { PhysicalKeycode = Key.Key4 }
+                )
+            )
+            .IsTrue();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void MovementBindingStaysPressedWithExtraModifiers()
     {
         new Keybindings(AppActions.All);

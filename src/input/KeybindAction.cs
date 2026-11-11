@@ -20,6 +20,10 @@ public static class AppActions
     public static readonly StringName TransformRotate = "transform_rotate";
     public static readonly StringName TransformTranslate = "transform_translate";
     public static readonly StringName TransformScale = "transform_scale";
+    public static readonly StringName SelectionObject = "selection_object";
+    public static readonly StringName SelectionVertex = "selection_vertex";
+    public static readonly StringName SelectionEdge = "selection_edge";
+    public static readonly StringName SelectionFace = "selection_face";
 
     public static IReadOnlyList<KeybindAction> All { get; } =
     [
@@ -32,5 +36,25 @@ public static class AppActions
         new(TransformRotate, "Rotate Gizmo", new InputEventKey { PhysicalKeycode = Key.R }),
         new(TransformTranslate, "Translate Gizmo", new InputEventKey { PhysicalKeycode = Key.T }),
         new(TransformScale, "Scale Gizmo", new InputEventKey { PhysicalKeycode = Key.Y }),
+        new(
+            SelectionObject,
+            "Object Selection Mode",
+            new InputEventKey { PhysicalKeycode = Key.Key1 }
+        ),
+        new(
+            SelectionVertex,
+            "Vertex Selection Mode",
+            new InputEventKey { PhysicalKeycode = Key.Key2 }
+        ),
+        new(
+            SelectionEdge,
+            "Edge Selection Mode",
+            new InputEventKey { PhysicalKeycode = Key.Key3 }
+        ),
+        new(
+            SelectionFace,
+            "Face Selection Mode",
+            new InputEventKey { PhysicalKeycode = Key.Key4 }
+        ),
     ];
 }

@@ -75,6 +75,16 @@ public partial class App : Node
     {
         _shortcuts.Register(AppActions.Undo, () => CurrentSession.Commands.Undo(), allowEcho: true);
         _shortcuts.Register(AppActions.Redo, () => CurrentSession.Commands.Redo(), allowEcho: true);
+        _shortcuts.Register(
+            AppActions.SelectionObject,
+            () => SetSelectionMode(SelectionMode.Object)
+        );
+        _shortcuts.Register(
+            AppActions.SelectionVertex,
+            () => SetSelectionMode(SelectionMode.Vertex)
+        );
+        _shortcuts.Register(AppActions.SelectionEdge, () => SetSelectionMode(SelectionMode.Edge));
+        _shortcuts.Register(AppActions.SelectionFace, () => SetSelectionMode(SelectionMode.Face));
     }
 
     // For intercepting and dispatching global shortcut keys
