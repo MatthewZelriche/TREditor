@@ -9,6 +9,7 @@ class EditorVisualService : IDisposable
     private readonly ViewportVisualLayers _viewportLayers;
     private readonly TransformGizmoVisuals _transformGizmos;
     private Node3D? _meshGhost;
+    private MeshInstance3D? _faceHighlight;
 
     public event Action<Transform3D>? TransformGizmoBegin
     {
@@ -48,6 +49,15 @@ class EditorVisualService : IDisposable
         AlbedoColor = new Color(1.0f, 0.82f, 0.12f),
         ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
         NoDepthTest = true,
+        DisableFog = true,
+    };
+
+    private readonly StandardMaterial3D _faceHighlightMaterial = new()
+    {
+        AlbedoColor = new Color(1.0f, 0.65f, 0.05f, 0.4f),
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         DisableFog = true,
     };
 
@@ -112,6 +122,35 @@ class EditorVisualService : IDisposable
         _visualRoot.RemoveChild(_meshGhost);
         _meshGhost.QueueFree();
         _meshGhost = null;
+    }
+
+    public void HighlightFace(HalfEdgeMesh source, FaceID face, Transform3D transform)
+    {
+        ClearFaceHighlight();
+        // TODO: Retriangulation could be expensive on something like a "Select All" faces on a
+        // complex mesh.
+        _faceHighlight = new MeshInstance3D
+        {
+            Name = "FaceHighlight",
+            Mesh = source.Triangulate(face).ToArrayMesh(),
+            MaterialOverride = _faceHighlightMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Transform = transform,
+        };
+        _visualRoot.AddChild(_faceHighlight);
+    }
+
+    public void ClearFaceHighlight()
+    {
+        if (_faceHighlight is null)
+        {
+            return;
+        }
+
+        _faceHighlight.Visible = false;
+        _visualRoot.RemoveChild(_faceHighlight);
+        _faceHighlight.QueueFree();
+        _faceHighlight = null;
     }
 
     private void ReplaceMeshGhost(Node3D ghost, Transform3D transform)
@@ -181,6 +220,7 @@ class EditorVisualService : IDisposable
 
     public void Dispose()
     {
+        ClearFaceHighlight();
         ClearMeshGhost();
         _transformGizmos.Dispose();
         _viewportLayers.Dispose();

@@ -40,6 +40,21 @@ public sealed class HalfEdgeMeshTriangulationTest
     }
 
     [TestCase]
+    public void TriangulatesOneFace()
+    {
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
+            new BoxDescription(new Vector3(2f, 4f, 6f))
+        );
+
+        TriangulatedMesh result = mesh.Triangulate(new FaceID(0));
+
+        AssertThat(result.Vertices.Length).IsEqual(4);
+        AssertThat(result.Normals.Length).IsEqual(4);
+        AssertThat(result.UVs.Length).IsEqual(4);
+        AssertThat(result.Indices.Length).IsEqual(6);
+    }
+
+    [TestCase]
     [RequireGodotRuntime]
     public void BuildsRenderMeshFromTriangulation()
     {

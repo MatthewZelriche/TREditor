@@ -279,11 +279,9 @@ public partial class App : Node
         EditorVisualService editorVisuals = _editorVisuals;
 
         ToolRegistry registry = new();
-        registry.Register(
-            () => new PrimitiveTool(document, commands, picking, editorVisuals)
-        );
-        registry.Register(
-            () => new TransformTool(document, commands, selection, picking, editorVisuals)
+        registry.Register(() => new PrimitiveTool(document, commands, picking, editorVisuals));
+        registry.Register(() =>
+            new TransformTool(document, commands, selection, picking, editorVisuals)
         );
         return registry;
     }

@@ -10,96 +10,137 @@ internal sealed unsafe partial class HalfEdgeMesh
 {
     public TriangulatedMesh Triangulate()
     {
-        int cornerCapacity = _halfEdges.Count;
         int indexCapacity = 0;
         if (_halfEdges.Count >= _faces.Count * 2)
         {
             indexCapacity = checked((_halfEdges.Count - (_faces.Count * 2)) * 3);
         }
 
-        PooledList<Vector3> vertices = new(cornerCapacity);
-        PooledList<Vector3> normals = new(cornerCapacity);
-        PooledList<Vector2> uvs = new(cornerCapacity);
-        PooledList<int> indices = new(indexCapacity);
-        PooledList<Corner> corners = new();
-        PooledList<int> polygon = new();
-        PooledList<int> triangles = new();
+        TriangulationBuffers buffers = CreateTriangulationBuffers(
+            _halfEdges.Count,
+            indexCapacity
+        );
         try
         {
             for (int faceIndex = 0; faceIndex < _faces.Count; faceIndex++)
             {
-                FaceID face = _faces.HandleAt(faceIndex);
-                corners.Clear();
-                foreach (HalfEdgeID edgeID in HalfEdges(face))
-                {
-                    HalfEdge* edge = _halfEdges.Get(edgeID);
-                    Debug.Assert(edge is not null);
-                    Vertex* vertex = _vertices.Get(edge->Origin);
-                    Debug.Assert(vertex is not null);
-                    corners.Add(new Corner(vertex->Position, edge->UV));
-                }
-                Debug.Assert(corners.Count >= 3);
-
-                Span<Corner> faceCorners = corners.AsSpan();
-                Vector3 normal = CalculateNormal(faceCorners);
-                if (normal.IsZeroApprox())
-                {
-                    continue;
-                }
-
-                Project(faceCorners, normal);
-                double area = SignedArea(faceCorners);
-                double epsilon = AreaEpsilon(faceCorners);
-                if (Math.Abs(area) <= epsilon)
-                {
-                    continue;
-                }
-
-                double orientation = area > 0d ? 1d : -1d;
-                bool convex = IsConvex(faceCorners, orientation, epsilon);
-                if (
-                    !convex
-                    && !TriangulateConcave(
-                        faceCorners,
-                        orientation,
-                        epsilon,
-                        ref polygon,
-                        ref triangles
-                    )
-                )
-                {
-                    continue;
-                }
-
-                AppendFace(
-                    ref vertices,
-                    ref normals,
-                    ref uvs,
-                    ref indices,
-                    faceCorners,
-                    normal,
-                    convex,
-                    triangles.AsReadOnlySpan()
-                );
+                TriangulateFace(_faces.HandleAt(faceIndex), ref buffers);
             }
-
-            return new TriangulatedMesh(
-                vertices.ToArray(),
-                normals.ToArray(),
-                uvs.ToArray(),
-                indices.ToArray()
-            );
+            return BuildTriangulatedMesh(ref buffers);
         }
         finally
         {
-            triangles.Dispose();
-            polygon.Dispose();
-            corners.Dispose();
-            indices.Dispose();
-            uvs.Dispose();
-            normals.Dispose();
-            vertices.Dispose();
+            DisposeTriangulationBuffers(ref buffers);
         }
+    }
+
+    public TriangulatedMesh Triangulate(FaceID face)
+    {
+        int cornerCapacity = 0;
+        foreach (HalfEdgeID _ in HalfEdges(face))
+        {
+            cornerCapacity++;
+        }
+        int indexCapacity = Math.Max(0, checked((cornerCapacity - 2) * 3));
+
+        TriangulationBuffers buffers = CreateTriangulationBuffers(
+            cornerCapacity,
+            indexCapacity
+        );
+        try
+        {
+            TriangulateFace(face, ref buffers);
+            return BuildTriangulatedMesh(ref buffers);
+        }
+        finally
+        {
+            DisposeTriangulationBuffers(ref buffers);
+        }
+    }
+
+    private void TriangulateFace(FaceID face, ref TriangulationBuffers buffers)
+    {
+        buffers.Corners.Clear();
+        foreach (HalfEdgeID edgeID in HalfEdges(face))
+        {
+            HalfEdge* edge = _halfEdges.Get(edgeID);
+            Debug.Assert(edge is not null);
+            Vertex* vertex = _vertices.Get(edge->Origin);
+            Debug.Assert(vertex is not null);
+            buffers.Corners.Add(new Corner(vertex->Position, edge->UV));
+        }
+        Debug.Assert(buffers.Corners.Count == 0 || buffers.Corners.Count >= 3);
+
+        Span<Corner> faceCorners = buffers.Corners.AsSpan();
+        Vector3 normal = CalculateNormal(faceCorners);
+        if (normal.IsZeroApprox())
+        {
+            return;
+        }
+
+        Project(faceCorners, normal);
+        double area = SignedArea(faceCorners);
+        double epsilon = AreaEpsilon(faceCorners);
+        if (Math.Abs(area) <= epsilon)
+        {
+            return;
+        }
+
+        double orientation = area > 0d ? 1d : -1d;
+        bool convex = IsConvex(faceCorners, orientation, epsilon);
+        if (
+            !convex
+            && !TriangulateConcave(
+                faceCorners,
+                orientation,
+                epsilon,
+                ref buffers.Polygon,
+                ref buffers.Triangles
+            )
+        )
+        {
+            return;
+        }
+
+        AppendFace(
+            ref buffers.Vertices,
+            ref buffers.Normals,
+            ref buffers.UVs,
+            ref buffers.Indices,
+            faceCorners,
+            normal,
+            convex,
+            buffers.Triangles.AsReadOnlySpan()
+        );
+    }
+
+    private static TriangulationBuffers CreateTriangulationBuffers(
+        int cornerCapacity,
+        int indexCapacity
+    )
+    {
+        return new TriangulationBuffers(cornerCapacity, indexCapacity);
+    }
+
+    private static void DisposeTriangulationBuffers(ref TriangulationBuffers buffers)
+    {
+        buffers.Triangles.Dispose();
+        buffers.Polygon.Dispose();
+        buffers.Corners.Dispose();
+        buffers.Indices.Dispose();
+        buffers.UVs.Dispose();
+        buffers.Normals.Dispose();
+        buffers.Vertices.Dispose();
+    }
+
+    private static TriangulatedMesh BuildTriangulatedMesh(ref TriangulationBuffers buffers)
+    {
+        return new TriangulatedMesh(
+            buffers.Vertices.ToArray(),
+            buffers.Normals.ToArray(),
+            buffers.UVs.ToArray(),
+            buffers.Indices.ToArray()
+        );
     }
 
     private static Vector3 CalculateNormal(ReadOnlySpan<Corner> corners)
@@ -291,5 +332,16 @@ internal sealed unsafe partial class HalfEdgeMesh
         public Vector3 Position = position;
         public Vector2 UV = uv;
         public Vector2 Projected;
+    }
+
+    private ref struct TriangulationBuffers(int cornerCapacity, int indexCapacity)
+    {
+        public PooledList<Vector3> Vertices = new(cornerCapacity);
+        public PooledList<Vector3> Normals = new(cornerCapacity);
+        public PooledList<Vector2> UVs = new(cornerCapacity);
+        public PooledList<int> Indices = new(indexCapacity);
+        public PooledList<Corner> Corners = new();
+        public PooledList<int> Polygon = new();
+        public PooledList<int> Triangles = new();
     }
 }
