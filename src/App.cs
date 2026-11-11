@@ -55,7 +55,7 @@ public partial class App : Node
         _editMenuController.UndoRequested += () => CurrentSession.Commands.Undo();
         _editMenuController.RedoRequested += () => CurrentSession.Commands.Redo();
         _world = GetNode<Node3D>("%World");
-        _editorVisuals = new EditorVisualService(_world);
+        _editorVisuals = new EditorVisualService(_world, GetMainViewportArea());
         _documentSceneSynchronizer = new DocumentSceneSynchronizer(_world, CurrentDocument);
         _toolRegistry = CreateToolRegistry();
         CurrentSession.Selection.Changed += OnSelectionChanged;
@@ -68,6 +68,7 @@ public partial class App : Node
     public override void _ExitTree()
     {
         _documentSceneSynchronizer?.Dispose();
+        _editorVisuals?.Dispose();
     }
 
     private void RegisterShortcutBehavior()
@@ -281,7 +282,9 @@ public partial class App : Node
         registry.Register(
             () => new PrimitiveTool(document, commands, picking, editorVisuals)
         );
-        registry.Register(() => new TransformTool(commands, selection, picking));
+        registry.Register(
+            () => new TransformTool(document, commands, selection, picking, editorVisuals)
+        );
         return registry;
     }
 

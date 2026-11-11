@@ -1,0 +1,243 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Gizmo3DPlugin;
+
+// Owns one camera-sized transform gizmo per editor viewport.
+internal sealed class TransformGizmoVisuals : IDisposable
+{
+    private readonly ViewportVisualLayers _viewportLayers;
+    private readonly Dictionary<AppSubViewport, ViewportGizmo> _gizmos = [];
+    private ViewportGizmo? _activeGizmo;
+    private bool _shown;
+    private Transform3D _transform = Transform3D.Identity;
+    private bool _disposed;
+
+    public event Action<Transform3D>? TransformBegin;
+    public event Action<Transform3D>? TransformChanged;
+    public event Action? TransformEnd;
+    public event Action? TransformCanceled;
+
+    public TransformGizmoVisuals(ViewportVisualLayers viewportLayers)
+    {
+        ArgumentNullException.ThrowIfNull(viewportLayers);
+        _viewportLayers = viewportLayers;
+        _viewportLayers.LayerAdded += AddViewport;
+        _viewportLayers.LayerRemoving += RemoveViewport;
+
+        foreach (ViewportVisualLayer layer in _viewportLayers.Layers)
+        {
+            AddViewport(layer);
+        }
+    }
+
+    public void Show(Vector3 position)
+    {
+        _shown = true;
+        _transform = new Transform3D(Basis.Identity, position);
+        foreach (ViewportGizmo gizmo in _gizmos.Values)
+        {
+            gizmo.Show(_transform);
+        }
+    }
+
+    public void Hide()
+    {
+        _shown = false;
+        foreach (ViewportGizmo gizmo in _gizmos.Values)
+        {
+            gizmo.Hide();
+        }
+    }
+
+    public bool HandleInput(SubViewport viewport, InputEvent @event)
+    {
+        if (
+            viewport is not AppSubViewport appViewport
+            || !_gizmos.TryGetValue(appViewport, out ViewportGizmo? gizmo)
+        )
+        {
+            return false;
+        }
+
+        bool wasEditing = gizmo.Gizmo.Editing;
+        gizmo.Gizmo._UnhandledInput(@event);
+        return wasEditing || gizmo.Gizmo.Editing;
+    }
+
+    private void AddViewport(ViewportVisualLayer layer)
+    {
+        if (_gizmos.ContainsKey(layer.Viewport))
+        {
+            return;
+        }
+
+        ViewportGizmo gizmo = new(layer.Viewport, layer.LayerMask);
+        gizmo.TransformBegan += OnTransformBegin;
+        gizmo.TransformChanged += OnTransformChanged;
+        gizmo.TransformEnded += OnTransformEnd;
+        _gizmos.Add(layer.Viewport, gizmo);
+
+        if (_shown)
+        {
+            gizmo.Show(_transform);
+        }
+    }
+
+    private void RemoveViewport(ViewportVisualLayer layer)
+    {
+        if (!_gizmos.Remove(layer.Viewport, out ViewportGizmo? gizmo))
+        {
+            return;
+        }
+
+        if (ReferenceEquals(_activeGizmo, gizmo))
+        {
+            _activeGizmo = null;
+            TransformCanceled?.Invoke();
+        }
+
+        gizmo.TransformBegan -= OnTransformBegin;
+        gizmo.TransformChanged -= OnTransformChanged;
+        gizmo.TransformEnded -= OnTransformEnd;
+
+        // The pane owns these nodes and will free them after this notification.
+        // Calling Free here races the pane's queued destruction.
+    }
+
+    private void OnTransformBegin(ViewportGizmo gizmo)
+    {
+        _activeGizmo = gizmo;
+        _transform = gizmo.Pivot.GlobalTransform;
+        TransformBegin?.Invoke(_transform);
+    }
+
+    private void OnTransformChanged(ViewportGizmo gizmo)
+    {
+        if (!ReferenceEquals(_activeGizmo, gizmo))
+        {
+            return;
+        }
+
+        _transform = gizmo.Pivot.GlobalTransform;
+        foreach (ViewportGizmo other in _gizmos.Values)
+        {
+            if (!ReferenceEquals(other, gizmo))
+            {
+                other.SetPivot(_transform);
+            }
+        }
+        TransformChanged?.Invoke(_transform);
+    }
+
+    private void OnTransformEnd(ViewportGizmo gizmo)
+    {
+        if (!ReferenceEquals(_activeGizmo, gizmo))
+        {
+            return;
+        }
+
+        _activeGizmo = null;
+        TransformEnd?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _viewportLayers.LayerAdded -= AddViewport;
+        _viewportLayers.LayerRemoving -= RemoveViewport;
+        foreach (ViewportGizmo gizmo in _gizmos.Values)
+        {
+            gizmo.TransformBegan -= OnTransformBegin;
+            gizmo.TransformChanged -= OnTransformChanged;
+            gizmo.TransformEnded -= OnTransformEnd;
+        }
+        _gizmos.Clear();
+        _activeGizmo = null;
+    }
+
+    private sealed class ViewportGizmo
+    {
+        public Node3D Pivot { get; }
+        public Gizmo3D Gizmo { get; }
+
+        public event Action<ViewportGizmo>? TransformBegan;
+        public event Action<ViewportGizmo>? TransformChanged;
+        public event Action<ViewportGizmo>? TransformEnded;
+
+        private bool _shown;
+
+        public ViewportGizmo(SubViewport viewport, uint layer)
+        {
+            Pivot = new Node3D { Name = "TransformPivot" };
+            Gizmo = new Gizmo3D
+            {
+                Name = "TransformGizmo",
+                Layers = layer,
+                ShowSelectionBox = false,
+                UseLocalSpace = false,
+            };
+            Gizmo.Ready += OnReady;
+            Gizmo.TransformBegin += OnTransformBegin;
+            Gizmo.TransformChanged += OnTransformChanged;
+            Gizmo.TransformEnd += OnTransformEnd;
+            viewport.AddChild(Pivot);
+            viewport.AddChild(Gizmo);
+            Gizmo.SetProcessUnhandledInput(false);
+        }
+
+        public void Show(Transform3D transform)
+        {
+            _shown = true;
+            SetPivot(transform);
+            SelectPivotIfReady();
+        }
+
+        public void Hide()
+        {
+            _shown = false;
+            if (Gizmo.IsNodeReady())
+            {
+                Gizmo.ClearSelection();
+            }
+        }
+
+        public void SetPivot(Transform3D transform)
+        {
+            Pivot.GlobalTransform = transform;
+        }
+
+        private void OnReady()
+        {
+            SelectPivotIfReady();
+        }
+
+        private void SelectPivotIfReady()
+        {
+            if (_shown && Gizmo.IsNodeReady() && !Gizmo.IsSelected(Pivot))
+            {
+                Gizmo.Select(Pivot);
+            }
+        }
+
+        private void OnTransformBegin(int mode)
+        {
+            TransformBegan?.Invoke(this);
+        }
+
+        private void OnTransformChanged(int mode, Vector3 value)
+        {
+            TransformChanged?.Invoke(this);
+        }
+
+        private void OnTransformEnd(int mode)
+        {
+            TransformEnded?.Invoke(this);
+        }
+    }
+}

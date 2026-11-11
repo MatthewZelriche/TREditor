@@ -1,11 +1,38 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using TREditor.Mesh;
 
-class EditorVisualService
+class EditorVisualService : IDisposable
 {
     private readonly Node3D _visualRoot;
+    private readonly ViewportVisualLayers _viewportLayers;
+    private readonly TransformGizmoVisuals _transformGizmos;
     private Node3D? _meshGhost;
+
+    public event Action<Transform3D>? TransformGizmoBegin
+    {
+        add => _transformGizmos.TransformBegin += value;
+        remove => _transformGizmos.TransformBegin -= value;
+    }
+
+    public event Action<Transform3D>? TransformGizmoChanged
+    {
+        add => _transformGizmos.TransformChanged += value;
+        remove => _transformGizmos.TransformChanged -= value;
+    }
+
+    public event Action? TransformGizmoEnd
+    {
+        add => _transformGizmos.TransformEnd += value;
+        remove => _transformGizmos.TransformEnd -= value;
+    }
+
+    public event Action? TransformGizmoCanceled
+    {
+        add => _transformGizmos.TransformCanceled += value;
+        remove => _transformGizmos.TransformCanceled -= value;
+    }
 
     private readonly StandardMaterial3D _ghostFillMaterial = new()
     {
@@ -24,9 +51,26 @@ class EditorVisualService
         DisableFog = true,
     };
 
-    public EditorVisualService(Node3D visualRoot)
+    public EditorVisualService(Node3D visualRoot, MainViewportArea viewportArea)
     {
         _visualRoot = visualRoot;
+        _viewportLayers = new ViewportVisualLayers(viewportArea);
+        _transformGizmos = new TransformGizmoVisuals(_viewportLayers);
+    }
+
+    public void ShowTransformGizmos(Vector3 position)
+    {
+        _transformGizmos.Show(position);
+    }
+
+    public void HideTransformGizmos()
+    {
+        _transformGizmos.Hide();
+    }
+
+    public bool HandleTransformGizmoInput(SubViewport viewport, InputEvent @event)
+    {
+        return _transformGizmos.HandleInput(viewport, @event);
     }
 
     public void CreateMeshGhost(HalfEdgeMesh source, Transform3D transform)
@@ -128,5 +172,12 @@ class EditorVisualService
         ArrayMesh wireMesh = new();
         wireMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, wireArrays);
         return wireMesh;
+    }
+
+    public void Dispose()
+    {
+        ClearMeshGhost();
+        _transformGizmos.Dispose();
+        _viewportLayers.Dispose();
     }
 }

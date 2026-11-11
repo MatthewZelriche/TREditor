@@ -19,7 +19,7 @@ public partial class AppSubViewport : SubViewport
                 camera.ProjectRayNormal(mouseEvent.Position)
             );
         }
-
-        _appViewport.BroadcastInput(new ViewportInputEvent(ray, @event));
+        // TODO: Consider narrowing this
+        _appViewport.BroadcastInput(new ViewportInputEvent(ray, @event, this));
     }
 }
