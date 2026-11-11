@@ -17,6 +17,9 @@ public static class AppActions
     public static readonly StringName CameraBack = "camera_back";
     public static readonly StringName CameraLeft = "camera_left";
     public static readonly StringName CameraRight = "camera_right";
+    public static readonly StringName TransformRotate = "transform_rotate";
+    public static readonly StringName TransformTranslate = "transform_translate";
+    public static readonly StringName TransformScale = "transform_scale";
 
     public static IReadOnlyList<KeybindAction> All { get; } =
     [
@@ -26,5 +29,8 @@ public static class AppActions
         new(CameraBack, "Camera Back", new InputEventKey { PhysicalKeycode = Key.S }),
         new(CameraLeft, "Camera Left", new InputEventKey { PhysicalKeycode = Key.A }),
         new(CameraRight, "Camera Right", new InputEventKey { PhysicalKeycode = Key.D }),
+        new(TransformRotate, "Rotate Gizmo", new InputEventKey { PhysicalKeycode = Key.R }),
+        new(TransformTranslate, "Translate Gizmo", new InputEventKey { PhysicalKeycode = Key.T }),
+        new(TransformScale, "Scale Gizmo", new InputEventKey { PhysicalKeycode = Key.Y }),
     ];
 }

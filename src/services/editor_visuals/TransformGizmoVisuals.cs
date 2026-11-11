@@ -10,6 +10,7 @@ internal sealed class TransformGizmoVisuals : IDisposable
     private readonly Dictionary<AppSubViewport, ViewportGizmo> _gizmos = [];
     private ViewportGizmo? _activeGizmo;
     private bool _shown;
+    private TransformMode _mode = TransformMode.Translate;
     private Transform3D _transform = Transform3D.Identity;
     private bool _disposed;
 
@@ -50,6 +51,15 @@ internal sealed class TransformGizmoVisuals : IDisposable
         }
     }
 
+    public void SetMode(TransformMode mode)
+    {
+        _mode = mode;
+        foreach (ViewportGizmo gizmo in _gizmos.Values)
+        {
+            gizmo.SetMode(mode);
+        }
+    }
+
     public bool HandleInput(SubViewport viewport, InputEvent @event)
     {
         if (
@@ -72,7 +82,7 @@ internal sealed class TransformGizmoVisuals : IDisposable
             return;
         }
 
-        ViewportGizmo gizmo = new(layer.Viewport, layer.LayerMask);
+        ViewportGizmo gizmo = new(layer.Viewport, layer.LayerMask, _mode);
         gizmo.TransformBegan += OnTransformBegin;
         gizmo.TransformChanged += OnTransformChanged;
         gizmo.TransformEnded += OnTransformEnd;
@@ -172,13 +182,14 @@ internal sealed class TransformGizmoVisuals : IDisposable
 
         private bool _shown;
 
-        public ViewportGizmo(SubViewport viewport, uint layer)
+        public ViewportGizmo(SubViewport viewport, uint layer, TransformMode mode)
         {
             Pivot = new Node3D { Name = "TransformPivot" };
             Gizmo = new Gizmo3D
             {
                 Name = "TransformGizmo",
                 Layers = layer,
+                Mode = ToGizmoMode(mode),
                 ShowSelectionBox = false,
                 UseLocalSpace = false,
             };
@@ -189,6 +200,11 @@ internal sealed class TransformGizmoVisuals : IDisposable
             viewport.AddChild(Pivot);
             viewport.AddChild(Gizmo);
             Gizmo.SetProcessUnhandledInput(false);
+        }
+
+        public void SetMode(TransformMode mode)
+        {
+            Gizmo.Mode = ToGizmoMode(mode);
         }
 
         public void Show(Transform3D transform)
@@ -238,6 +254,17 @@ internal sealed class TransformGizmoVisuals : IDisposable
         private void OnTransformEnd(int mode)
         {
             TransformEnded?.Invoke(this);
+        }
+
+        private static Gizmo3D.ToolMode ToGizmoMode(TransformMode mode)
+        {
+            return mode switch
+            {
+                TransformMode.Translate => Gizmo3D.ToolMode.Move,
+                TransformMode.Rotate => Gizmo3D.ToolMode.Rotate,
+                TransformMode.Scale => Gizmo3D.ToolMode.Scale,
+                _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
+            };
         }
     }
 }

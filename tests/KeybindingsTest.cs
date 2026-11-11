@@ -251,6 +251,35 @@ public sealed class KeybindingsTest
 
     [TestCase]
     [RequireGodotRuntime]
+    public void TransformModesHaveExpectedDefaultBindings()
+    {
+        Keybindings keybindings = new(AppActions.All);
+
+        AssertThat(
+                Matches(
+                    keybindings.GetBinding(AppActions.TransformRotate),
+                    new InputEventKey { PhysicalKeycode = Key.R }
+                )
+            )
+            .IsTrue();
+        AssertThat(
+                Matches(
+                    keybindings.GetBinding(AppActions.TransformTranslate),
+                    new InputEventKey { PhysicalKeycode = Key.T }
+                )
+            )
+            .IsTrue();
+        AssertThat(
+                Matches(
+                    keybindings.GetBinding(AppActions.TransformScale),
+                    new InputEventKey { PhysicalKeycode = Key.Y }
+                )
+            )
+            .IsTrue();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void MovementBindingStaysPressedWithExtraModifiers()
     {
         new Keybindings(AppActions.All);

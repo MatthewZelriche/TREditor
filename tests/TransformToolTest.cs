@@ -12,6 +12,53 @@ public sealed class TransformToolTest
 {
     [TestCase]
     [RequireGodotRuntime]
+    public void TransformModeKeybindingsTransitionBetweenTranslateRotateAndScale()
+    {
+        new Keybindings(AppActions.All);
+        Node3D visualRoot = new();
+        PickingService picking = new(visualRoot);
+        try
+        {
+            Session session = new(new Document());
+            TestTransformTool tool = new(
+                session.Document,
+                session.Commands,
+                session.Selection,
+                picking
+            );
+
+            AssertThat(tool.Mode).IsEqual(TransformMode.Translate);
+            tool.ReceiveInput(
+                new ViewportInputEvent(
+                    null,
+                    new InputEventKey { PhysicalKeycode = Key.R, Pressed = true }
+                )
+            );
+            AssertThat(tool.Mode).IsEqual(TransformMode.Rotate);
+            tool.ReceiveInput(
+                new ViewportInputEvent(
+                    null,
+                    new InputEventKey { PhysicalKeycode = Key.Y, Pressed = true }
+                )
+            );
+            AssertThat(tool.Mode).IsEqual(TransformMode.Scale);
+            tool.ReceiveInput(
+                new ViewportInputEvent(
+                    null,
+                    new InputEventKey { PhysicalKeycode = Key.T, Pressed = true }
+                )
+            );
+            AssertThat(tool.Mode).IsEqual(TransformMode.Translate);
+        }
+        finally
+        {
+            picking.Dispose();
+            visualRoot.Free();
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public async Task ClickingMeshSelectsItsDocumentObject()
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();

@@ -21,6 +21,7 @@ public sealed partial class TransformGizmoVisualsTest
         tree.Root.AddChild(area);
         ViewportVisualLayers viewportLayers = new(area);
         TransformGizmoVisuals transformGizmos = new(viewportLayers);
+        transformGizmos.SetMode(TransformMode.Rotate);
         TilingContainerPane<AppViewport>? secondPane = null;
         try
         {
@@ -52,11 +53,17 @@ public sealed partial class TransformGizmoVisualsTest
             AssertThat(foundSecond).IsTrue();
             AssertThat(firstGizmo.Layers).IsEqual(firstLayer!.LayerMask);
             AssertThat(secondGizmo.Layers).IsEqual(secondLayer!.LayerMask);
+            AssertThat(firstGizmo.Mode).IsEqual(Gizmo3D.ToolMode.Rotate);
+            AssertThat(secondGizmo.Mode).IsEqual(Gizmo3D.ToolMode.Rotate);
             AssertThat(firstGizmo.Layers == secondGizmo.Layers).IsFalse();
             AssertThat((firstCamera.CullMask & firstGizmo.Layers) != 0).IsTrue();
             AssertThat((firstCamera.CullMask & secondGizmo.Layers) == 0).IsTrue();
             AssertThat((secondCamera.CullMask & secondGizmo.Layers) != 0).IsTrue();
             AssertThat((secondCamera.CullMask & firstGizmo.Layers) == 0).IsTrue();
+
+            transformGizmos.SetMode(TransformMode.Scale);
+            AssertThat(firstGizmo.Mode).IsEqual(Gizmo3D.ToolMode.Scale);
+            AssertThat(secondGizmo.Mode).IsEqual(Gizmo3D.ToolMode.Scale);
 
             TilingContainerPane<AppViewport> replacement = area.CreatePane();
             area.SetRootPane(replacement);

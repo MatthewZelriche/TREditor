@@ -68,6 +68,11 @@ class EditorVisualService : IDisposable
         _transformGizmos.Hide();
     }
 
+    public void SetTransformGizmoMode(TransformMode mode)
+    {
+        _transformGizmos.SetMode(mode);
+    }
+
     public bool HandleTransformGizmoInput(SubViewport viewport, InputEvent @event)
     {
         return _transformGizmos.HandleInput(viewport, @event);

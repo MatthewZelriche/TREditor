@@ -17,6 +17,7 @@ class TransformTool : ToolBase
 
     public override string Name => "Transform";
     public override SelectionMode SupportedModes => AllSelectionModes;
+    public TransformMode Mode { get; private set; } = TransformMode.Translate;
 
     public TransformTool(
         Document document,
@@ -56,6 +57,7 @@ class TransformTool : ToolBase
             _editorVisuals.TransformGizmoChanged += OnTransformChanged;
             _editorVisuals.TransformGizmoEnd += OnTransformEnd;
             _editorVisuals.TransformGizmoCanceled += OnTransformCanceled;
+            _editorVisuals.SetTransformGizmoMode(Mode);
         }
         RefreshGizmos();
     }
@@ -83,6 +85,12 @@ class TransformTool : ToolBase
 
     protected override void OnInputReceived(ViewportInputEvent @event)
     {
+        if (TrySetMode(@event.InputEvent))
+        {
+            @event.SourceViewport?.SetInputAsHandled();
+            return;
+        }
+
         if (
             _editorVisuals is not null
             && @event.SourceViewport is { } viewport
@@ -140,6 +148,40 @@ class TransformTool : ToolBase
         _commands.Execute(
             new SelectionChangedCommand(_selection, SelectionMode.Object, combined)
         );
+    }
+
+    private bool TrySetMode(InputEvent @event)
+    {
+        if (@event.IsActionPressed(AppActions.TransformRotate, exactMatch: true))
+        {
+            SetMode(TransformMode.Rotate);
+            return true;
+        }
+
+        if (@event.IsActionPressed(AppActions.TransformTranslate, exactMatch: true))
+        {
+            SetMode(TransformMode.Translate);
+            return true;
+        }
+
+        if (@event.IsActionPressed(AppActions.TransformScale, exactMatch: true))
+        {
+            SetMode(TransformMode.Scale);
+            return true;
+        }
+
+        return false;
+    }
+
+    public void SetMode(TransformMode mode)
+    {
+        if (_isTransforming || Mode == mode)
+        {
+            return;
+        }
+
+        Mode = mode;
+        _editorVisuals?.SetTransformGizmoMode(mode);
     }
 
     private void OnSelectionChanged()
