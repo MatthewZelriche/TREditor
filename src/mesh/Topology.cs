@@ -18,6 +18,7 @@ internal readonly record struct MeshEdge
 
     public HalfEdgeID First { get; }
     public HalfEdgeID Second { get; }
+    public ulong Id => First.Value;
 
     internal MeshEdge(HalfEdgeMesh mesh, HalfEdgeID first, HalfEdgeID second)
     {

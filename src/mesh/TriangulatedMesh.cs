@@ -7,18 +7,26 @@ namespace TREditor.Mesh;
 // for Godot rendering?
 internal sealed class TriangulatedMesh
 {
-    internal TriangulatedMesh(Vector3[] vertices, Vector3[] normals, Vector2[] uvs, int[] indices)
+    internal TriangulatedMesh(
+        Vector3[] vertices,
+        Vector3[] normals,
+        Vector2[] uvs,
+        int[] indices,
+        ulong[] triangleFaceIds
+    )
     {
         Vertices = vertices;
         Normals = normals;
         UVs = uvs;
         Indices = indices;
+        TriangleFaceIds = triangleFaceIds;
     }
 
     public Vector3[] Vertices { get; }
     public Vector3[] Normals { get; }
     public Vector2[] UVs { get; }
     public int[] Indices { get; }
+    public ulong[] TriangleFaceIds { get; }
 
     // Returns null when there are no triangles, since Godot rejects empty surfaces.
     public ArrayMesh? ToArrayMesh()

@@ -73,13 +73,13 @@ sealed class DocumentSceneSynchronizer : IDisposable
     {
         TriangulatedMesh triangulated = mesh.Mesh.Triangulate();
         _renderer.AddMesh(id, mesh.Transform, triangulated);
-        _picking.AddMesh(id, mesh.Transform, triangulated);
+        _picking.AddMesh(id, mesh.Transform, mesh.Mesh, triangulated);
     }
 
     private void UpdateGeometry(Guid id, HalfEdgeMesh mesh)
     {
         TriangulatedMesh triangulated = mesh.Triangulate();
         _renderer.UpdateGeometry(id, triangulated);
-        _picking.UpdateGeometry(id, triangulated);
+        _picking.UpdateGeometry(id, mesh, triangulated);
     }
 }

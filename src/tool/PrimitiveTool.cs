@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Godot;
 using TREditor.Mesh;
+using TREditor.Utils;
 
 class PrimitiveTool : ToolBase
 {
@@ -126,7 +127,7 @@ class PrimitiveTool : ToolBase
     {
         HitResult? surfaceHit = _picking.PickObject(ray) is { } objectHit
             ? new HitResult(objectHit.Position, objectHit.Normal, objectHit.Distance)
-            : PickingService.IntersectRayPlane(ray, Vector3.Zero, Vector3.Up);
+            : RayGeometry.IntersectRayPlane(ray, Vector3.Zero, Vector3.Up);
         if (surfaceHit is not { } hit)
         {
             return;
@@ -196,7 +197,7 @@ class PrimitiveTool : ToolBase
 
     private void UpdateBase(Ray ray)
     {
-        if (PickingService.IntersectRayPlane(ray, _baseAnchor, _surfaceNormal) is not { } hit)
+        if (RayGeometry.IntersectRayPlane(ray, _baseAnchor, _surfaceNormal) is not { } hit)
         {
             return;
         }
@@ -236,7 +237,7 @@ class PrimitiveTool : ToolBase
     private void UpdateHeight(Ray ray)
     {
         if (
-            PickingService.IntersectRayPlane(ray, _heightPlanePosition, _heightPlaneNormal)
+            RayGeometry.IntersectRayPlane(ray, _heightPlanePosition, _heightPlaneNormal)
             is not { } hit
         )
         {

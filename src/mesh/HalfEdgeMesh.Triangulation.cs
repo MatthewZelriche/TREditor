@@ -107,10 +107,12 @@ internal sealed unsafe partial class HalfEdgeMesh
             ref buffers.Normals,
             ref buffers.UVs,
             ref buffers.Indices,
+            ref buffers.TriangleFaceIds,
             faceCorners,
             normal,
             convex,
-            buffers.Triangles.AsReadOnlySpan()
+            buffers.Triangles.AsReadOnlySpan(),
+            face.Value
         );
     }
 
@@ -131,6 +133,7 @@ internal sealed unsafe partial class HalfEdgeMesh
         buffers.UVs.Dispose();
         buffers.Normals.Dispose();
         buffers.Vertices.Dispose();
+        buffers.TriangleFaceIds.Dispose();
     }
 
     private static TriangulatedMesh BuildTriangulatedMesh(ref TriangulationBuffers buffers)
@@ -139,7 +142,8 @@ internal sealed unsafe partial class HalfEdgeMesh
             buffers.Vertices.ToArray(),
             buffers.Normals.ToArray(),
             buffers.UVs.ToArray(),
-            buffers.Indices.ToArray()
+            buffers.Indices.ToArray(),
+            buffers.TriangleFaceIds.ToArray()
         );
     }
 
@@ -292,10 +296,12 @@ internal sealed unsafe partial class HalfEdgeMesh
         ref PooledList<Vector3> normals,
         ref PooledList<Vector2> uvs,
         ref PooledList<int> indices,
+        ref PooledList<ulong> triangleFaceIds,
         ReadOnlySpan<Corner> corners,
         Vector3 normal,
         bool convex,
-        ReadOnlySpan<int> triangles
+        ReadOnlySpan<int> triangles,
+        ulong faceId
     )
     {
         int baseIndex = vertices.Count;
@@ -315,6 +321,7 @@ internal sealed unsafe partial class HalfEdgeMesh
                 indices.Add(baseIndex);
                 indices.Add(baseIndex + index + 1);
                 indices.Add(baseIndex + index);
+                triangleFaceIds.Add(faceId);
             }
             return;
         }
@@ -324,6 +331,7 @@ internal sealed unsafe partial class HalfEdgeMesh
             indices.Add(baseIndex + triangles[index]);
             indices.Add(baseIndex + triangles[index + 2]);
             indices.Add(baseIndex + triangles[index + 1]);
+            triangleFaceIds.Add(faceId);
         }
     }
 
@@ -340,6 +348,7 @@ internal sealed unsafe partial class HalfEdgeMesh
         public PooledList<Vector3> Normals = new(cornerCapacity);
         public PooledList<Vector2> UVs = new(cornerCapacity);
         public PooledList<int> Indices = new(indexCapacity);
+        public PooledList<ulong> TriangleFaceIds = new(indexCapacity / 3);
         public PooledList<Corner> Corners = new();
         public PooledList<int> Polygon = new();
         public PooledList<int> Triangles = new();

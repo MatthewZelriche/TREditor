@@ -63,6 +63,30 @@ internal sealed unsafe partial class HalfEdgeMesh : IDisposable
         return (first->Origin, second->Origin);
     }
 
+    public VertexID GetOrigin(HalfEdgeID halfEdge)
+    {
+        HalfEdge* data = _halfEdges.Get(halfEdge);
+        if (data is null)
+        {
+            throw new ArgumentException("The half-edge is invalid.", nameof(halfEdge));
+        }
+
+        return data->Origin;
+    }
+
+    public MeshEdge GetEdge(HalfEdgeID halfEdge)
+    {
+        HalfEdge* data = _halfEdges.Get(halfEdge);
+        if (data is null || !data->Twin.IsValid || _halfEdges.Get(data->Twin) is null)
+        {
+            throw new ArgumentException("The half-edge is invalid.", nameof(halfEdge));
+        }
+
+        return halfEdge.CompareTo(data->Twin) <= 0
+            ? new MeshEdge(this, halfEdge, data->Twin)
+            : new MeshEdge(this, data->Twin, halfEdge);
+    }
+
     public MeshRecording BeginRecording()
     {
         if (_isRecording)
