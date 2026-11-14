@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using GdUnit4;
 using Godot;
@@ -25,9 +26,13 @@ public sealed partial class EditorVisualServiceTest
         Transform3D transform = new(Basis.Identity, new Vector3(3f, 4f, 5f));
         try
         {
-            visuals.HighlightFace(mesh, new FaceID(0), transform);
+            visuals.ShowFaceHighlights(
+                new[] { new FaceHighlightVisual(mesh, new FaceID(0), transform) }
+            );
 
-            MeshInstance3D highlight = visualRoot.GetNode<MeshInstance3D>("FaceHighlight");
+            MeshInstance3D highlight = visualRoot.GetNode<MeshInstance3D>(
+                "FaceHighlights/FaceHighlight0"
+            );
             StandardMaterial3D material = (StandardMaterial3D)highlight.MaterialOverride;
             AssertThat(highlight.Transform).IsEqual(transform);
             AssertThat(highlight.Mesh.GetFaces().Length).IsEqual(6);
@@ -40,8 +45,67 @@ public sealed partial class EditorVisualServiceTest
                 .IsEqual(BaseMaterial3D.ShadingModeEnum.Unshaded);
             AssertThat(material.NoDepthTest).IsFalse();
 
-            visuals.ClearFaceHighlight();
+            visuals.ClearComponentHighlights();
 
+            AssertThat(visualRoot.GetChildCount()).IsEqual(0);
+
+            visuals.ShowVertexHighlights(
+                new[]
+                {
+                    new VertexHighlightVisual(Guid.NewGuid(), 1, Vector3.Zero, false),
+                    new VertexHighlightVisual(
+                        Guid.NewGuid(),
+                        2,
+                        new Vector3(1f, 2f, 3f),
+                        true
+                    ),
+                }
+            );
+            MultiMeshInstance3D vertices = visualRoot.GetNode<MultiMeshInstance3D>(
+                "VertexHighlights/VertexHighlight"
+            );
+            AssertThat(vertices.Multimesh.InstanceCount).IsEqual(2);
+            AssertThat(vertices.Multimesh.UseColors).IsTrue();
+            AssertThat(vertices.Multimesh.UseCustomData).IsTrue();
+            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(1);
+            ShaderMaterial vertexMaterial = (ShaderMaterial)vertices.MaterialOverride;
+            AssertThat(vertexMaterial.Shader.Code.Contains("VIEWPORT_SIZE")).IsTrue();
+            AssertThat(vertexMaterial.GetShaderParameter("preserve_y_axis").AsBool())
+                .IsFalse();
+            AssertThat(vertices.ExtraCullMargin).IsEqual(1_000f);
+
+            visuals.ShowEdgeHighlights(
+                new[]
+                {
+                    new EdgeHighlightVisual(
+                        Guid.NewGuid(),
+                        1,
+                        Vector3.Zero,
+                        Vector3.One,
+                        false
+                    ),
+                    new EdgeHighlightVisual(
+                        Guid.NewGuid(),
+                        2,
+                        Vector3.Right,
+                        Vector3.One,
+                        true
+                    ),
+                }
+            );
+            AssertThat(visualRoot.HasNode("VertexHighlights")).IsFalse();
+            MultiMeshInstance3D edges = visualRoot.GetNode<MultiMeshInstance3D>(
+                "EdgeHighlights/EdgeHighlight"
+            );
+            AssertThat(edges.Multimesh.InstanceCount).IsEqual(2);
+            AssertThat(edges.Multimesh.UseColors).IsTrue();
+            AssertThat(edges.Multimesh.UseCustomData).IsTrue();
+            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(1);
+            ShaderMaterial edgeMaterial = (ShaderMaterial)edges.MaterialOverride;
+            AssertThat(edgeMaterial.GetShaderParameter("preserve_y_axis").AsBool())
+                .IsTrue();
+
+            visuals.ClearComponentHighlights();
             AssertThat(visualRoot.GetChildCount()).IsEqual(0);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         }

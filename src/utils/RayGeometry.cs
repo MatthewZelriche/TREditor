@@ -1,12 +1,30 @@
-using System.Diagnostics;
 using Godot;
 
 namespace TREditor.Utils;
 
 public readonly record struct HitResult(Vector3 Position, Vector3 Normal, float Distance);
 
+public readonly record struct RaySegmentClosestPoints(
+    float RayDistance,
+    Vector3 RayPoint,
+    Vector3 SegmentPoint
+);
+
 internal static class RayGeometry
 {
+    public static bool TryGetUnitDirection(Ray ray, out Vector3 direction)
+    {
+        float lengthSquared = ray.Direction.LengthSquared();
+        if (Mathf.IsZeroApprox(lengthSquared))
+        {
+            direction = default;
+            return false;
+        }
+
+        direction = ray.Direction / Mathf.Sqrt(lengthSquared);
+        return true;
+    }
+
     // Intersects a ray with an infinite plane defined by a position and normal.
     public static HitResult? IntersectRayPlane(
         Ray ray,
@@ -37,87 +55,48 @@ internal static class RayGeometry
         return new HitResult(position, normal, position.DistanceTo(ray.Origin));
     }
 
-    public static float? IntersectUnitRaySphere(
-        Vector3 origin,
-        Vector3 direction,
-        Vector3 center,
-        float radius
+    public static RaySegmentClosestPoints? ClosestRaySegment(
+        Ray ray,
+        Vector3 first,
+        Vector3 second
     )
     {
-        Debug.Assert(direction.IsNormalized());
-
-        Vector3 offset = origin - center;
-        float projection = offset.Dot(direction);
-        float discriminant = projection * projection - (offset.LengthSquared() - radius * radius);
-        if (discriminant < 0f)
+        if (!TryGetUnitDirection(ray, out Vector3 direction))
         {
             return null;
         }
-
-        float root = Mathf.Sqrt(discriminant);
-        float distance = -projection - root;
-        if (distance < 0f)
-        {
-            distance = -projection + root;
-        }
-        return distance >= 0f ? distance : null;
-    }
-
-    public static float? IntersectUnitRayCapsule(
-        Vector3 origin,
-        Vector3 direction,
-        Vector3 first,
-        Vector3 second,
-        float radius
-    )
-    {
-        Debug.Assert(direction.IsNormalized());
 
         Vector3 axis = second - first;
         float axisLengthSquared = axis.LengthSquared();
         if (Mathf.IsZeroApprox(axisLengthSquared))
         {
-            return IntersectUnitRaySphere(origin, direction, first, radius);
+            float distance = Mathf.Max(0f, direction.Dot(first - ray.Origin));
+            return new RaySegmentClosestPoints(
+                distance,
+                ray.Origin + direction * distance,
+                first
+            );
         }
 
-        Vector3 offset = origin - first;
-        float axisRay = axis.Dot(direction);
-        float axisOffset = axis.Dot(offset);
+        Vector3 offset = ray.Origin - first;
+        float rayAxis = direction.Dot(axis);
         float rayOffset = direction.Dot(offset);
-        float denominator = axisLengthSquared - axisRay * axisRay;
-        float numerator = axisLengthSquared * rayOffset - axisOffset * axisRay;
-        float constant =
-            axisLengthSquared * (offset.LengthSquared() - radius * radius)
-            - axisOffset * axisOffset;
-
-        float? closest = null;
-        float discriminant = numerator * numerator - denominator * constant;
-        if (!Mathf.IsZeroApprox(denominator) && discriminant >= 0f)
+        float axisOffset = axis.Dot(offset);
+        float denominator = axisLengthSquared - rayAxis * rayAxis;
+        float segmentPosition = Mathf.IsZeroApprox(denominator)
+            ? axisOffset / axisLengthSquared
+            : (axisOffset - rayAxis * rayOffset) / denominator;
+        segmentPosition = Mathf.Clamp(segmentPosition, 0f, 1f);
+        float rayDistance = Mathf.Max(0f, rayAxis * segmentPosition - rayOffset);
+        if (Mathf.IsZeroApprox(rayDistance))
         {
-            float distance = (-numerator - Mathf.Sqrt(discriminant)) / denominator;
-            float axisPosition = axisOffset + distance * axisRay;
-            if (distance >= 0f && axisPosition >= 0f && axisPosition <= axisLengthSquared)
-            {
-                closest = distance;
-            }
+            segmentPosition = Mathf.Clamp(axisOffset / axisLengthSquared, 0f, 1f);
         }
 
-        PickCloser(
-            ref closest,
-            IntersectUnitRaySphere(origin, direction, first, radius)
+        return new RaySegmentClosestPoints(
+            rayDistance,
+            ray.Origin + direction * rayDistance,
+            first + axis * segmentPosition
         );
-        PickCloser(
-            ref closest,
-            IntersectUnitRaySphere(origin, direction, second, radius)
-        );
-        return closest;
-    }
-
-    private static void PickCloser(ref float? closest, float? candidate)
-    {
-        if (candidate.HasValue && (!closest.HasValue || candidate.Value < closest.Value))
-        {
-            closest = candidate;
-        }
     }
 }

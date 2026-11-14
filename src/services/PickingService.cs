@@ -24,14 +24,9 @@ public readonly record struct ComponentHitResult(
 class PickingService : IDisposable
 {
     private const uint PickingCollisionLayer = 1u << 31;
-    private const float RayLength = 100_000f;
-    private const float DefaultVertexRadius = 0.1f;
-    private const float DefaultEdgeRadius = 0.075f;
 
-    private readonly Node3D _worldRoot;
     private readonly Node3D _pickingRoot;
-    private readonly SphereShape3D _componentPickShape;
-    private readonly ShapeCast3D _componentShapeCast;
+    private readonly ScreenSpaceApertureCast3D _apertureCast;
     private readonly Dictionary<Guid, PickingEntry> _entries = [];
     private readonly Dictionary<ulong, Guid> _colliderMeshIds = [];
     private bool _disposed;
@@ -40,22 +35,12 @@ class PickingService : IDisposable
     {
         ArgumentNullException.ThrowIfNull(worldRoot);
 
-        _worldRoot = worldRoot;
         _pickingRoot = new Node3D { Name = "Picking" };
-        _worldRoot.AddChild(_pickingRoot);
-
-        _componentPickShape = new SphereShape3D { Radius = DefaultVertexRadius };
-        _componentShapeCast = new ShapeCast3D
-        {
-            Name = "ComponentShapeCast",
-            Shape = _componentPickShape,
-            CollisionMask = PickingCollisionLayer,
-            CollideWithBodies = true,
-            CollideWithAreas = false,
-            Enabled = false,
-            MaxResults = 1,
-        };
-        _pickingRoot.AddChild(_componentShapeCast);
+        worldRoot.AddChild(_pickingRoot);
+        _apertureCast = new ScreenSpaceApertureCast3D(
+            worldRoot,
+            PickingCollisionLayer
+        );
     }
 
     public void Dispose()
@@ -67,9 +52,7 @@ class PickingService : IDisposable
 
         _disposed = true;
         ClearEntries();
-        _componentShapeCast.Shape = null;
-        _componentShapeCast.Free();
-        _componentPickShape.Dispose();
+        _apertureCast.Dispose();
         _pickingRoot.Free();
     }
 
@@ -114,41 +97,32 @@ class PickingService : IDisposable
 
     public ObjectHitResult? PickObject(Ray ray)
     {
-        if (!TryNormalizeRay(ray, out Vector3 direction))
+        if (_apertureCast.CastRay(ray) is not { } hit)
         {
             return null;
         }
 
-        Vector3 destination = ray.Origin + direction * RayLength;
-        Godot.Collections.Dictionary result = IntersectPickingRay(ray.Origin, destination);
-        if (result.Count == 0)
+        if (!_colliderMeshIds.TryGetValue(hit.ColliderId, out Guid meshId))
         {
             return null;
         }
 
-        ulong colliderId = result["collider_id"].AsUInt64();
-        if (!_colliderMeshIds.TryGetValue(colliderId, out Guid meshId))
-        {
-            return null;
-        }
-
-        Vector3 position = result["position"].AsVector3();
         return new ObjectHitResult(
             meshId,
-            position,
-            result["normal"].AsVector3(),
-            position.DistanceTo(ray.Origin),
-            checked((int)result["face_index"].AsInt64())
+            hit.Position,
+            hit.Normal,
+            hit.Distance,
+            hit.FaceIndex
         );
     }
 
-    public ComponentHitResult? PickComponent(Ray ray, SelectionMode mode)
+    public ComponentHitResult? PickComponent(ComponentPickQuery query, SelectionMode mode)
     {
         return mode switch
         {
-            SelectionMode.Vertex => PickVertex(ray),
-            SelectionMode.Edge => PickEdge(ray),
-            SelectionMode.Face => PickFace(ray),
+            SelectionMode.Vertex => PickVertex(query),
+            SelectionMode.Edge => PickEdge(query),
+            SelectionMode.Face => PickFace(query.Ray),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(mode),
                 mode,
@@ -157,16 +131,19 @@ class PickingService : IDisposable
         };
     }
 
-    public ComponentHitResult? PickVertex(Ray ray, float radius = DefaultVertexRadius)
+    public ComponentHitResult? PickVertex(ComponentPickQuery query)
     {
-        if (!TryNormalizeRay(ray, out Vector3 direction))
+        if (!RayGeometry.TryGetUnitDirection(query.Ray, out Vector3 direction))
         {
             return null;
         }
-        ValidateRadius(radius);
+
+        float radiusPixels = ComponentSelectionMetrics.GetPickRadiusPixels(
+            SelectionMode.Vertex
+        );
 
         if (
-            PickComponentFace(ray, direction, radius, out Guid meshId, out FaceID face)
+            PickComponentFace(query, radiusPixels, out Guid meshId, out FaceID face)
             is not { } entry
         )
         {
@@ -174,42 +151,70 @@ class PickingService : IDisposable
         }
 
         ComponentHitResult? closest = null;
+        float closestScreenDistanceSquared = float.PositiveInfinity;
         foreach (HalfEdgeID halfEdge in entry.Mesh.HalfEdges(face))
         {
             VertexID vertex = entry.Mesh.GetOrigin(halfEdge);
             Vector3 center = entry.Transform * entry.Mesh.GetVertexPosition(vertex);
-            if (
-                RayGeometry.IntersectUnitRaySphere(ray.Origin, direction, center, radius)
-                    is not { } distance
-                || !IsCloser(distance, closest)
-            )
+            if (query.Camera.IsPositionBehind(center))
             {
                 continue;
             }
 
-            Vector3 position = ray.Origin + direction * distance;
+            float screenDistanceSquared = query
+                .Camera.UnprojectPosition(center)
+                .DistanceSquaredTo(query.ScreenPosition);
+            if (screenDistanceSquared > radiusPixels * radiusPixels)
+            {
+                continue;
+            }
+
+            float distance = Mathf.Max(
+                0f,
+                direction.Dot(center - query.Ray.Origin)
+            );
+            if (!IsBetterCandidate(
+                    screenDistanceSquared,
+                    distance,
+                    closestScreenDistanceSquared,
+                    closest
+                ))
+            {
+                continue;
+            }
+
+            Vector3 position = query.Ray.Origin + direction * distance;
+            Vector3 normal = (position - center).Normalized();
+            if (normal.IsZeroApprox())
+            {
+                normal = -direction;
+            }
             closest = new ComponentHitResult(
                 meshId,
                 vertex.Value,
                 position,
-                (position - center).Normalized(),
+                normal,
                 distance
             );
+            closestScreenDistanceSquared = screenDistanceSquared;
         }
 
         return closest;
     }
 
-    public ComponentHitResult? PickEdge(Ray ray, float radius = DefaultEdgeRadius)
+    public ComponentHitResult? PickEdge(ComponentPickQuery query)
     {
-        if (!TryNormalizeRay(ray, out Vector3 direction))
+        if (!RayGeometry.TryGetUnitDirection(query.Ray, out Vector3 direction))
         {
             return null;
         }
-        ValidateRadius(radius);
+
+        float radiusPixels = ComponentSelectionMetrics.GetPickRadiusPixels(
+            SelectionMode.Edge
+        );
 
         if (
-            PickComponentFace(ray, direction, radius, out Guid meshId, out FaceID face)
+            PickComponentFace(query, radiusPixels, out Guid meshId, out FaceID face)
             is not { } entry
         )
         {
@@ -217,6 +222,7 @@ class PickingService : IDisposable
         }
 
         ComponentHitResult? closest = null;
+        float closestScreenDistanceSquared = float.PositiveInfinity;
         foreach (HalfEdgeID halfEdge in entry.Mesh.HalfEdges(face))
         {
             MeshEdge edge = entry.Mesh.GetEdge(halfEdge);
@@ -224,23 +230,59 @@ class PickingService : IDisposable
             Vector3 first = entry.Transform * entry.Mesh.GetVertexPosition(firstVertex);
             Vector3 second = entry.Transform * entry.Mesh.GetVertexPosition(secondVertex);
             if (
-                RayGeometry.IntersectUnitRayCapsule(ray.Origin, direction, first, second, radius)
-                    is not { } distance
-                || !IsCloser(distance, closest)
+                query.Camera.IsPositionBehind(first)
+                || query.Camera.IsPositionBehind(second)
             )
             {
                 continue;
             }
 
-            Vector3 position = ray.Origin + direction * distance;
-            Vector3 axisPoint = Geometry3D.GetClosestPointToSegment(position, first, second);
+            Vector2 firstScreen = query.Camera.UnprojectPosition(first);
+            Vector2 secondScreen = query.Camera.UnprojectPosition(second);
+            Vector2 closestScreenPoint = Geometry2D.GetClosestPointToSegment(
+                query.ScreenPosition,
+                firstScreen,
+                secondScreen
+            );
+            float screenDistanceSquared = query.ScreenPosition.DistanceSquaredTo(
+                closestScreenPoint
+            );
+            if (screenDistanceSquared > radiusPixels * radiusPixels)
+            {
+                continue;
+            }
+
+            RaySegmentClosestPoints? closestPointsResult =
+                RayGeometry.ClosestRaySegment(query.Ray, first, second);
+            Debug.Assert(closestPointsResult.HasValue);
+            RaySegmentClosestPoints closestPoints =
+                closestPointsResult.GetValueOrDefault();
+            float distance = closestPoints.RayDistance;
+            if (!IsBetterCandidate(
+                    screenDistanceSquared,
+                    distance,
+                    closestScreenDistanceSquared,
+                    closest
+                ))
+            {
+                continue;
+            }
+
+            Vector3 normal = (
+                closestPoints.RayPoint - closestPoints.SegmentPoint
+            ).Normalized();
+            if (normal.IsZeroApprox())
+            {
+                normal = -direction;
+            }
             closest = new ComponentHitResult(
                 meshId,
                 edge.Id,
-                position,
-                (position - axisPoint).Normalized(),
+                closestPoints.RayPoint,
+                normal,
                 distance
             );
+            closestScreenDistanceSquared = screenDistanceSquared;
         }
 
         return closest;
@@ -265,110 +307,44 @@ class PickingService : IDisposable
         );
     }
 
-    private static bool TryNormalizeRay(Ray ray, out Vector3 direction)
-    {
-        float lengthSquared = ray.Direction.LengthSquared();
-        if (Mathf.IsZeroApprox(lengthSquared))
-        {
-            direction = default;
-            return false;
-        }
-
-        direction = ray.Direction / Mathf.Sqrt(lengthSquared);
-        return true;
-    }
-
-    private static void ValidateRadius(float radius)
-    {
-        if (!float.IsFinite(radius) || radius <= 0f)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(radius),
-                "Pick radius must be finite and positive."
-            );
-        }
-    }
-
     private PickingEntry? PickComponentFace(
-        Ray ray,
-        Vector3 direction,
-        float radius,
+        ComponentPickQuery query,
+        float radiusPixels,
         out Guid meshId,
         out FaceID face
     )
     {
         meshId = default;
         face = default;
-        _componentPickShape.Radius = radius;
-        _componentShapeCast.GlobalTransform = new Transform3D(Basis.Identity, ray.Origin);
-        _componentShapeCast.TargetPosition = direction * RayLength;
-        _componentShapeCast.ForceShapecastUpdate();
+        if (_apertureCast.Cast(query, radiusPixels) is not { } hit)
+        {
+            return null;
+        }
 
-        GodotObject? collider = _componentShapeCast.GetCollider(0);
-        if (collider is null || !_colliderMeshIds.TryGetValue(collider.GetInstanceId(), out meshId))
+        if (!_colliderMeshIds.TryGetValue(hit.ColliderId, out meshId))
         {
             return null;
         }
 
         PickingEntry entry = _entries[meshId];
-        float shapeDistance =
-            _componentShapeCast.GetClosestCollisionUnsafeFraction() * RayLength;
-        if (
-            PickObject(ray) is { } objectHit
-            && objectHit.MeshId == meshId
-            && objectHit.Distance >= shapeDistance - radius
-            && objectHit.Distance <= shapeDistance + radius * 2f
-        )
-        {
-            Debug.Assert(
-                objectHit.FaceIndex >= 0 && objectHit.FaceIndex < entry.FaceIds.Length
-            );
-            face = new FaceID(entry.FaceIds[objectHit.FaceIndex]);
-            return entry;
-        }
-
-        Vector3 collisionPoint = _componentShapeCast.GetCollisionPoint(0);
-        Vector3 collisionNormal = _componentShapeCast.GetCollisionNormal(0);
-        float bias = radius * 0.01f;
-        float depth = radius * 0.25f;
-        Vector3 facePoint = collisionPoint + direction * bias;
-        Godot.Collections.Dictionary result = IntersectPickingRay(
-            facePoint + collisionNormal * depth,
-            facePoint - collisionNormal * depth
-        );
-        if (
-            result.Count == 0
-            || result["collider_id"].AsUInt64() != collider.GetInstanceId()
-        )
-        {
-            meshId = default;
-            return null;
-        }
-
-        int faceIndex = checked((int)result["face_index"].AsInt64());
+        int faceIndex = hit.FaceIndex;
         Debug.Assert(faceIndex >= 0 && faceIndex < entry.FaceIds.Length);
         face = new FaceID(entry.FaceIds[faceIndex]);
         return entry;
     }
 
-    private Godot.Collections.Dictionary IntersectPickingRay(
-        Vector3 origin,
-        Vector3 destination
+    private static bool IsBetterCandidate(
+        float screenDistanceSquared,
+        float distance,
+        float closestScreenDistanceSquared,
+        ComponentHitResult? closest
     )
     {
-        using PhysicsRayQueryParameters3D query = PhysicsRayQueryParameters3D.Create(
-            origin,
-            destination,
-            PickingCollisionLayer
-        );
-        query.CollideWithBodies = true;
-        query.CollideWithAreas = false;
-        return _worldRoot.GetWorld3D().DirectSpaceState.IntersectRay(query);
-    }
-
-    private static bool IsCloser(float distance, ComponentHitResult? closest)
-    {
-        return !closest.HasValue || distance < closest.GetValueOrDefault().Distance;
+        return screenDistanceSquared < closestScreenDistanceSquared
+            || (
+                Mathf.IsEqualApprox(screenDistanceSquared, closestScreenDistanceSquared)
+                && (!closest.HasValue || distance < closest.Value.Distance)
+            );
     }
 
     private void ClearEntries()
@@ -391,12 +367,7 @@ class PickingService : IDisposable
         public HalfEdgeMesh Mesh { get; private set; }
         public ulong[] FaceIds { get; private set; } = [];
 
-        public PickingEntry(
-            Guid id,
-            Node3D pickingRoot,
-            Transform3D transform,
-            HalfEdgeMesh mesh
-        )
+        public PickingEntry(Guid id, Node3D pickingRoot, Transform3D transform, HalfEdgeMesh mesh)
         {
             Mesh = mesh;
             Shape = new ConcavePolygonShape3D();
@@ -425,5 +396,4 @@ class PickingService : IDisposable
             Shape.Dispose();
         }
     }
-
 }

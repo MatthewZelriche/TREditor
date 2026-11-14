@@ -12,14 +12,15 @@ public partial class AppSubViewport : SubViewport
     public override void _UnhandledInput(InputEvent @event)
     {
         Ray? ray = null;
+        ComponentPickQuery? componentPick = null;
         if (@event is InputEventMouse mouseEvent && GetCamera3D() is { } camera)
         {
             ray = new Ray(
                 camera.ProjectRayOrigin(mouseEvent.Position),
                 camera.ProjectRayNormal(mouseEvent.Position)
             );
+            componentPick = new ComponentPickQuery(ray.Value, camera, mouseEvent.Position);
         }
-        // TODO: Consider narrowing this
-        _appViewport.BroadcastInput(new ViewportInputEvent(ray, @event, this));
+        _appViewport.BroadcastInput(new ViewportInputEvent(ray, @event, this, componentPick));
     }
 }

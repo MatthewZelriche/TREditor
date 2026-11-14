@@ -213,7 +213,7 @@ public sealed class PickingServiceTest
 
     [TestCase]
     [RequireGodotRuntime]
-    public async Task PicksVertexWithRaySphereIntersection()
+    public async Task PicksVertexAtProjectedScreenPosition()
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         Node3D world = new();
@@ -230,17 +230,20 @@ public sealed class PickingServiceTest
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
             ComponentHitResult? result = synchronizer.Picking.PickVertex(
-                new Ray(new Vector3(0.5f, 0.5f, 2f), Vector3.Forward)
+                CreatePickQuery(
+                    world,
+                    new Ray(new Vector3(0.5f, 0.5f, 2f), Vector3.Forward)
+                )
             );
 
             AssertThat(result.HasValue).IsTrue();
             ComponentHitResult hit = result.GetValueOrDefault();
             AssertThat(hit.MeshId).IsEqual(meshId);
             AssertThat(hit.ComponentId).IsEqual(6UL);
-            AssertThat(hit.Position.IsEqualApprox(new Vector3(0.5f, 0.5f, 0.6f)))
+            AssertThat(hit.Position.IsEqualApprox(new Vector3(0.5f, 0.5f, 0.5f)))
                 .IsTrue();
             AssertThat(hit.Normal).IsEqual(Vector3.Back);
-            AssertThat(Mathf.IsEqualApprox(hit.Distance, 1.4f)).IsTrue();
+            AssertThat(Mathf.IsEqualApprox(hit.Distance, 1.5f)).IsTrue();
         }
         finally
         {
@@ -251,7 +254,41 @@ public sealed class PickingServiceTest
 
     [TestCase]
     [RequireGodotRuntime]
-    public async Task PicksEdgeWithRayCapsuleIntersection()
+    public async Task PicksSilhouetteVertexFromDistantCamera()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        Node3D world = new();
+        tree.Root.AddChild(world);
+        Document document = new();
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
+            new BoxDescription(Vector3.One)
+        );
+        Guid meshId = document.AddMesh(mesh, Transform3D.Identity);
+        DocumentSceneSynchronizer synchronizer = new(world, document);
+
+        try
+        {
+            await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+            Vector3 origin = new(11.999924f, 8.82867f, 10.075927f);
+            Vector3 direction = new Vector3(0.55f, 0.55f, 0.55f) - origin;
+
+            ComponentHitResult? result = synchronizer.Picking.PickVertex(
+                CreatePickQuery(world, new Ray(origin, direction))
+            );
+
+            AssertThat(result?.MeshId).IsEqual(meshId);
+            AssertThat(result?.ComponentId).IsEqual(6UL);
+        }
+        finally
+        {
+            synchronizer.Dispose();
+            world.Free();
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task PicksEdgeAtProjectedScreenPosition()
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         Node3D world = new();
@@ -269,17 +306,20 @@ public sealed class PickingServiceTest
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
             ComponentHitResult? result = synchronizer.Picking.PickEdge(
-                new Ray(new Vector3(0f, 0.5f, 2f), Vector3.Forward)
+                CreatePickQuery(
+                    world,
+                    new Ray(new Vector3(0f, 0.5f, 2f), Vector3.Forward)
+                )
             );
 
             AssertThat(result.HasValue).IsTrue();
             ComponentHitResult hit = result.GetValueOrDefault();
             AssertThat(hit.MeshId).IsEqual(meshId);
             AssertThat(hit.ComponentId).IsEqual(expectedEdgeId);
-            AssertThat(hit.Position.IsEqualApprox(new Vector3(0f, 0.5f, 0.575f)))
+            AssertThat(hit.Position.IsEqualApprox(new Vector3(0f, 0.5f, 0.5f)))
                 .IsTrue();
             AssertThat(hit.Normal).IsEqual(Vector3.Back);
-            AssertThat(Mathf.IsEqualApprox(hit.Distance, 1.425f)).IsTrue();
+            AssertThat(Mathf.IsEqualApprox(hit.Distance, 1.5f)).IsTrue();
         }
         finally
         {
@@ -310,7 +350,13 @@ public sealed class PickingServiceTest
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
             ComponentHitResult? result = synchronizer.Picking.PickComponent(
-                new Ray(new Vector3(2f, 0f, 2f), new Vector3(0f, 0f, -3f)),
+                CreatePickQuery(
+                    world,
+                    new Ray(
+                        new Vector3(2f, 0f, 2f),
+                        new Vector3(0f, 0f, -3f)
+                    )
+                ),
                 SelectionMode.Face
             );
 
@@ -348,7 +394,10 @@ public sealed class PickingServiceTest
         try
         {
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
-            AssertThat(synchronizer.Picking.PickVertex(originalRay).HasValue).IsTrue();
+            AssertThat(
+                    synchronizer.Picking.PickVertex(CreatePickQuery(world, originalRay)).HasValue
+                )
+                .IsTrue();
 
             document.SetMeshTransform(
                 meshId,
@@ -356,8 +405,14 @@ public sealed class PickingServiceTest
             );
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
-            AssertThat(synchronizer.Picking.PickVertex(originalRay).HasValue).IsFalse();
-            AssertThat(synchronizer.Picking.PickVertex(movedRay)?.MeshId).IsEqual(meshId);
+            AssertThat(
+                    synchronizer.Picking.PickVertex(CreatePickQuery(world, originalRay)).HasValue
+                )
+                .IsFalse();
+            AssertThat(
+                    synchronizer.Picking.PickVertex(CreatePickQuery(world, movedRay))?.MeshId
+                )
+                .IsEqual(meshId);
         }
         finally
         {
@@ -383,11 +438,13 @@ public sealed class PickingServiceTest
         try
         {
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
-            Ray ray = new(new Vector3(0.55f, 0.5f, 2f), Vector3.Forward);
+            Ray ray = new(new Vector3(0.51f, 0.5f, 2f), Vector3.Forward);
 
             AssertThat(synchronizer.Picking.PickObject(ray).HasValue).IsFalse();
 
-            ComponentHitResult? result = synchronizer.Picking.PickVertex(ray);
+            ComponentHitResult? result = synchronizer.Picking.PickVertex(
+                CreatePickQuery(world, ray)
+            );
 
             AssertThat(result.HasValue).IsTrue();
             AssertThat(result.GetValueOrDefault().MeshId).IsEqual(meshId);
@@ -418,15 +475,58 @@ public sealed class PickingServiceTest
         try
         {
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
-            Ray ray = new(new Vector3(0.55f, 0f, 2f), Vector3.Forward);
+            Ray ray = new(new Vector3(0.505f, 0f, 2f), Vector3.Forward);
 
             AssertThat(synchronizer.Picking.PickObject(ray).HasValue).IsFalse();
 
-            ComponentHitResult? result = synchronizer.Picking.PickEdge(ray);
+            ComponentHitResult? result = synchronizer.Picking.PickEdge(
+                CreatePickQuery(world, ray)
+            );
 
             AssertThat(result.HasValue).IsTrue();
             AssertThat(result.GetValueOrDefault().MeshId).IsEqual(meshId);
             AssertThat(result.GetValueOrDefault().ComponentId).IsEqual(expectedEdgeId);
+        }
+        finally
+        {
+            synchronizer.Dispose();
+            world.Free();
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task PicksEdgeAtShallowMeshCorner()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        Node3D world = new();
+        tree.Root.AddChild(world);
+        Document document = new();
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
+            new BoxDescription(new Vector3(10.152672f, 10f, 8.359456f))
+        );
+        document.AddMesh(
+            mesh,
+            new Transform3D(
+                Basis.Identity,
+                new Vector3(4.9067593f, -0.1772423f, -4.183616f)
+            )
+        );
+        DocumentSceneSynchronizer synchronizer = new(world, document);
+        Ray ray = new(
+            new Vector3(4.4472904f, 5.587512f, 2.1955714f),
+            new Vector3(0.010684177f, -0.32607186f, -0.9452846f)
+        );
+
+        try
+        {
+            await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+
+            AssertThat(synchronizer.Picking.PickObject(ray).HasValue).IsTrue();
+            AssertThat(
+                    synchronizer.Picking.PickEdge(CreatePickQuery(world, ray)).HasValue
+                )
+                .IsTrue();
         }
         finally
         {
@@ -463,7 +563,10 @@ public sealed class PickingServiceTest
 
             AssertThat(synchronizer.Picking.PickObject(ray)?.MeshId)
                 .IsEqual(foregroundId);
-            AssertThat(synchronizer.Picking.PickVertex(ray).HasValue).IsFalse();
+            AssertThat(
+                    synchronizer.Picking.PickVertex(CreatePickQuery(world, ray)).HasValue
+                )
+                .IsFalse();
         }
         finally
         {
@@ -495,7 +598,179 @@ public sealed class PickingServiceTest
             Ray ray = new(new Vector3(0f, 0f, 2f), Vector3.Forward);
 
             AssertThat(synchronizer.Picking.PickObject(ray).HasValue).IsTrue();
-            AssertThat(synchronizer.Picking.PickVertex(ray).HasValue).IsFalse();
+            AssertThat(
+                    synchronizer.Picking.PickVertex(CreatePickQuery(world, ray)).HasValue
+                )
+                .IsFalse();
+        }
+        finally
+        {
+            synchronizer.Dispose();
+            world.Free();
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task VertexAndEdgePickingReturnNullWhenApertureMisses()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        Node3D world = new();
+        tree.Root.AddChild(world);
+        Document document = new();
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
+            new BoxDescription(Vector3.One)
+        );
+        document.AddMesh(mesh, Transform3D.Identity);
+        DocumentSceneSynchronizer synchronizer = new(world, document);
+
+        try
+        {
+            await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+            Ray ray = new(new Vector3(10f, 10f, 2f), Vector3.Forward);
+
+            AssertThat(
+                    synchronizer.Picking.PickVertex(CreatePickQuery(world, ray)).HasValue
+                )
+                .IsFalse();
+            AssertThat(
+                    synchronizer.Picking.PickEdge(CreatePickQuery(world, ray)).HasValue
+                )
+                .IsFalse();
+        }
+        finally
+        {
+            synchronizer.Dispose();
+            world.Free();
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task VertexToleranceRemainsSixPixelsAtDifferentDistances()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        Node3D world = new();
+        tree.Root.AddChild(world);
+        Document document = new();
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
+            new BoxDescription(Vector3.One)
+        );
+        document.AddMesh(mesh, Transform3D.Identity);
+        DocumentSceneSynchronizer synchronizer = new(world, document);
+        Vector3 vertex = new(0.5f, 0.5f, 0.5f);
+
+        try
+        {
+            await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+
+            AssertThat(
+                    synchronizer
+                        .Picking.PickVertex(
+                            CreatePickQuery(
+                                world,
+                                new Vector3(0.5f, 0.5f, 2f),
+                                vertex,
+                                new Vector2(5.5f, 0f)
+                            )
+                        )
+                        .HasValue
+                )
+                .IsTrue();
+            AssertThat(
+                    synchronizer
+                        .Picking.PickVertex(
+                            CreatePickQuery(
+                                world,
+                                new Vector3(0.5f, 0.5f, 20f),
+                                vertex,
+                                new Vector2(5.5f, 0f)
+                            )
+                        )
+                        .HasValue
+                )
+                .IsTrue();
+            AssertThat(
+                    synchronizer
+                        .Picking.PickVertex(
+                            CreatePickQuery(
+                                world,
+                                new Vector3(0.5f, 0.5f, 2f),
+                                vertex,
+                                new Vector2(6.5f, 0f)
+                            )
+                        )
+                        .HasValue
+                )
+                .IsFalse();
+            AssertThat(
+                    synchronizer
+                        .Picking.PickVertex(
+                            CreatePickQuery(
+                                world,
+                                new Vector3(0.5f, 0.5f, 20f),
+                                vertex,
+                                new Vector2(6.5f, 0f)
+                            )
+                        )
+                        .HasValue
+                )
+                .IsFalse();
+        }
+        finally
+        {
+            synchronizer.Dispose();
+            world.Free();
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task EdgeToleranceUsesPixelsWithOrthographicCamera()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        Node3D world = new();
+        tree.Root.AddChild(world);
+        Document document = new();
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
+            new BoxDescription(Vector3.One)
+        );
+        document.AddMesh(mesh, Transform3D.Identity);
+        DocumentSceneSynchronizer synchronizer = new(world, document);
+        Vector3 edgeCenter = new(0f, 0.5f, 0.5f);
+
+        try
+        {
+            await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+
+            AssertThat(
+                    synchronizer
+                        .Picking.PickEdge(
+                            CreatePickQuery(
+                                world,
+                                new Vector3(0f, 0.5f, 2f),
+                                edgeCenter,
+                                new Vector2(0f, -2.25f),
+                                Camera3D.ProjectionType.Orthogonal
+                            )
+                        )
+                        .HasValue
+                )
+                .IsTrue();
+            AssertThat(
+                    synchronizer
+                        .Picking.PickEdge(
+                            CreatePickQuery(
+                                world,
+                                new Vector3(0f, 0.5f, 2f),
+                                edgeCenter,
+                                new Vector2(0f, -2.75f),
+                                Camera3D.ProjectionType.Orthogonal
+                            )
+                        )
+                        .HasValue
+                )
+                .IsFalse();
         }
         finally
         {
@@ -519,5 +794,51 @@ public sealed class PickingServiceTest
         }
 
         throw new InvalidOperationException("Expected edge was not found.");
+    }
+
+    private static ComponentPickQuery CreatePickQuery(Node3D world, Ray ray)
+    {
+        Camera3D? camera = world.GetNodeOrNull<Camera3D>("ComponentPickCamera");
+        if (camera is null)
+        {
+            camera = new Camera3D { Name = "ComponentPickCamera" };
+            world.AddChild(camera);
+        }
+
+        Vector3 direction = ray.Direction.Normalized();
+        Vector3 up = Mathf.Abs(direction.Dot(Vector3.Up)) > 0.99f
+            ? Vector3.Right
+            : Vector3.Up;
+        camera.GlobalPosition = ray.Origin;
+        camera.LookAt(ray.Origin + direction, up);
+        Vector2 screenPosition = camera.GetViewport().GetVisibleRect().Size / 2f;
+        return new ComponentPickQuery(ray, camera, screenPosition);
+    }
+
+    private static ComponentPickQuery CreatePickQuery(
+        Node3D world,
+        Vector3 cameraPosition,
+        Vector3 target,
+        Vector2 screenOffset,
+        Camera3D.ProjectionType projection = Camera3D.ProjectionType.Perspective
+    )
+    {
+        Camera3D? camera = world.GetNodeOrNull<Camera3D>("ComponentPickCamera");
+        if (camera is null)
+        {
+            camera = new Camera3D { Name = "ComponentPickCamera" };
+            world.AddChild(camera);
+        }
+
+        camera.Projection = projection;
+        camera.Size = 4f;
+        camera.GlobalPosition = cameraPosition;
+        camera.LookAt(target);
+        Vector2 screenPosition = camera.UnprojectPosition(target) + screenOffset;
+        Ray ray = new(
+            camera.ProjectRayOrigin(screenPosition),
+            camera.ProjectRayNormal(screenPosition)
+        );
+        return new ComponentPickQuery(ray, camera, screenPosition);
     }
 }

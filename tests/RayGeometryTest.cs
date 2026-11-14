@@ -82,73 +82,98 @@ public sealed class RayGeometryTest
     }
 
     [TestCase]
-    public void IntersectsSphereAtNearestSurface()
+    public void FindsClosestPointsInsideSegment()
     {
-        float? distance = RayGeometry.IntersectUnitRaySphere(
-            new Vector3(0f, 0f, 2f),
-            Vector3.Forward,
-            Vector3.Zero,
-            0.5f
+        RaySegmentClosestPoints? result = RayGeometry.ClosestRaySegment(
+            new Ray(Vector3.Zero, Vector3.Right * 2f),
+            new Vector3(2f, -1f, 1f),
+            new Vector3(2f, 1f, 1f)
         );
 
-        AssertThat(distance.HasValue).IsTrue();
-        AssertThat(distance.GetValueOrDefault()).IsEqual(1.5f);
+        AssertThat(result.HasValue).IsTrue();
+        RaySegmentClosestPoints points = result.GetValueOrDefault();
+        AssertThat(points.RayDistance).IsEqual(2f);
+        AssertThat(points.RayPoint).IsEqual(new Vector3(2f, 0f, 0f));
+        AssertThat(points.SegmentPoint).IsEqual(new Vector3(2f, 0f, 1f));
     }
 
     [TestCase]
-    public void IntersectsSphereFromInside()
+    public void ClampsClosestPointToSegmentEndpoint()
     {
-        float? distance = RayGeometry.IntersectUnitRaySphere(
-            Vector3.Zero,
-            Vector3.Right,
-            Vector3.Zero,
-            0.5f
-        );
+        RaySegmentClosestPoints points = RayGeometry
+            .ClosestRaySegment(
+                new Ray(Vector3.Zero, Vector3.Right),
+                new Vector3(2f, 1f, 0f),
+                new Vector3(2f, 2f, 0f)
+            )
+            .GetValueOrDefault();
 
-        AssertThat(distance.HasValue).IsTrue();
-        AssertThat(distance.GetValueOrDefault()).IsEqual(0.5f);
+        AssertThat(points.RayDistance).IsEqual(2f);
+        AssertThat(points.RayPoint).IsEqual(new Vector3(2f, 0f, 0f));
+        AssertThat(points.SegmentPoint).IsEqual(new Vector3(2f, 1f, 0f));
     }
 
     [TestCase]
-    public void MissesSphereBehindRay()
+    public void FindsClosestPointsForParallelRayAndSegment()
     {
-        float? distance = RayGeometry.IntersectUnitRaySphere(
-            new Vector3(0f, 0f, 2f),
-            Vector3.Back,
-            Vector3.Zero,
-            0.5f
-        );
+        RaySegmentClosestPoints points = RayGeometry
+            .ClosestRaySegment(
+                new Ray(Vector3.Zero, Vector3.Right),
+                new Vector3(2f, 1f, 0f),
+                new Vector3(4f, 1f, 0f)
+            )
+            .GetValueOrDefault();
 
-        AssertThat(distance.HasValue).IsFalse();
+        AssertThat(points.RayDistance).IsEqual(2f);
+        AssertThat(points.RayPoint).IsEqual(new Vector3(2f, 0f, 0f));
+        AssertThat(points.SegmentPoint).IsEqual(new Vector3(2f, 1f, 0f));
     }
 
     [TestCase]
-    public void IntersectsCapsuleBody()
+    public void TreatsDegenerateSegmentAsPoint()
     {
-        float? distance = RayGeometry.IntersectUnitRayCapsule(
-            new Vector3(2f, 0f, 0f),
-            Vector3.Left,
-            new Vector3(0f, -1f, 0f),
-            new Vector3(0f, 1f, 0f),
-            0.5f
-        );
+        Vector3 segmentPoint = new(3f, 1f, 0f);
+        RaySegmentClosestPoints points = RayGeometry
+            .ClosestRaySegment(
+                new Ray(Vector3.Zero, Vector3.Right),
+                segmentPoint,
+                segmentPoint
+            )
+            .GetValueOrDefault();
 
-        AssertThat(distance.HasValue).IsTrue();
-        AssertThat(distance.GetValueOrDefault()).IsEqual(1.5f);
+        AssertThat(points.RayDistance).IsEqual(3f);
+        AssertThat(points.RayPoint).IsEqual(new Vector3(3f, 0f, 0f));
+        AssertThat(points.SegmentPoint).IsEqual(segmentPoint);
     }
 
     [TestCase]
-    public void IntersectsCapsuleEndCap()
+    public void ClampsClosestPointToRayOriginWhenSegmentIsBehindRay()
     {
-        float? distance = RayGeometry.IntersectUnitRayCapsule(
-            new Vector3(0f, 2f, 0f),
-            Vector3.Down,
-            new Vector3(0f, -1f, 0f),
-            new Vector3(0f, 1f, 0f),
-            0.5f
-        );
+        RaySegmentClosestPoints points = RayGeometry
+            .ClosestRaySegment(
+                new Ray(Vector3.Zero, Vector3.Right),
+                new Vector3(-2f, -1f, 0f),
+                new Vector3(-2f, 1f, 0f)
+            )
+            .GetValueOrDefault();
 
-        AssertThat(distance.HasValue).IsTrue();
-        AssertThat(distance.GetValueOrDefault()).IsEqual(0.5f);
+        AssertThat(points.RayDistance).IsEqual(0f);
+        AssertThat(points.RayPoint).IsEqual(Vector3.Zero);
+        AssertThat(points.SegmentPoint).IsEqual(new Vector3(-2f, 0f, 0f));
+    }
+
+    [TestCase]
+    public void RejectsZeroLengthRayForClosestSegmentPoints()
+    {
+        AssertThat(
+                RayGeometry
+                    .ClosestRaySegment(
+                        new Ray(Vector3.Zero, Vector3.Zero),
+                        Vector3.Zero,
+                        Vector3.One
+                    )
+                    .HasValue
+            )
+            .IsFalse();
     }
 }

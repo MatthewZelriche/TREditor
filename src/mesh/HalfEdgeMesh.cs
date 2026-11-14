@@ -45,6 +45,13 @@ internal sealed unsafe partial class HalfEdgeMesh : IDisposable
         return *position;
     }
 
+    public void SetVertexPosition(VertexID vertex, Vector3 position)
+    {
+        Vector3* current = GetPositionMutable(vertex);
+        Debug.Assert(current is not null, "Vertex handle is invalid.");
+        *current = position;
+    }
+
     public (VertexID First, VertexID Second) GetVertices(MeshEdge edge)
     {
         if (!edge.BelongsTo(this))
