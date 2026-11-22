@@ -17,8 +17,23 @@ public partial class GridShader : MeshInstance3D
         }
 
         MaterialOverride = new ShaderMaterial { Shader = shader };
+        ApplyGridSize();
+        GlobalSettings.Changed += ApplyGridSize;
         CastShadow = ShadowCastingSetting.Off;
         GIMode = GIModeEnum.Disabled;
         RenderingServer.InstanceSetIgnoreCulling(GetInstance(), true);
+    }
+
+    public override void _ExitTree()
+    {
+        GlobalSettings.Changed -= ApplyGridSize;
+    }
+
+    private void ApplyGridSize()
+    {
+        ((ShaderMaterial)MaterialOverride).SetShaderParameter(
+            "grid_scale",
+            GlobalSettings.VisibleGridSize
+        );
     }
 }

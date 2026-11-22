@@ -70,9 +70,7 @@ internal sealed class TransformGizmoVisuals : IDisposable
             return false;
         }
 
-        bool wasEditing = gizmo.Gizmo.Editing;
-        gizmo.Gizmo._UnhandledInput(@event);
-        return wasEditing || gizmo.Gizmo.Editing;
+        return gizmo.HandleInput(@event);
     }
 
     private void AddViewport(ViewportVisualLayer layer)
@@ -205,6 +203,46 @@ internal sealed class TransformGizmoVisuals : IDisposable
         public void SetMode(TransformMode mode)
         {
             Gizmo.Mode = ToGizmoMode(mode);
+        }
+
+        public bool HandleInput(InputEvent @event)
+        {
+            bool wasEditing = Gizmo.Editing;
+            if (@event is InputEventMouse)
+            {
+                ApplySnapSettings();
+                Gizmo._UnhandledInput(@event);
+            }
+            return wasEditing || Gizmo.Editing;
+        }
+
+        private void ApplySnapSettings()
+        {
+            if (GlobalSettings.GridSnapSize is { } gridSize)
+            {
+                Gizmo.TranslateSnap = gridSize;
+            }
+            if (GlobalSettings.AngleSnapDegrees is { } angle)
+            {
+                Gizmo.RotateSnap = angle;
+            }
+
+            bool enabled = Gizmo.Mode switch
+            {
+                Gizmo3D.ToolMode.Move => GlobalSettings.GridSnapSize.HasValue,
+                Gizmo3D.ToolMode.Rotate => GlobalSettings.AngleSnapDegrees.HasValue,
+                _ => false,
+            };
+            if (!Gizmo.Visible || enabled == Gizmo.Snapping)
+            {
+                return;
+            }
+
+            // Gizmo3D controls its read-only snap state through Ctrl input and clears it on
+            // focus loss. Sync before mouse input so its transform and rotation arc agree.
+            // This event goes straight to the gizmo, outside Godot's global input routing.
+            using InputEventKey snap = new() { Keycode = Key.Ctrl, Pressed = enabled };
+            Gizmo._UnhandledInput(snap);
         }
 
         public void Show(Transform3D transform)

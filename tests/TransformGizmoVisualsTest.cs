@@ -14,6 +14,10 @@ public sealed partial class TransformGizmoVisualsTest
     [RequireGodotRuntime]
     public async Task CreatesCameraIsolatedGizmoForEachViewport()
     {
+        float? previousGridSnap = GlobalSettings.GridSnapSize;
+        float? previousAngleSnap = GlobalSettings.AngleSnapDegrees;
+        GlobalSettings.GridSnapSize = 0.25f;
+        GlobalSettings.AngleSnapDegrees = 15f;
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         TestMainViewportArea area = new();
         TilingContainerPane<AppViewport> firstPane = area.CreatePane();
@@ -32,6 +36,9 @@ public sealed partial class TransformGizmoVisualsTest
                 SplitAxis.Horizontal,
                 InsertPlacement.After
             );
+            transformGizmos.Show(Vector3.Zero);
+            // Gizmo3D updates visibility in _Process, which runs after ProcessFrame.
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
 
             AppSubViewport[] viewports = area.Viewports.ToArray();
@@ -55,6 +62,15 @@ public sealed partial class TransformGizmoVisualsTest
             AssertThat(secondGizmo.Layers).IsEqual(secondLayer!.LayerMask);
             AssertThat(firstGizmo.Mode).IsEqual(Gizmo3D.ToolMode.Rotate);
             AssertThat(secondGizmo.Mode).IsEqual(Gizmo3D.ToolMode.Rotate);
+            AssertThat(firstGizmo.Visible).IsTrue();
+            AssertThat(secondGizmo.Visible).IsTrue();
+            using InputEventMouseButton mouse = new() { ButtonIndex = MouseButton.Right };
+            transformGizmos.HandleInput(viewports[0], mouse);
+            transformGizmos.HandleInput(viewports[1], mouse);
+            AssertThat(firstGizmo.Snapping).IsTrue();
+            AssertThat(secondGizmo.Snapping).IsTrue();
+            AssertThat(firstGizmo.RotateSnap).IsEqual(15f);
+            AssertThat(secondGizmo.RotateSnap).IsEqual(15f);
             AssertThat(firstGizmo.Layers == secondGizmo.Layers).IsFalse();
             AssertThat((firstCamera.CullMask & firstGizmo.Layers) != 0).IsTrue();
             AssertThat((firstCamera.CullMask & secondGizmo.Layers) == 0).IsTrue();
@@ -62,8 +78,45 @@ public sealed partial class TransformGizmoVisualsTest
             AssertThat((secondCamera.CullMask & firstGizmo.Layers) == 0).IsTrue();
 
             transformGizmos.SetMode(TransformMode.Scale);
+            transformGizmos.HandleInput(viewports[0], mouse);
+            transformGizmos.HandleInput(viewports[1], mouse);
             AssertThat(firstGizmo.Mode).IsEqual(Gizmo3D.ToolMode.Scale);
             AssertThat(secondGizmo.Mode).IsEqual(Gizmo3D.ToolMode.Scale);
+            AssertThat(firstGizmo.Snapping).IsFalse();
+            AssertThat(secondGizmo.Snapping).IsFalse();
+
+            transformGizmos.SetMode(TransformMode.Translate);
+            transformGizmos.HandleInput(viewports[0], mouse);
+            transformGizmos.HandleInput(viewports[1], mouse);
+            AssertThat(firstGizmo.Snapping).IsTrue();
+            AssertThat(secondGizmo.Snapping).IsTrue();
+            AssertThat(firstGizmo.TranslateSnap).IsEqual(0.25f);
+            AssertThat(secondGizmo.TranslateSnap).IsEqual(0.25f);
+
+            GlobalSettings.GridSnapSize = null;
+            transformGizmos.HandleInput(viewports[0], mouse);
+            transformGizmos.HandleInput(viewports[1], mouse);
+            using InputEventKey ctrl = new() { Keycode = Key.Ctrl, Pressed = true };
+            transformGizmos.HandleInput(viewports[0], ctrl);
+            AssertThat(firstGizmo.Snapping).IsFalse();
+            AssertThat(secondGizmo.Snapping).IsFalse();
+
+            GlobalSettings.AngleSnapDegrees = 45f;
+            transformGizmos.SetMode(TransformMode.Rotate);
+            transformGizmos.HandleInput(viewports[0], mouse);
+            transformGizmos.HandleInput(viewports[1], mouse);
+            using InputEventKey shift = new() { Keycode = Key.Shift, Pressed = true };
+            ctrl.Pressed = false;
+            transformGizmos.HandleInput(viewports[0], shift);
+            transformGizmos.HandleInput(viewports[0], ctrl);
+            AssertThat(firstGizmo.Snapping).IsTrue();
+            AssertThat(secondGizmo.Snapping).IsTrue();
+            AssertThat(firstGizmo.GetRotationSnap()).IsEqual(45f);
+            AssertThat(secondGizmo.RotateSnap).IsEqual(45f);
+
+            GlobalSettings.AngleSnapDegrees = null;
+            transformGizmos.HandleInput(viewports[0], mouse);
+            AssertThat(firstGizmo.Snapping).IsFalse();
 
             TilingContainerPane<AppViewport> replacement = area.CreatePane();
             area.SetRootPane(replacement);
@@ -77,6 +130,8 @@ public sealed partial class TransformGizmoVisualsTest
             firstPane.Free();
             secondPane?.Free();
             area.Free();
+            GlobalSettings.GridSnapSize = previousGridSnap;
+            GlobalSettings.AngleSnapDegrees = previousAngleSnap;
         }
     }
 

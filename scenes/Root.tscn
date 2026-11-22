@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" uid="uid://gnlntu2jvrkn" path="res://scenes/SidePanel.tscn" id="2_m7djw"]
 [ext_resource type="Script" uid="uid://02fgjr64h7kl" path="res://src/ui/viewport_area/MainViewportArea.cs" id="2_t5xp5"]
 [ext_resource type="Script" uid="uid://ddtiannuk6i5i" path="res://src/scene/GridShader.cs" id="3_gridsh"]
+[ext_resource type="Script" uid="uid://b5buolu4ojxny" path="res://src/ui/bottom_bar/SnapSettingsController.cs" id="4_snap_settings"]
 
 [sub_resource type="Environment" id="Environment_otc8t"]
 background_mode = 1
@@ -166,10 +167,15 @@ theme_override_constants/margin_bottom = 2
 
 [node name="Container" type="HBoxContainer" parent="UI/MainArea/BottomBar/Margin" unique_id=427204979]
 layout_mode = 2
+script = ExtResource("4_snap_settings")
 
 [node name="GridSnap" type="MenuButton" parent="UI/MainArea/BottomBar/Margin/Container" unique_id=284204803]
 layout_mode = 2
-text = "Grid: 2"
+text = "Grid: 0.25"
+
+[node name="AngleSnap" type="MenuButton" parent="UI/MainArea/BottomBar/Margin/Container"]
+layout_mode = 2
+text = "Angle: 15°"
 
 [node name="WindowResizeFrame" parent="." unique_id=1682045731 instance=ExtResource("1_mvcll")]
 

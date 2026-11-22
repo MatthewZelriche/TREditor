@@ -133,8 +133,8 @@ class PrimitiveTool : ToolBase
             return;
         }
 
-        _baseAnchor = hit.Position;
-        _baseEnd = hit.Position;
+        _baseAnchor = SnapHorizontalPosition(hit.Position);
+        _baseEnd = _baseAnchor;
         _surfaceNormal = hit.Normal;
         _state = CreationState.SizingBase;
         _hasValidBase = false;
@@ -202,7 +202,7 @@ class PrimitiveTool : ToolBase
             return;
         }
 
-        _baseEnd = hit.Position;
+        _baseEnd = SnapHorizontalPosition(hit.Position);
         SetBaseShape();
         ShowBasePreview();
     }
@@ -244,7 +244,9 @@ class PrimitiveTool : ToolBase
             return;
         }
 
-        _signedHeight = (hit.Position - _heightPlanePosition).Dot(_surfaceNormal);
+        _signedHeight = SnapDistance(
+            (hit.Position - _heightPlanePosition).Dot(_surfaceNormal)
+        );
         _hasValidHeight = _hasValidBase && Mathf.Abs(_signedHeight) >= MinimumDimension;
         if (!_hasValidHeight)
         {
@@ -285,6 +287,27 @@ class PrimitiveTool : ToolBase
     {
         Vector3 center = _baseCenter + Vector3.Up * (_signedHeight / 2f);
         return new Transform3D(Basis.Identity, center);
+    }
+
+    private static Vector3 SnapHorizontalPosition(Vector3 position)
+    {
+        if (GlobalSettings.GridSnapSize is not { } snap)
+        {
+            return position;
+        }
+
+        return new Vector3(
+            Mathf.Snapped(position.X, snap),
+            position.Y,
+            Mathf.Snapped(position.Z, snap)
+        );
+    }
+
+    private static float SnapDistance(float distance)
+    {
+        return GlobalSettings.GridSnapSize is { } snap
+            ? Mathf.Snapped(distance, snap)
+            : distance;
     }
 
     private void ResetCreation()
