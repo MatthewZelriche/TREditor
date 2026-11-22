@@ -10,7 +10,7 @@ render_mode unshaded, cull_disabled, blend_premul_alpha, depth_draw_never, fog_d
 uniform float plane_height = 0.0;
 uniform float grid_scale : hint_range(0.001, 1024.0, 0.001) = 1.0;
 uniform float major_grid_divisions : hint_range(2.0, 25.0, 1.0) = 10.0;
-uniform float lod_bias : hint_range(-2.0, 2.0, 0.05) = 0.5;
+uniform float lod_bias : hint_range(-2.0, 2.0, 0.05) = 1.3;
 uniform float lod_level_count : hint_range(3.0, 12.0, 1.0) = 8.0;
 
 uniform float axis_line_width : hint_range(0.0, 1.0) = 0.04;
