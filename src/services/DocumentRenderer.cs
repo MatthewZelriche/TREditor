@@ -5,13 +5,18 @@ using TREditor.Mesh;
 
 class DocumentRenderer : IDisposable
 {
+    private const string DefaultSurfaceShaderPath = "res://src/services/DefaultSurface.gdshader";
+
     private readonly Node3D _renderRoot;
+    private readonly ShaderMaterial _defaultSurfaceMaterial;
     private readonly Dictionary<Guid, MeshInstance3D> _renderedMeshes = [];
     private bool _disposed;
 
     public DocumentRenderer(Node3D renderRoot)
     {
         _renderRoot = renderRoot;
+        _defaultSurfaceMaterial = new() { Shader = GD.Load<Shader>(DefaultSurfaceShaderPath) };
+        _defaultSurfaceMaterial.SetShaderParameter("base_color", new Color("#B8B8B8"));
     }
 
     public void Dispose()
@@ -31,6 +36,7 @@ class DocumentRenderer : IDisposable
         {
             Name = $"Mesh_{id:N}",
             Mesh = triangulated.ToArrayMesh(),
+            MaterialOverride = _defaultSurfaceMaterial,
             Transform = transform,
         };
         _renderRoot.AddChild(instance);
