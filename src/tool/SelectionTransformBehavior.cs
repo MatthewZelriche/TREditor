@@ -103,14 +103,15 @@ internal abstract class SelectionTransformBehavior
         return false;
     }
 
-    public abstract bool TryGetPivot(out Vector3 pivot);
+    public abstract bool TryGetPivot(TransformSpace space, out Transform3D pivot);
+
     public abstract void RefreshVisuals();
 
     public virtual void UpdateHover(Ray? ray, ComponentPickQuery? componentPick) { }
 
     public virtual void ClearHover() { }
 
-    public abstract void BeginTransform(Transform3D pivotTransform);
+    public abstract void BeginTransform(Transform3D pivotTransform, TransformSpace space);
     public abstract void UpdateTransform(Transform3D pivotTransform);
     public abstract void EndTransform();
     public abstract void CancelTransform();
@@ -214,7 +215,7 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
             : null;
     }
 
-    public override bool TryGetPivot(out Vector3 pivot)
+    public override bool TryGetPivot(TransformSpace space, out Transform3D pivot)
     {
         Vector3 sum = Vector3.Zero;
         int vertexCount = 0;
@@ -228,7 +229,7 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
             vertexCount += meshVertexCount;
         }
 
-        pivot = vertexCount == 0 ? Vector3.Zero : sum / vertexCount;
+        pivot = vertexCount == 0 ? default : new Transform3D(Basis.Identity, sum / vertexCount);
         return vertexCount > 0;
     }
 
@@ -237,7 +238,7 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
         EditorVisuals?.ClearComponentHighlights();
     }
 
-    public override void BeginTransform(Transform3D pivotTransform)
+    public override void BeginTransform(Transform3D pivotTransform, TransformSpace space)
     {
         _transformsBeforeDrag.Clear();
         foreach (MeshSelectionGroup selected in Selection.MeshSelections)
@@ -309,6 +310,8 @@ internal readonly record struct VertexPositionBefore(VertexID Vertex, Vector3 Po
 internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
 {
     private readonly Dictionary<Guid, List<VertexPositionBefore>> _verticesBeforeDrag = [];
+    private Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)>?
+        _vertexTranslationBases;
     private Transform3D _pivotBeforeDrag;
     private SelectionPick? _hovered;
 
@@ -418,7 +421,7 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
             : null;
     }
 
-    public override bool TryGetPivot(out Vector3 pivot)
+    public override bool TryGetPivot(TransformSpace space, out Transform3D pivot)
     {
         Dictionary<Guid, HashSet<VertexID>> vertices = ResolveSelectedVertices();
         Vector3 sum = Vector3.Zero;
@@ -434,11 +437,11 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
             }
         }
 
-        pivot = count == 0 ? Vector3.Zero : sum / count;
+        pivot = count == 0 ? default : new Transform3D(Basis.Identity, sum / count);
         return count > 0;
     }
 
-    public override void BeginTransform(Transform3D pivotTransform)
+    public override void BeginTransform(Transform3D pivotTransform, TransformSpace space)
     {
         _verticesBeforeDrag.Clear();
         foreach ((Guid meshId, HashSet<VertexID> vertices) in ResolveSelectedVertices())
@@ -452,9 +455,15 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
             _verticesBeforeDrag.Add(meshId, positions);
         }
 
+        _vertexTranslationBases = space == TransformSpace.Local && Selection.Count > 1
+            ? GetGroupTranslationBases()
+            : null;
         _pivotBeforeDrag = pivotTransform;
         IsTransforming = true;
     }
+
+    protected abstract Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)>?
+        GetGroupTranslationBases();
 
     public override void UpdateTransform(Transform3D pivotTransform)
     {
@@ -464,15 +473,26 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
         }
 
         Vector3 translation = pivotTransform.Origin - _pivotBeforeDrag.Origin;
+        Vector3 gizmoTranslation = _vertexTranslationBases is null
+            ? Vector3.Zero
+            : _pivotBeforeDrag.Basis.Transposed() * translation;
         foreach ((Guid meshId, List<VertexPositionBefore> positions) in _verticesBeforeDrag)
         {
             HalfEdgeMesh mesh = Document.GetMesh(meshId);
-            Transform3D meshTransform = Document.GetMeshTransform(meshId);
-            Transform3D inverse = meshTransform.AffineInverse();
+            Basis worldToMesh = Document.GetMeshTransform(meshId).Basis.Inverse();
+            Vector3 meshTranslation = worldToMesh * translation;
             foreach (VertexPositionBefore vertex in positions)
             {
-                Vector3 worldPosition = meshTransform * vertex.Position + translation;
-                mesh.SetVertexPosition(vertex.Vertex, inverse * worldPosition);
+                Vector3 offset = meshTranslation;
+                if (
+                    _vertexTranslationBases?.TryGetValue((meshId, vertex.Vertex), out var basis)
+                    == true
+                )
+                {
+                    offset = worldToMesh * (basis.Sum * gizmoTranslation / basis.Count);
+                }
+
+                mesh.SetVertexPosition(vertex.Vertex, vertex.Position + offset);
             }
             Document.MarkMeshGeometryDirty(meshId);
         }
@@ -503,6 +523,7 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
         }
 
         _verticesBeforeDrag.Clear();
+        _vertexTranslationBases = null;
         if (changes.Count > 0)
         {
             Commands.Execute(new TransformComponentsCommand(Document, changes));
@@ -526,10 +547,11 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
             Document.MarkMeshGeometryDirty(meshId);
         }
         _verticesBeforeDrag.Clear();
+        _vertexTranslationBases = null;
         IsTransforming = false;
     }
 
-    protected Dictionary<Guid, HashSet<VertexID>> ResolveSelectedVertices()
+    private Dictionary<Guid, HashSet<VertexID>> ResolveSelectedVertices()
     {
         Dictionary<Guid, HashSet<VertexID>> result = [];
         foreach (MeshSelectionGroup selected in Selection.MeshSelections)
@@ -550,9 +572,101 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
         ulong componentId,
         HashSet<VertexID> vertices
     );
+
+    protected static void AddVertexTranslationBasis(
+        Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)> bases,
+        Guid meshId,
+        VertexID vertex,
+        Basis basis
+    )
+    {
+        var key = (meshId, vertex);
+        (Basis sum, int count) = bases.GetValueOrDefault(key);
+        bases[key] = (new Basis(sum.X + basis.X, sum.Y + basis.Y, sum.Z + basis.Z), count + 1);
+    }
+
+    protected static Vector3 GetWorldFaceNormal(HalfEdgeMesh mesh, FaceID face, Basis normalTransform)
+    {
+        return face.IsValid
+            ? (normalTransform * mesh.GetFaceAreaNormal(face)).Normalized()
+            : Vector3.Zero;
+    }
 }
 
-internal sealed class VertexTransformBehavior : ComponentTransformBehavior
+internal abstract class EdgeAlignedTransformBehavior : ComponentTransformBehavior
+{
+    protected EdgeAlignedTransformBehavior(
+        Document document,
+        CommandStack commands,
+        SelectionState selection,
+        PickingService picking,
+        EditorVisualService? editorVisuals
+    )
+        : base(document, commands, selection, picking, editorVisuals) { }
+
+    public sealed override bool TryGetPivot(TransformSpace space, out Transform3D pivot)
+    {
+        if (space == TransformSpace.World)
+        {
+            return base.TryGetPivot(space, out pivot);
+        }
+
+        if (Selection.MeshSelections.IsEmpty)
+        {
+            pivot = default;
+            return false;
+        }
+
+        MeshSelectionGroup first = Selection.MeshSelections[0];
+        pivot = GetComponentPivot(Document.GetDocumentMesh(first.MeshId), first.ComponentIds[0]);
+        return true;
+    }
+
+    protected sealed override Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)>
+        GetGroupTranslationBases()
+    {
+        Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)> bases = [];
+        HashSet<VertexID> vertices = [];
+        foreach (MeshSelectionGroup selected in Selection.MeshSelections)
+        {
+            DocumentMesh mesh = Document.GetDocumentMesh(selected.MeshId);
+            foreach (ulong componentId in selected.ComponentIds)
+            {
+                Basis basis = GetComponentPivot(mesh, componentId).Basis;
+                vertices.Clear();
+                CollectVertices(mesh.Mesh, componentId, vertices);
+                foreach (VertexID vertex in vertices)
+                {
+                    AddVertexTranslationBasis(bases, selected.MeshId, vertex, basis);
+                }
+            }
+        }
+
+        return bases;
+    }
+
+    protected abstract Transform3D GetComponentPivot(DocumentMesh mesh, ulong componentId);
+
+    protected static Basis CreateBasis(Vector3 tangent, Vector3 referenceDirection)
+    {
+        if (tangent.IsZeroApprox())
+        {
+            return Basis.Identity;
+        }
+
+        Vector3 zAxis = referenceDirection - tangent * tangent.Dot(referenceDirection);
+        if (zAxis.IsZeroApprox())
+        {
+            Vector3 reference = Mathf.Abs(tangent.Y) < 0.99f ? Vector3.Up : Vector3.Back;
+            zAxis = reference - tangent * tangent.Dot(reference);
+        }
+
+        zAxis = zAxis.Normalized();
+        return new Basis(tangent.Cross(zAxis), tangent, zAxis);
+    }
+}
+
+internal sealed class VertexTransformBehavior : EdgeAlignedTransformBehavior
 {
     public override SelectionMode SelectionMode => SelectionMode.Vertex;
     protected override bool ShowsHover => true;
@@ -574,6 +688,78 @@ internal sealed class VertexTransformBehavior : ComponentTransformBehavior
     {
         vertices.Add(new VertexID(componentId));
     }
+
+    protected override Transform3D GetComponentPivot(DocumentMesh documentMesh, ulong componentId)
+    {
+        HalfEdgeMesh mesh = documentMesh.Mesh;
+        Transform3D transform = documentMesh.Transform;
+        VertexID vertex = new(componentId);
+        Vector3 position = mesh.GetVertexPosition(vertex);
+        Vector3 tangent = Vector3.Zero;
+        HalfEdgeID primaryEdge = default;
+        float bestLengthSquared = 0f;
+        bool bestIsAngled = false;
+        foreach (HalfEdgeID halfEdge in mesh.HalfEdges(vertex))
+        {
+            Vector3 edge = GetOutgoingVector(mesh, halfEdge, position, transform.Basis);
+            float lengthSquared = edge.LengthSquared();
+            if (lengthSquared == 0f)
+            {
+                continue;
+            }
+
+            Vector3 direction = edge / Mathf.Sqrt(lengthSquared);
+            int dominantAxis = (int)direction.Abs().MaxAxisIndex();
+            bool angled = !Mathf.IsEqualApprox(Mathf.Abs(direction[dominantAxis]), 1f);
+            bool preferredLength = lengthSquared > bestLengthSquared
+                || (lengthSquared == bestLengthSquared && halfEdge.CompareTo(primaryEdge) < 0);
+            if ((angled && !bestIsAngled) || (angled == bestIsAngled && preferredLength))
+            {
+                tangent = direction;
+                primaryEdge = halfEdge;
+                bestLengthSquared = lengthSquared;
+                bestIsAngled = angled;
+            }
+        }
+
+        Vector3 referenceDirection = Vector3.Zero;
+        float bestAlignment = float.PositiveInfinity;
+        HalfEdgeID secondaryEdge = default;
+        foreach (HalfEdgeID halfEdge in mesh.HalfEdges(vertex))
+        {
+            if (halfEdge == primaryEdge)
+            {
+                continue;
+            }
+
+            Vector3 direction = GetOutgoingVector(mesh, halfEdge, position, transform.Basis).Normalized();
+            if (direction.IsZeroApprox())
+            {
+                continue;
+            }
+
+            // The edge closest to perpendicular gives the most stable projected direction.
+            float alignment = Mathf.Abs(tangent.Dot(direction));
+            bool preferred = Mathf.IsEqualApprox(alignment, bestAlignment)
+                ? halfEdge.CompareTo(secondaryEdge) < 0
+                : alignment < bestAlignment;
+            if (preferred)
+            {
+                referenceDirection = direction;
+                bestAlignment = alignment;
+                secondaryEdge = halfEdge;
+            }
+        }
+
+        return new Transform3D(CreateBasis(tangent, referenceDirection), transform * position);
+    }
+
+    private static Vector3 GetOutgoingVector(
+        HalfEdgeMesh mesh,
+        HalfEdgeID halfEdge,
+        Vector3 origin,
+        Basis meshBasis
+    ) => meshBasis * (mesh.GetVertexPosition(mesh.GetDestination(halfEdge)) - origin);
 
     public override void RefreshVisuals()
     {
@@ -609,7 +795,7 @@ internal sealed class VertexTransformBehavior : ComponentTransformBehavior
     }
 }
 
-internal sealed class EdgeTransformBehavior : ComponentTransformBehavior
+internal sealed class EdgeTransformBehavior : EdgeAlignedTransformBehavior
 {
     public override SelectionMode SelectionMode => SelectionMode.Edge;
     protected override bool ShowsHover => true;
@@ -633,6 +819,40 @@ internal sealed class EdgeTransformBehavior : ComponentTransformBehavior
         (VertexID first, VertexID second) = mesh.GetVertices(edge);
         vertices.Add(first);
         vertices.Add(second);
+    }
+
+    protected override Transform3D GetComponentPivot(DocumentMesh documentMesh, ulong componentId)
+    {
+        HalfEdgeMesh mesh = documentMesh.Mesh;
+        Transform3D transform = documentMesh.Transform;
+        MeshEdge edge = mesh.GetEdge(new HalfEdgeID(componentId));
+        (VertexID first, VertexID second) = mesh.GetVertices(edge);
+        Vector3 start = mesh.GetVertexPosition(first);
+        Vector3 end = mesh.GetVertexPosition(second);
+        Vector3 tangent = (transform.Basis * (end - start)).Normalized();
+        int dominantAxis = (int)tangent.Abs().MaxAxisIndex();
+        if (tangent[dominantAxis] < 0f)
+        {
+            tangent = -tangent;
+        }
+
+        Vector3 anchorNormal = GetAnchorNormal(mesh, edge, transform.Basis);
+        return new Transform3D(CreateBasis(tangent, anchorNormal), transform * ((start + end) * 0.5f));
+    }
+
+    private static Vector3 GetAnchorNormal(HalfEdgeMesh mesh, MeshEdge edge, Basis meshBasis)
+    {
+        if (meshBasis.Determinant() == 0f)
+        {
+            return Vector3.Zero;
+        }
+
+        // The canonical half-edge order makes the anchor independent of the pick direction.
+        Basis normalTransform = meshBasis.Inverse().Transposed();
+        Vector3 firstNormal = GetWorldFaceNormal(mesh, mesh.GetFace(edge.First), normalTransform);
+        return firstNormal.IsZeroApprox()
+            ? GetWorldFaceNormal(mesh, mesh.GetFace(edge.Second), normalTransform)
+            : firstNormal;
     }
 
     public override void RefreshVisuals()
@@ -675,6 +895,112 @@ internal sealed class FaceTransformBehavior : ComponentTransformBehavior
         EditorVisualService? editorVisuals
     )
         : base(document, commands, selection, picking, editorVisuals) { }
+
+    public override bool TryGetPivot(TransformSpace space, out Transform3D pivot)
+    {
+        bool hasPivot = base.TryGetPivot(space, out pivot);
+        if (hasPivot && space == TransformSpace.Local)
+        {
+            pivot.Basis = GetLocalBasis();
+        }
+
+        return hasPivot;
+    }
+
+    private Basis GetLocalBasis()
+    {
+        (Vector3 normal, bool useIndividualNormals) = GetReferenceNormal();
+        if (normal == Vector3.Zero)
+        {
+            return Basis.Identity;
+        }
+
+        if (useIndividualNormals)
+        {
+            return CreateIndividualBasis(normal);
+        }
+
+        Vector3 reference = Mathf.Abs(normal.X) < 0.99f ? Vector3.Right : Vector3.Back;
+        Vector3 xAxis = (reference - normal * reference.Dot(normal)).Normalized();
+        return new Basis(xAxis, normal, xAxis.Cross(normal));
+    }
+
+    protected override Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)>?
+        GetGroupTranslationBases()
+    {
+        if (!GetReferenceNormal().UseIndividualNormals)
+        {
+            return null;
+        }
+
+        Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)> bases = [];
+        foreach (var face in GetSelectedFaceNormals())
+        {
+            Basis faceBasis = CreateIndividualBasis(face.Normal);
+            foreach (HalfEdgeID halfEdge in face.Mesh.HalfEdges(face.Face))
+            {
+                AddVertexTranslationBasis(bases, face.MeshId, face.Mesh.GetOrigin(halfEdge), faceBasis);
+            }
+        }
+
+        return bases;
+    }
+
+    private (Vector3 Normal, bool UseIndividualNormals) GetReferenceNormal()
+    {
+        Vector3 firstNormal = Vector3.Zero;
+        Vector3 normalSum = Vector3.Zero;
+        int normalCount = 0;
+        foreach (var face in GetSelectedFaceNormals())
+        {
+            if (normalCount == 0)
+            {
+                firstNormal = face.Normal;
+            }
+
+            normalSum += face.Normal;
+            normalCount++;
+        }
+
+        float length = normalSum.Length();
+        return length > normalCount * 0.00001f
+            ? (normalSum / length, false)
+            : (firstNormal, normalCount > 1);
+    }
+
+    private IEnumerable<(Guid MeshId, HalfEdgeMesh Mesh, FaceID Face, Vector3 Normal)>
+        GetSelectedFaceNormals()
+    {
+        foreach (MeshSelectionGroup selected in Selection.MeshSelections)
+        {
+            HalfEdgeMesh mesh = Document.GetMesh(selected.MeshId);
+            Basis meshBasis = Document.GetMeshTransform(selected.MeshId).Basis;
+            if (meshBasis.Determinant() == 0f)
+            {
+                continue;
+            }
+
+            // Transform each normal into world space before averaging its direction.
+            Basis normalTransform = meshBasis.Inverse().Transposed();
+            foreach (ulong componentId in selected.ComponentIds)
+            {
+                FaceID face = new(componentId);
+                Vector3 faceNormal = GetWorldFaceNormal(mesh, face, normalTransform);
+                if (!faceNormal.IsZeroApprox())
+                {
+                    yield return (selected.MeshId, mesh, face, faceNormal);
+                }
+            }
+        }
+    }
+
+    private static Basis CreateIndividualBasis(Vector3 normal)
+    {
+        // Opposing side faces share an upward tangent and have opposite horizontal tangents.
+        Vector3 reference = Mathf.Abs(normal.Y) < 0.99f ? Vector3.Up : Vector3.Back;
+        Vector3 zAxis = (reference - normal * reference.Dot(normal)).Normalized();
+        return new Basis(normal.Cross(zAxis), normal, zAxis);
+    }
 
     protected override void CollectVertices(
         HalfEdgeMesh mesh,

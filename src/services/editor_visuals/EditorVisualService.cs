@@ -144,9 +144,9 @@ class EditorVisualService : IDisposable
         );
     }
 
-    public void ShowTransformGizmos(Vector3 position)
+    public void ShowTransformGizmos(Transform3D pivot, TransformSpace space)
     {
-        _transformGizmos.Show(position);
+        _transformGizmos.Show(pivot, space);
     }
 
     public void HideTransformGizmos()

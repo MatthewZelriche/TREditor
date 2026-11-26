@@ -11,6 +11,7 @@ internal sealed class TransformGizmoVisuals : IDisposable
     private ViewportGizmo? _activeGizmo;
     private bool _shown;
     private TransformMode _mode = TransformMode.Translate;
+    private TransformSpace _space = TransformSpace.World;
     private Transform3D _transform = Transform3D.Identity;
     private bool _disposed;
 
@@ -32,13 +33,14 @@ internal sealed class TransformGizmoVisuals : IDisposable
         }
     }
 
-    public void Show(Vector3 position)
+    public void Show(Transform3D transform, TransformSpace space)
     {
         _shown = true;
-        _transform = new Transform3D(Basis.Identity, position);
+        _transform = transform;
+        _space = space;
         foreach (ViewportGizmo gizmo in _gizmos.Values)
         {
-            gizmo.Show(_transform);
+            gizmo.Show(_transform, _space);
         }
     }
 
@@ -88,7 +90,7 @@ internal sealed class TransformGizmoVisuals : IDisposable
 
         if (_shown)
         {
-            gizmo.Show(_transform);
+            gizmo.Show(_transform, _space);
         }
     }
 
@@ -189,7 +191,6 @@ internal sealed class TransformGizmoVisuals : IDisposable
                 Layers = layer,
                 Mode = ToGizmoMode(mode),
                 ShowSelectionBox = false,
-                UseLocalSpace = false,
             };
             Gizmo.Ready += OnReady;
             Gizmo.TransformBegin += OnTransformBegin;
@@ -245,9 +246,10 @@ internal sealed class TransformGizmoVisuals : IDisposable
             Gizmo._UnhandledInput(snap);
         }
 
-        public void Show(Transform3D transform)
+        public void Show(Transform3D transform, TransformSpace space)
         {
             _shown = true;
+            Gizmo.UseLocalSpace = space == TransformSpace.Local;
             SetPivot(transform);
             SelectPivotIfReady();
         }

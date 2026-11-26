@@ -29,6 +29,8 @@ public sealed partial class TransformGizmoVisualsTest
         TilingContainerPane<AppViewport>? secondPane = null;
         try
         {
+            Transform3D localPivot = new(new Basis(Vector3.Back, 0.5f), Vector3.One);
+            transformGizmos.Show(localPivot, TransformSpace.Local);
             secondPane = area.CreatePane();
             area.InsertPaneSplit(
                 firstPane,
@@ -36,7 +38,6 @@ public sealed partial class TransformGizmoVisualsTest
                 SplitAxis.Horizontal,
                 InsertPlacement.After
             );
-            transformGizmos.Show(Vector3.Zero);
             // Gizmo3D updates visibility in _Process, which runs after ProcessFrame.
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
@@ -64,6 +65,14 @@ public sealed partial class TransformGizmoVisualsTest
             AssertThat(secondGizmo.Mode).IsEqual(Gizmo3D.ToolMode.Rotate);
             AssertThat(firstGizmo.Visible).IsTrue();
             AssertThat(secondGizmo.Visible).IsTrue();
+            AssertThat(firstGizmo.UseLocalSpace).IsTrue();
+            AssertThat(secondGizmo.UseLocalSpace).IsTrue();
+            AssertThat(firstGizmo.GlobalTransform.IsEqualApprox(localPivot)).IsTrue();
+            AssertThat(secondGizmo.GlobalTransform.IsEqualApprox(localPivot)).IsTrue();
+
+            transformGizmos.Show(Transform3D.Identity, TransformSpace.World);
+            AssertThat(firstGizmo.UseLocalSpace).IsFalse();
+            AssertThat(secondGizmo.UseLocalSpace).IsFalse();
             using InputEventMouseButton mouse = new() { ButtonIndex = MouseButton.Right };
             transformGizmos.HandleInput(viewports[0], mouse);
             transformGizmos.HandleInput(viewports[1], mouse);

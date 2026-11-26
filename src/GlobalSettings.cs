@@ -12,13 +12,30 @@ public static class GlobalSettings
 
     private static float? _gridSnapSize = 0.25f;
     private static float? _angleSnapDegrees = 15f;
+    private static TransformSpace _componentTransformSpace = TransformSpace.World;
 
     public static event Action? Changed;
+    public static event Action? ComponentTransformSpaceChanged;
 
     public static IReadOnlyList<float> GridSnapPresets => GridPresets;
     public static IReadOnlyList<float> AngleSnapPresets => AnglePresets;
 
     public static float VisibleGridSize { get; private set; } = 0.25f;
+
+    public static TransformSpace ComponentTransformSpace
+    {
+        get => _componentTransformSpace;
+        set
+        {
+            if (_componentTransformSpace == value)
+            {
+                return;
+            }
+
+            _componentTransformSpace = value;
+            ComponentTransformSpaceChanged?.Invoke();
+        }
+    }
 
     public static float? GridSnapSize
     {

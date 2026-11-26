@@ -1,7 +1,9 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using GdUnit4;
+using Gizmo3DPlugin;
 using TREditor.Mesh;
 using static GdUnit4.Assertions;
 
@@ -303,6 +305,359 @@ public sealed partial class TransformToolTest
             viewportArea.Free();
             visualRoot.Free();
         }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task LocalCylinderFaceDragsSnapAlongTheNormalAndTangentPlane()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        TransformSpace previousSpace = GlobalSettings.ComponentTransformSpace;
+        float? previousSnap = GlobalSettings.GridSnapSize;
+        GlobalSettings.ComponentTransformSpace = TransformSpace.World;
+        GlobalSettings.GridSnapSize = 0.25f;
+        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        tree.Root.AddChild(app);
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateCylinder(new(1f, 2f, 8));
+        try
+        {
+            OptionButton selector = app.GetNode<OptionButton>(
+                "UI/MainArea/TopSettingsBar/MarginContainer/HBoxContainer/TransformSpace"
+            );
+            AssertThat(selector.Disabled).IsTrue();
+            AssertThat(selector.GetItemText(selector.Selected)).IsEqual("World");
+
+            Guid meshId = app.CurrentDocument.AddMesh(mesh, Transform3D.Identity);
+            FaceID face = new(0);
+            VertexID vertex = new(0);
+            Vector3 before = mesh.GetVertexPosition(vertex);
+            CommandStack commands = app.CurrentSession.Commands;
+            void SelectFace() => commands.Execute(
+                new SelectionChangedCommand(
+                    app.CurrentSession.Selection,
+                    SelectionMode.Face,
+                    [new MeshSelectionGroup(meshId, [face.Value])]
+                )
+            );
+            SelectFace();
+            AssertThat(selector.Disabled).IsFalse();
+            selector.EmitSignal(OptionButton.SignalName.ItemSelected, 1L);
+
+            AppSubViewport viewport = app
+                .GetNode<MainViewportArea>("UI/MainArea/Viewport/Container")
+                .Viewports.Single();
+            viewport.GetParent<AppViewport>().Stretch = false;
+            viewport.Size = new Vector2I(800, 600);
+            Node3D pivot = viewport.GetNode<Node3D>("TransformPivot");
+            Gizmo3D gizmo = viewport.GetNode<Gizmo3D>("TransformGizmo");
+            Camera3D camera = viewport.GetCamera3D();
+            Vector3 normal = new(Mathf.Cos(Mathf.Pi / 8f), 0f, Mathf.Sin(Mathf.Pi / 8f));
+            AssertThat(pivot.GlobalBasis.Y.IsEqualApprox(normal)).IsTrue();
+
+            camera.Projection = Camera3D.ProjectionType.Orthogonal;
+            camera.Size = 10f;
+            camera.GlobalPosition = pivot.GlobalPosition + pivot.GlobalBasis * new Vector3(4, 6, 3);
+            camera.LookAt(pivot.GlobalPosition);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+
+            Vector3 origin = pivot.GlobalPosition;
+            Basis localBasis = pivot.GlobalBasis;
+            float gizmoScale = GetGizmoScale(gizmo, camera, origin);
+            // Pick the center of the Gizmo3D move arrow and XZ plane handle.
+            Vector3 normalHandle = origin + normal * (1.425f * gizmoScale);
+            Vector3 planeHandle = origin + (localBasis.X + localBasis.Z) * (0.4f * gizmoScale);
+
+            DragGizmo(viewport, normalHandle, normal * 0.67f, () =>
+            {
+                GlobalSettings.ComponentTransformSpace = TransformSpace.World;
+                AssertThat(gizmo.UseLocalSpace).IsTrue();
+            });
+            Vector3 normalResult = before + normal * 0.75f;
+            AssertThat(mesh.GetVertexPosition(vertex).IsEqualApprox(normalResult)).IsTrue();
+            AssertThat(gizmo.UseLocalSpace).IsFalse();
+            selector.EmitSignal(OptionButton.SignalName.ItemSelected, 1L);
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(mesh.GetVertexPosition(vertex).IsEqualApprox(before)).IsTrue();
+            AssertThat(commands.Redo()).IsTrue();
+            AssertThat(mesh.GetVertexPosition(vertex).IsEqualApprox(normalResult)).IsTrue();
+            AssertThat(commands.Undo()).IsTrue();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+
+            DragGizmo(viewport, planeHandle, localBasis * new Vector3(0.35f, 0f, 0.67f));
+            Vector3 expected = before + localBasis * new Vector3(0.25f, 0f, 0.75f);
+            AssertThat(mesh.GetVertexPosition(vertex).IsEqualApprox(expected)).IsTrue();
+
+            commands.Execute(
+                new SelectionChangedCommand(
+                    app.CurrentSession.Selection, SelectionMode.Object, [new MeshSelectionGroup(meshId)]
+                )
+            );
+            AssertThat(selector.Disabled).IsTrue();
+            AssertThat(selector.GetItemText(selector.Selected)).IsEqual("World");
+            AssertThat(gizmo.UseLocalSpace).IsFalse();
+            SelectFace();
+            AssertThat(selector.GetItemText(selector.Selected)).IsEqual("Local");
+            AssertThat(gizmo.UseLocalSpace).IsTrue();
+        }
+        finally
+        {
+            app.QueueFree();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            GlobalSettings.ComponentTransformSpace = previousSpace;
+            GlobalSettings.GridSnapSize = previousSnap;
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task OpposingLocalFacesExpandShearAndTranslate()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        TransformSpace previousSpace = GlobalSettings.ComponentTransformSpace;
+        float? previousSnap = GlobalSettings.GridSnapSize;
+        GlobalSettings.ComponentTransformSpace = TransformSpace.Local;
+        GlobalSettings.GridSnapSize = 0.25f;
+        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        tree.Root.AddChild(app);
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new(Vector3.One * 2f));
+        try
+        {
+            Guid meshId = app.CurrentDocument.AddMesh(mesh, Transform3D.Identity);
+            FaceID leftFace = new(4);
+            FaceID rightFace = new(5);
+            CommandStack commands = app.CurrentSession.Commands;
+            commands.Execute(new SelectionChangedCommand(
+                app.CurrentSession.Selection,
+                SelectionMode.Face,
+                [new MeshSelectionGroup(meshId, [leftFace.Value, rightFace.Value])]
+            ));
+
+            AppSubViewport viewport = app
+                .GetNode<MainViewportArea>("UI/MainArea/Viewport/Container")
+                .Viewports.Single();
+            viewport.GetParent<AppViewport>().Stretch = false;
+            viewport.Size = new Vector2I(800, 600);
+            Node3D pivot = viewport.GetNode<Node3D>("TransformPivot");
+            Gizmo3D gizmo = viewport.GetNode<Gizmo3D>("TransformGizmo");
+            Camera3D camera = viewport.GetCamera3D();
+            camera.Projection = Camera3D.ProjectionType.Orthogonal;
+            camera.Size = 10f;
+            camera.GlobalPosition = pivot.GlobalPosition + pivot.GlobalBasis * new Vector3(4, 6, 3);
+            camera.LookAt(pivot.GlobalPosition);
+
+            Vector3[] before = Enumerable.Range(0, 8)
+                .Select(index => mesh.GetVertexPosition(new VertexID((ulong)index)))
+                .ToArray();
+            AssertThat(pivot.GlobalBasis.Y.IsEqualApprox(Vector3.Left)).IsTrue();
+            AssertThat(pivot.GlobalBasis.Z.IsEqualApprox(Vector3.Up)).IsTrue();
+
+            // Exercise expansion, contraction, shear, and uniform vertical translation.
+            foreach ((int axis, float sign) in new[] { (1, 1f), (1, -1f), (0, 1f), (2, 1f) })
+            {
+                await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+
+                Vector3 origin = pivot.GlobalPosition;
+                Vector3 direction = pivot.GlobalBasis[axis];
+                float scale = GetGizmoScale(gizmo, camera, origin);
+                Vector3 handle = origin + direction * (1.425f * scale);
+                DragGizmo(viewport, handle, direction * (sign * 0.38f));
+
+                Vector3 snappedOffset = direction * (sign * 0.5f);
+                for (int index = 0; index < before.Length; index++)
+                {
+                    Vector3 offset = axis == 2 || before[index].X < 0 ? snappedOffset : -snappedOffset;
+                    Vector3 after = mesh.GetVertexPosition(new VertexID((ulong)index));
+                    AssertThat(after.IsEqualApprox(before[index] + offset)).IsTrue();
+                }
+
+                AssertThat(commands.NextUndo?.Name).IsEqual("Translate Components");
+                AssertThat(commands.Undo()).IsTrue();
+                for (int index = 0; index < before.Length; index++)
+                {
+                    AssertThat(mesh.GetVertexPosition(new VertexID((ulong)index))).IsEqual(before[index]);
+                }
+            }
+        }
+        finally
+        {
+            app.QueueFree();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            GlobalSettings.ComponentTransformSpace = previousSpace;
+            GlobalSettings.GridSnapSize = previousSnap;
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task LocalEdgeAndVertexGroupsUseFirstPivotAndIndividualFrames()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        TransformSpace previousSpace = GlobalSettings.ComponentTransformSpace;
+        float? previousSnap = GlobalSettings.GridSnapSize;
+        GlobalSettings.ComponentTransformSpace = TransformSpace.World;
+        GlobalSettings.GridSnapSize = 0.25f;
+        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        tree.Root.AddChild(app);
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new(new Vector3(4, 2, 2)));
+        try
+        {
+            Vector3 shear = new(1f, 0f, 0.5f);
+            foreach (ulong id in new ulong[] { 2, 3, 6, 7 })
+            {
+                VertexID vertex = new(id);
+                mesh.SetVertexPosition(vertex, mesh.GetVertexPosition(vertex) + shear);
+            }
+
+            VertexID first = new(0);
+            VertexID horizontalEnd = new(1);
+            VertexID otherVertex = new(2);
+            VertexID slopedEnd = new(3);
+            Vector3 firstPosition = mesh.GetVertexPosition(first);
+            Vector3 horizontalPosition = mesh.GetVertexPosition(horizontalEnd);
+            Vector3 otherPosition = mesh.GetVertexPosition(otherVertex);
+            Vector3 slopedPosition = mesh.GetVertexPosition(slopedEnd);
+            Vector3 slope = (Vector3.Up * 2f + shear).Normalized();
+            Guid meshId = app.CurrentDocument.AddMesh(mesh, Transform3D.Identity);
+            CommandStack commands = app.CurrentSession.Commands;
+            void Select(SelectionMode mode, params ulong[] components) => commands.Execute(
+                new SelectionChangedCommand(
+                    app.CurrentSession.Selection, mode, [new MeshSelectionGroup(meshId, components)]
+                )
+            );
+
+            AppSubViewport viewport = app
+                .GetNode<MainViewportArea>("UI/MainArea/Viewport/Container")
+                .Viewports.Single();
+            viewport.GetParent<AppViewport>().Stretch = false;
+            viewport.Size = new Vector2I(800, 600);
+            Node3D pivot = viewport.GetNode<Node3D>("TransformPivot");
+            Gizmo3D gizmo = viewport.GetNode<Gizmo3D>("TransformGizmo");
+            Camera3D camera = viewport.GetCamera3D();
+            camera.Projection = Camera3D.ProjectionType.Orthogonal;
+            camera.Size = 10f;
+
+            async Task DragAlongY()
+            {
+                Vector3 origin = pivot.GlobalPosition;
+                Basis basis = pivot.GlobalBasis;
+                camera.GlobalPosition = origin + basis * new Vector3(4, 6, 3);
+                camera.LookAt(origin);
+                await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                Vector3 handle = origin + basis.Y * (1.425f * GetGizmoScale(gizmo, camera, origin));
+                DragGizmo(viewport, handle, basis.Y * 0.38f);
+            }
+
+            ulong GetEdgeId(VertexID destination)
+            {
+                foreach (HalfEdgeID halfEdge in mesh.HalfEdges(first))
+                {
+                    if (mesh.GetDestination(halfEdge) == destination)
+                    {
+                        return mesh.GetEdge(halfEdge).Id;
+                    }
+                }
+
+                throw new InvalidOperationException("Box edge not found.");
+            }
+
+            Select(SelectionMode.Edge, GetEdgeId(slopedEnd), GetEdgeId(horizontalEnd));
+            Vector3 center = (firstPosition + slopedPosition + horizontalPosition) / 3f;
+            AssertThat(pivot.GlobalPosition.IsEqualApprox(center)).IsTrue();
+            OptionButton selector = app.GetNode<OptionButton>(
+                "UI/MainArea/TopSettingsBar/MarginContainer/HBoxContainer/TransformSpace"
+            );
+            AssertThat(selector.Disabled).IsFalse();
+            selector.EmitSignal(OptionButton.SignalName.ItemSelected, 1L);
+            AssertThat(pivot.GlobalPosition.IsEqualApprox((firstPosition + slopedPosition) * 0.5f))
+                .IsTrue();
+            AssertThat(pivot.GlobalBasis.Y.IsEqualApprox(slope)).IsTrue();
+            Vector3 frontNormal = new Vector3(0f, 0.5f, -2f).Normalized();
+            AssertThat(pivot.GlobalBasis.Z.IsEqualApprox(frontNormal)).IsTrue();
+
+            await DragAlongY();
+            AssertThat(mesh.GetVertexPosition(first).IsEqualApprox(firstPosition + (slope + Vector3.Right) * 0.25f))
+                .IsTrue();
+            AssertThat(mesh.GetVertexPosition(slopedEnd).IsEqualApprox(slopedPosition + slope * 0.5f))
+                .IsTrue();
+            AssertThat(mesh.GetVertexPosition(horizontalEnd).IsEqualApprox(horizontalPosition + Vector3.Right * 0.5f))
+                .IsTrue();
+            AssertThat(commands.Undo()).IsTrue();
+
+            Select(SelectionMode.Vertex, first.Value, otherVertex.Value);
+            AssertThat(selector.Disabled).IsFalse();
+            AssertThat(selector.GetItemText(selector.Selected)).IsEqual("Local");
+            AssertThat(pivot.GlobalPosition.IsEqualApprox(firstPosition)).IsTrue();
+            AssertThat(pivot.GlobalBasis.Y.IsEqualApprox(slope)).IsTrue();
+            Vector3 projectedSecondEdge = (Vector3.Back - slope * slope.Dot(Vector3.Back)).Normalized();
+            AssertThat(pivot.GlobalBasis.Z.IsEqualApprox(projectedSecondEdge)).IsTrue();
+
+            await DragAlongY();
+            AssertThat(mesh.GetVertexPosition(first).IsEqualApprox(firstPosition + slope * 0.5f)).IsTrue();
+            AssertThat(mesh.GetVertexPosition(otherVertex).IsEqualApprox(otherPosition - slope * 0.5f))
+                .IsTrue();
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(mesh.GetVertexPosition(first)).IsEqual(firstPosition);
+            AssertThat(mesh.GetVertexPosition(otherVertex)).IsEqual(otherPosition);
+
+            foreach (ulong id in new ulong[] { 2, 3, 6, 7 })
+            {
+                VertexID vertex = new(id);
+                mesh.SetVertexPosition(vertex, mesh.GetVertexPosition(vertex) - shear);
+            }
+            app.CurrentDocument.MarkMeshGeometryDirty(meshId);
+            AssertThat(pivot.GlobalBasis.Y.IsEqualApprox(Vector3.Right)).IsTrue();
+        }
+        finally
+        {
+            app.QueueFree();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            GlobalSettings.ComponentTransformSpace = previousSpace;
+            GlobalSettings.GridSnapSize = previousSnap;
+        }
+    }
+
+    private static float GetGizmoScale(Gizmo3D gizmo, Camera3D camera, Vector3 origin)
+    {
+        float pixelsPerUnit = Mathf.Abs(
+            camera.UnprojectPosition(origin + camera.GlobalBasis.Y).Y
+                - camera.UnprojectPosition(origin).Y
+        );
+        return gizmo.Size / pixelsPerUnit;
+    }
+
+    private static void DragGizmo(
+        AppSubViewport viewport,
+        Vector3 handle,
+        Vector3 delta,
+        Action? afterPress = null
+    )
+    {
+        Camera3D camera = viewport.GetCamera3D();
+        using InputEventMouseButton button = new()
+        {
+            ButtonIndex = MouseButton.Left,
+            Pressed = true,
+            Position = camera.UnprojectPosition(handle),
+        };
+        viewport._UnhandledInput(button);
+        AssertThat(viewport.GetNode<Gizmo3D>("TransformGizmo").Editing).IsTrue();
+        afterPress?.Invoke();
+        using InputEventMouseMotion motion = new()
+        {
+            ButtonMask = MouseButtonMask.Left,
+            Position = camera.UnprojectPosition(handle + delta),
+        };
+        viewport._UnhandledInput(motion);
+        button.Pressed = false;
+        button.Position = motion.Position;
+        viewport._UnhandledInput(button);
     }
 
     [TestCase]

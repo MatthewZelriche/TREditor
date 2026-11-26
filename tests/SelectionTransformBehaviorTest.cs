@@ -97,9 +97,90 @@ public sealed class SelectionTransformBehaviorTest
             }
             expected /= count;
 
-            AssertThat(behavior.TryGetPivot(out Vector3 pivot)).IsTrue();
-            AssertThat(pivot.IsEqualApprox(expected)).IsTrue();
-            AssertThat(pivot.IsEqualApprox(transform * mesh.GetVertexCentroid())).IsFalse();
+            AssertThat(behavior.TryGetPivot(TransformSpace.World, out Transform3D pivot)).IsTrue();
+            AssertThat(pivot.Basis.IsEqualApprox(Basis.Identity)).IsTrue();
+            AssertThat(pivot.Origin.IsEqualApprox(expected)).IsTrue();
+            AssertThat(pivot.Origin.IsEqualApprox(transform * mesh.GetVertexCentroid())).IsFalse();
+        }
+        finally
+        {
+            picking.Dispose();
+            root.Free();
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void LocalFacePivotUsesOutwardNormalUnderRotationScaleAndReflection()
+    {
+        using HalfEdgeMesh mesh = new();
+        FaceID face = mesh.AddFace(
+            [mesh.AddVertex(Vector3.Zero), mesh.AddVertex(new(1, 0, 1)), mesh.AddVertex(new(0, 1, 1))]
+        );
+        Basis rotation = new(Vector3.Up, 0.4f);
+        Basis basis = rotation * Basis.FromScale(new Vector3(-2f, 3f, 0.5f));
+        Session session = new(new Document());
+        Guid meshId = session.Document.AddMesh(mesh, new Transform3D(basis, Vector3.One));
+        session.Commands.Execute(new SelectionChangedCommand(
+            session.Selection, SelectionMode.Face, [new MeshSelectionGroup(meshId, [face.Value])]
+        ));
+
+        Node3D root = new();
+        PickingService picking = new(root);
+        try
+        {
+            FaceTransformBehavior behavior = new(
+                session.Document, session.Commands, session.Selection, picking, null
+            );
+            AssertThat(behavior.TryGetPivot(TransformSpace.Local, out Transform3D pivot)).IsTrue();
+            Vector3 expected = rotation * new Vector3(0.5f, -1f / 3f, 2f).Normalized();
+            AssertThat(pivot.Basis.Y.IsEqualApprox(expected)).IsTrue();
+            AssertThat(pivot.Basis.X.Cross(pivot.Basis.Y).IsEqualApprox(pivot.Basis.Z)).IsTrue();
+            AssertThat(Mathf.IsZeroApprox(pivot.Basis.X.Dot(expected))).IsTrue();
+            AssertThat(Mathf.IsZeroApprox(pivot.Basis.Z.Dot(expected))).IsTrue();
+        }
+        finally
+        {
+            picking.Dispose();
+            root.Free();
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void LocalFacePivotAveragesDirectionsAndUsesFirstNormalWhenTheyCancel()
+    {
+        using HalfEdgeMesh mesh = new();
+        FaceID face = mesh.AddFace(
+            [mesh.AddVertex(Vector3.Zero), mesh.AddVertex(Vector3.Right), mesh.AddVertex(Vector3.Up)]
+        );
+        Session session = new(new Document());
+        Guid first = session.Document.AddMesh(mesh, Transform3D.Identity);
+        Basis basis = new Basis(Vector3.Right, Mathf.Pi / 2f) * Basis.FromScale(new(2, 1, 1));
+        Guid second = session.Document.AddMesh(mesh, new Transform3D(basis, Vector3.Zero));
+        session.Commands.Execute(new SelectionChangedCommand(
+            session.Selection,
+            SelectionMode.Face,
+            [new MeshSelectionGroup(first, [face.Value]), new MeshSelectionGroup(second, [face.Value])]
+        ));
+
+        Node3D root = new();
+        PickingService picking = new(root);
+        try
+        {
+            FaceTransformBehavior behavior = new(
+                session.Document, session.Commands, session.Selection, picking, null
+            );
+            AssertThat(behavior.TryGetPivot(TransformSpace.Local, out Transform3D pivot)).IsTrue();
+            AssertThat(pivot.Basis.Y.IsEqualApprox((Vector3.Back - Vector3.Up).Normalized()))
+                .IsTrue();
+
+            session.Document.SetMeshTransform(
+                second, new Transform3D(new Basis(Vector3.Right, Mathf.Pi), Vector3.Zero)
+            );
+            AssertThat(behavior.TryGetPivot(TransformSpace.Local, out pivot)).IsTrue();
+            AssertThat(pivot.Basis.Y.IsEqualApprox(Vector3.Back)).IsTrue();
+            AssertThat(pivot.Basis.Z.IsEqualApprox(Vector3.Up)).IsTrue();
         }
         finally
         {
@@ -159,11 +240,9 @@ public sealed class SelectionTransformBehaviorTest
 
         try
         {
-            AssertThat(behavior.TryGetPivot(out Vector3 pivot)).IsTrue();
-            behavior.BeginTransform(new Transform3D(Basis.Identity, pivot));
-            behavior.UpdateTransform(
-                new Transform3D(Basis.Identity, pivot + translation)
-            );
+            AssertThat(behavior.TryGetPivot(TransformSpace.Local, out Transform3D pivot)).IsTrue();
+            behavior.BeginTransform(pivot, TransformSpace.Local);
+            behavior.UpdateTransform(pivot.Translated(translation));
             behavior.EndTransform();
 
             foreach ((VertexID vertex, Vector3 position) in before)
@@ -227,11 +306,9 @@ public sealed class SelectionTransformBehaviorTest
 
         try
         {
-            AssertThat(behavior.TryGetPivot(out Vector3 pivot)).IsTrue();
-            behavior.BeginTransform(new Transform3D(Basis.Identity, pivot));
-            behavior.UpdateTransform(
-                new Transform3D(Basis.Identity, pivot + Vector3.One)
-            );
+            AssertThat(behavior.TryGetPivot(TransformSpace.World, out Transform3D pivot)).IsTrue();
+            behavior.BeginTransform(pivot, TransformSpace.World);
+            behavior.UpdateTransform(pivot.Translated(Vector3.One));
             behavior.CancelTransform();
 
             AssertThat(mesh.GetVertexPosition(vertex).IsEqualApprox(before)).IsTrue();

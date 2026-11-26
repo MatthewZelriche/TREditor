@@ -81,6 +81,20 @@ internal sealed unsafe partial class HalfEdgeMesh : IDisposable
         return data->Origin;
     }
 
+    public VertexID GetDestination(HalfEdgeID halfEdge)
+    {
+        HalfEdge* data = _halfEdges.Get(halfEdge);
+        Debug.Assert(data is not null);
+        return GetOrigin(data->Twin);
+    }
+
+    public FaceID GetFace(HalfEdgeID halfEdge)
+    {
+        HalfEdge* data = _halfEdges.Get(halfEdge);
+        Debug.Assert(data is not null);
+        return data->Face;
+    }
+
     public MeshEdge GetEdge(HalfEdgeID halfEdge)
     {
         HalfEdge* data = _halfEdges.Get(halfEdge);

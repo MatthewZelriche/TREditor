@@ -4,6 +4,9 @@ using Godot;
 
 public partial class App : Node
 {
+    private const string SelectionControlsPath =
+        "UI/MainArea/TopSettingsBar/MarginContainer/HBoxContainer";
+
     // UI-related logic
     private FileMenuController _fileMenuController = null!;
     private EditMenuController _editMenuController = null!;
@@ -11,6 +14,7 @@ public partial class App : Node
     private SidePanelController _sidePanelController = null!;
     private KeybindMenu _keybindMenu = null!;
     private AcceptDialog _errorDialog = null!;
+    private OptionButton _transformSpaceSelector = null!;
     public SelectionMode CurrentSelectionMode => CurrentSession.Selection.Mode;
 
     // Session-related logic
@@ -67,6 +71,7 @@ public partial class App : Node
 
     public override void _ExitTree()
     {
+        GlobalSettings.ComponentTransformSpaceChanged -= OnComponentTransformSpaceChanged;
         _documentSceneSynchronizer?.Dispose();
         _editorVisuals?.Dispose();
     }
@@ -104,6 +109,13 @@ public partial class App : Node
 
     private void InitializeSelectionModeButtons()
     {
+        _transformSpaceSelector = GetNode<OptionButton>($"{SelectionControlsPath}/TransformSpace");
+        _transformSpaceSelector.ItemSelected += index =>
+            GlobalSettings.ComponentTransformSpace = (TransformSpace)_transformSpaceSelector.GetItemId(
+                (int)index
+            );
+        GlobalSettings.ComponentTransformSpaceChanged += OnComponentTransformSpaceChanged;
+
         foreach (SelectionMode mode in Enum.GetValues<SelectionMode>())
         {
             Button button = GetSelectionModeButton(mode);
@@ -128,6 +140,7 @@ public partial class App : Node
     private void OnSelectionChanged()
     {
         GetSelectionModeButton(CurrentSelectionMode).ButtonPressed = true;
+        RefreshTransformSpaceSelector();
 
         if (
             _activeTool is not null
@@ -141,12 +154,25 @@ public partial class App : Node
         _sidePanelController.SetTools(_toolRegistry.GetToolsForMode(CurrentSelectionMode));
     }
 
-    private Button GetSelectionModeButton(SelectionMode mode)
+    private void OnComponentTransformSpaceChanged()
     {
-        const string buttonContainerPath =
-            "UI/MainArea/TopSettingsBar/MarginContainer/HBoxContainer";
-        return GetNode<Button>($"{buttonContainerPath}/{mode}");
+        RefreshTransformSpaceSelector();
+        if (_activeTool is TransformTool transformTool)
+        {
+            transformTool.RefreshTransformSpace();
+        }
     }
+
+    private void RefreshTransformSpaceSelector()
+    {
+        bool componentMode = CurrentSelectionMode != SelectionMode.Object;
+        TransformSpace space = componentMode ? GlobalSettings.ComponentTransformSpace : TransformSpace.World;
+        _transformSpaceSelector.Disabled = !componentMode;
+        _transformSpaceSelector.Select(_transformSpaceSelector.GetItemIndex((int)space));
+    }
+
+    private Button GetSelectionModeButton(SelectionMode mode) =>
+        GetNode<Button>($"{SelectionControlsPath}/{mode}");
 
     // Starts a new, empty document.
     public void NewDocument()

@@ -4,3 +4,9 @@ public enum TransformMode
     Rotate,
     Scale,
 }
+
+public enum TransformSpace
+{
+    World,
+    Local,
+}

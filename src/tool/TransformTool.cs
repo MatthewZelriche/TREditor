@@ -13,6 +13,9 @@ class TransformTool : ToolBase
     public override string Name => "Transform";
     public override SelectionMode SupportedModes => AllSelectionModes;
     public TransformMode Mode { get; private set; } = TransformMode.Translate;
+    private TransformSpace CurrentSpace => _activeBehavior.SelectionMode == SelectionMode.Object
+        ? TransformSpace.World
+        : GlobalSettings.ComponentTransformSpace;
 
     public TransformTool(
         Document document,
@@ -254,19 +257,28 @@ class TransformTool : ToolBase
             return;
         }
 
-        if (!_activeBehavior.TryGetPivot(out Vector3 pivot))
+        TransformSpace space = CurrentSpace;
+        if (!_activeBehavior.TryGetPivot(space, out Transform3D pivot))
         {
             _editorVisuals.HideTransformGizmos();
             return;
         }
 
-        _editorVisuals.ShowTransformGizmos(pivot);
+        _editorVisuals.ShowTransformGizmos(pivot, space);
+    }
+
+    public void RefreshTransformSpace()
+    {
+        if (_activeBehavior.SelectionMode != SelectionMode.Object && !_activeBehavior.IsTransforming)
+        {
+            RefreshGizmo();
+        }
     }
 
     private void OnTransformBegin(Transform3D pivotTransform)
     {
         _activeBehavior.ClearHover();
-        _activeBehavior.BeginTransform(pivotTransform);
+        _activeBehavior.BeginTransform(pivotTransform, CurrentSpace);
     }
 
     private void OnTransformChanged(Transform3D pivotTransform)
