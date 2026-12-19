@@ -60,7 +60,26 @@ internal abstract class SelectionTransformBehavior
         return (SupportedModes & required) == required;
     }
 
-    public void HandleSelectionClick(
+    public void HandleSelectionInput(ViewportInputEvent input)
+    {
+        if (input.InputEvent is InputEventMouseMotion)
+        {
+            UpdateHover(input.Ray, input.ComponentPick);
+        }
+        else if (
+            input.Ray is { } ray
+            && input.InputEvent is InputEventMouseButton
+            {
+                ButtonIndex: MouseButton.Left,
+                Pressed: true,
+            } button
+        )
+        {
+            HandleSelectionClick(ray, input.ComponentPick, button.ShiftPressed);
+        }
+    }
+
+    private void HandleSelectionClick(
         Ray ray,
         ComponentPickQuery? componentPick,
         bool additive
@@ -492,7 +511,7 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
                     offset = worldToMesh * (basis.Sum * gizmoTranslation / basis.Count);
                 }
 
-                mesh.SetVertexPosition(vertex.Vertex, vertex.Position + offset);
+                mesh.SetVertexPositionPreview(vertex.Vertex, vertex.Position + offset);
             }
             Document.MarkMeshGeometryDirty(meshId);
         }
@@ -510,15 +529,19 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
         foreach ((Guid meshId, List<VertexPositionBefore> positions) in _verticesBeforeDrag)
         {
             HalfEdgeMesh mesh = Document.GetMesh(meshId);
+            int changeCountBefore = changes.Count;
             foreach (VertexPositionBefore vertex in positions)
             {
                 Vector3 after = mesh.GetVertexPosition(vertex.Vertex);
+                mesh.SetVertexPositionPreview(vertex.Vertex, vertex.Position);
                 if (!vertex.Position.IsEqualApprox(after))
                 {
-                    changes.Add(
-                        new ComponentVertexChange(meshId, vertex.Vertex, vertex.Position, after)
-                    );
+                    changes.Add(new ComponentVertexChange(meshId, vertex.Vertex, after));
                 }
+            }
+            if (changes.Count == changeCountBefore)
+            {
+                Document.MarkMeshGeometryDirty(meshId);
             }
         }
 
@@ -542,7 +565,7 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
             HalfEdgeMesh mesh = Document.GetMesh(meshId);
             foreach (VertexPositionBefore vertex in positions)
             {
-                mesh.SetVertexPosition(vertex.Vertex, vertex.Position);
+                mesh.SetVertexPositionPreview(vertex.Vertex, vertex.Position);
             }
             Document.MarkMeshGeometryDirty(meshId);
         }
@@ -771,16 +794,9 @@ internal sealed class VertexTransformBehavior : EdgeAlignedTransformBehavior
         List<VertexHighlightVisual> highlights = [];
         foreach ((Guid meshId, DocumentMesh documentMesh) in Document.GetMeshes())
         {
-            HashSet<VertexID> vertices = [];
-            foreach (MeshEdge edge in documentMesh.Mesh.Edges())
+            for (int index = 0; index < documentMesh.Mesh.VertexCount; index++)
             {
-                (VertexID first, VertexID second) = documentMesh.Mesh.GetVertices(edge);
-                vertices.Add(first);
-                vertices.Add(second);
-            }
-
-            foreach (VertexID vertex in vertices)
-            {
+                VertexID vertex = documentMesh.Mesh.GetVertexAt(index);
                 highlights.Add(
                     new VertexHighlightVisual(
                         meshId,

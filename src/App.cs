@@ -56,8 +56,8 @@ public partial class App : Node
 
         // Initialize Services
         CurrentSession.Commands.Changed += UpdateEditMenu;
-        _editMenuController.UndoRequested += () => CurrentSession.Commands.Undo();
-        _editMenuController.RedoRequested += () => CurrentSession.Commands.Redo();
+        _editMenuController.UndoRequested += Undo;
+        _editMenuController.RedoRequested += Redo;
         _world = GetNode<Node3D>("%World");
         _editorVisuals = new EditorVisualService(_world, GetMainViewportArea());
         _documentSceneSynchronizer = new DocumentSceneSynchronizer(_world, CurrentDocument);
@@ -78,8 +78,8 @@ public partial class App : Node
 
     private void RegisterShortcutBehavior()
     {
-        _shortcuts.Register(AppActions.Undo, () => CurrentSession.Commands.Undo(), allowEcho: true);
-        _shortcuts.Register(AppActions.Redo, () => CurrentSession.Commands.Redo(), allowEcho: true);
+        _shortcuts.Register(AppActions.Undo, Undo, allowEcho: true);
+        _shortcuts.Register(AppActions.Redo, Redo, allowEcho: true);
         _shortcuts.Register(
             AppActions.SelectionObject,
             () => SetSelectionMode(SelectionMode.Object)
@@ -92,16 +92,20 @@ public partial class App : Node
         _shortcuts.Register(AppActions.SelectionFace, () => SetSelectionMode(SelectionMode.Face));
     }
 
-    // For intercepting and dispatching global shortcut keys
+    // Dispatch global shortcuts before offering key input to the active tool.
     public override void _Input(InputEvent @event)
     {
         // Text fields keep their own editing shortcuts.
-        if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit)
+        Control? focus = GetViewport().GuiGetFocusOwner();
+        if (focus is LineEdit or TextEdit)
         {
             return;
         }
 
-        if (_shortcuts.TryDispatch(@event))
+        if (
+            _shortcuts.TryDispatch(@event)
+            || (@event is InputEventKey key && _activeTool?.TryHandleAppKeyInput(key, focus) == true)
+        )
         {
             GetViewport().SetInputAsHandled();
         }
@@ -267,6 +271,24 @@ public partial class App : Node
         );
     }
 
+    private void Undo()
+    {
+        if (CurrentSession.Commands.CanUndo)
+        {
+            (_activeTool as TransformTool)?.CancelTransform();
+            CurrentSession.Commands.Undo();
+        }
+    }
+
+    private void Redo()
+    {
+        if (CurrentSession.Commands.CanRedo)
+        {
+            (_activeTool as TransformTool)?.CancelTransform();
+            CurrentSession.Commands.Redo();
+        }
+    }
+
     private void OnQuitRequested()
     {
         GetTree().Quit();
@@ -308,14 +330,16 @@ public partial class App : Node
 
     private ToolRegistry CreateToolRegistry()
     {
-        Document document = CurrentDocument;
-        CommandStack commands = CurrentSession.Commands;
-        SelectionState selection = CurrentSession.Selection;
+        Session session = CurrentSession;
+        Document document = session.Document;
+        CommandStack commands = session.Commands;
+        SelectionState selection = session.Selection;
         PickingService picking = _documentSceneSynchronizer.Picking;
         EditorVisualService editorVisuals = _editorVisuals;
 
         ToolRegistry registry = new();
         registry.Register(() => new PrimitiveTool(document, commands, picking, editorVisuals));
+        registry.Register(() => new MergeVerticesTool(session, picking, editorVisuals));
         registry.Register(() =>
             new TransformTool(document, commands, selection, picking, editorVisuals)
         );

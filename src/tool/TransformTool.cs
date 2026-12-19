@@ -122,7 +122,7 @@ class TransformTool : ToolBase
         _editorVisuals?.ClearComponentHighlights();
     }
 
-    protected override void OnInputReceived(ViewportInputEvent @event)
+    protected override void OnViewportInputReceived(ViewportInputEvent @event)
     {
         if (TrySetMode(@event.InputEvent))
         {
@@ -139,30 +139,7 @@ class TransformTool : ToolBase
             return;
         }
 
-        if (@event.InputEvent is InputEventMouseMotion)
-        {
-            _activeBehavior.UpdateHover(@event.Ray, @event.ComponentPick);
-            return;
-        }
-
-        if (
-            @event.Ray is not { } ray
-            || @event.InputEvent
-                is not InputEventMouseButton
-                {
-                    ButtonIndex: MouseButton.Left,
-                    Pressed: true,
-                } button
-        )
-        {
-            return;
-        }
-
-        _activeBehavior.HandleSelectionClick(
-            ray,
-            @event.ComponentPick,
-            button.ShiftPressed
-        );
+        _activeBehavior.HandleSelectionInput(@event);
     }
 
     private bool TrySetMode(InputEvent @event)
@@ -274,6 +251,8 @@ class TransformTool : ToolBase
             RefreshGizmo();
         }
     }
+
+    internal void CancelTransform() => _activeBehavior.CancelTransform();
 
     private void OnTransformBegin(Transform3D pivotTransform)
     {

@@ -17,7 +17,7 @@
 
 - [ ] Delete Vertex
   - Deletes that vertex, all of its outgoing edges, and all faces that rely on those edges.
-- [ ] Merge Vertex
+- [x] Merge Vertex
   - Must be performed on same Mesh (avoids non-manifoldness)
   - Settings:
     - Merge at: First/Last/Centroid

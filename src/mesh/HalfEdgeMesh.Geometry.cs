@@ -7,6 +7,10 @@ internal sealed unsafe partial class HalfEdgeMesh
 {
     public int VertexCount => _vertices.Count;
 
+    public VertexID GetVertexAt(int index) => _vertices.HandleAt(index);
+
+    public bool IsVertexIsolated(VertexID vertex) => !_vertices.Get(vertex)->Outgoing.IsValid;
+
     public Vector3 GetVertexCentroid()
     {
         if (_vertices.IsEmpty)

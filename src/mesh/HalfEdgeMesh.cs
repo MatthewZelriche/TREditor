@@ -52,6 +52,14 @@ internal sealed unsafe partial class HalfEdgeMesh : IDisposable
         *current = position;
     }
 
+    // For temporary vertex changes that have not necessarily been committed yet
+    internal void SetVertexPositionPreview(VertexID vertex, Vector3 position)
+    {
+        Vector3* current = GetPosition(vertex);
+        Debug.Assert(current is not null && !_isRecording);
+        *current = position;
+    }
+
     public (VertexID First, VertexID Second) GetVertices(MeshEdge edge)
     {
         if (!edge.BelongsTo(this))

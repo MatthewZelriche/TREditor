@@ -64,6 +64,9 @@ public partial class Document
         return Meshes[id].Mesh;
     }
 
+    internal HalfEdgeMesh? FindMesh(Guid id) =>
+        Meshes.TryGetValue(id, out DocumentMesh mesh) ? mesh.Mesh : null;
+
     public Transform3D GetMeshTransform(Guid id)
     {
         return Meshes[id].Transform;

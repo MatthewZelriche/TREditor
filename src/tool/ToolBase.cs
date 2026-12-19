@@ -10,12 +10,12 @@ public abstract class ToolBase
     internal void Activate(MainViewportArea mainViewportArea)
     {
         OnActivate();
-        mainViewportArea.InputReceived += OnInputReceived;
+        mainViewportArea.InputReceived += OnViewportInputReceived;
     }
 
     internal void Deactivate(MainViewportArea mainViewportArea)
     {
-        mainViewportArea.InputReceived -= OnInputReceived;
+        mainViewportArea.InputReceived -= OnViewportInputReceived;
         OnDeactivate();
     }
 
@@ -23,7 +23,10 @@ public abstract class ToolBase
 
     protected virtual void OnDeactivate() { }
 
-    protected abstract void OnInputReceived(ViewportInputEvent @event);
+    protected abstract void OnViewportInputReceived(ViewportInputEvent @event);
+
+    // Returns true when the tool consumes a key event from App's input handler.
+    internal virtual bool TryHandleAppKeyInput(InputEventKey key, Control? focus) => false;
 
     public virtual Control? CreateSettingsPanel()
     {

@@ -37,10 +37,7 @@ class PickingService : IDisposable
 
         _pickingRoot = new Node3D { Name = "Picking" };
         worldRoot.AddChild(_pickingRoot);
-        _apertureCast = new ScreenSpaceApertureCast3D(
-            worldRoot,
-            PickingCollisionLayer
-        );
+        _apertureCast = new ScreenSpaceApertureCast3D(worldRoot, PickingCollisionLayer);
     }
 
     public void Dispose()
@@ -107,13 +104,7 @@ class PickingService : IDisposable
             return null;
         }
 
-        return new ObjectHitResult(
-            meshId,
-            hit.Position,
-            hit.Normal,
-            hit.Distance,
-            hit.FaceIndex
-        );
+        return new ObjectHitResult(meshId, hit.Position, hit.Normal, hit.Distance, hit.FaceIndex);
     }
 
     public ComponentHitResult? PickComponent(ComponentPickQuery query, SelectionMode mode)
@@ -138,49 +129,77 @@ class PickingService : IDisposable
             return null;
         }
 
-        float radiusPixels = ComponentSelectionMetrics.GetPickRadiusPixels(
-            SelectionMode.Vertex
-        );
-
-        if (
-            PickComponentFace(query, radiusPixels, out Guid meshId, out FaceID face)
-            is not { } entry
-        )
-        {
-            return null;
-        }
+        float radiusPixels = ComponentSelectionMetrics.GetPickRadiusPixels(SelectionMode.Vertex);
 
         ComponentHitResult? closest = null;
         float closestScreenDistanceSquared = float.PositiveInfinity;
-        foreach (HalfEdgeID halfEdge in entry.Mesh.HalfEdges(face))
+        if (PickComponentFace(query, radiusPixels, out Guid meshId, out FaceID face) is { } entry)
         {
-            VertexID vertex = entry.Mesh.GetOrigin(halfEdge);
-            Vector3 center = entry.Transform * entry.Mesh.GetVertexPosition(vertex);
+            foreach (HalfEdgeID halfEdge in entry.Mesh.HalfEdges(face))
+            {
+                ConsiderVertex(
+                    meshId,
+                    entry,
+                    entry.Mesh.GetOrigin(halfEdge),
+                    checkOcclusion: false
+                );
+            }
+        }
+        else
+        {
+            // For selection of isolated vertices
+            foreach ((Guid id, PickingEntry candidate) in _entries)
+            {
+                foreach (VertexID vertex in candidate.IsolatedVertices)
+                {
+                    ConsiderVertex(id, candidate, vertex, checkOcclusion: true);
+                }
+            }
+        }
+
+        return closest;
+
+        void ConsiderVertex(Guid id, PickingEntry candidate, VertexID vertex, bool checkOcclusion)
+        {
+            Vector3 center = candidate.Transform * candidate.Mesh.GetVertexPosition(vertex);
             if (query.Camera.IsPositionBehind(center))
             {
-                continue;
+                return;
             }
 
-            float screenDistanceSquared = query
-                .Camera.UnprojectPosition(center)
-                .DistanceSquaredTo(query.ScreenPosition);
+            Vector2 screen = query.Camera.UnprojectPosition(center);
+            float screenDistanceSquared = screen.DistanceSquaredTo(query.ScreenPosition);
             if (screenDistanceSquared > radiusPixels * radiusPixels)
             {
-                continue;
+                return;
             }
 
-            float distance = Mathf.Max(
-                0f,
-                direction.Dot(center - query.Ray.Origin)
-            );
-            if (!IsBetterCandidate(
+            float distance = Mathf.Max(0f, direction.Dot(center - query.Ray.Origin));
+            if (
+                !IsBetterCandidate(
                     screenDistanceSquared,
                     distance,
                     closestScreenDistanceSquared,
                     closest
-                ))
+                )
+            )
             {
-                continue;
+                return;
+            }
+            if (checkOcclusion)
+            {
+                Ray visibilityRay = new(
+                    query.Camera.ProjectRayOrigin(screen),
+                    query.Camera.ProjectRayNormal(screen)
+                );
+                if (
+                    _apertureCast.CastRay(visibilityRay) is { } hit
+                    && hit.Distance < center.DistanceTo(visibilityRay.Origin)
+                    && !hit.Position.IsEqualApprox(center)
+                )
+                {
+                    return;
+                }
             }
 
             Vector3 position = query.Ray.Origin + direction * distance;
@@ -189,17 +208,9 @@ class PickingService : IDisposable
             {
                 normal = -direction;
             }
-            closest = new ComponentHitResult(
-                meshId,
-                vertex.Value,
-                position,
-                normal,
-                distance
-            );
+            closest = new ComponentHitResult(id, vertex.Value, position, normal, distance);
             closestScreenDistanceSquared = screenDistanceSquared;
         }
-
-        return closest;
     }
 
     public ComponentHitResult? PickEdge(ComponentPickQuery query)
@@ -209,9 +220,7 @@ class PickingService : IDisposable
             return null;
         }
 
-        float radiusPixels = ComponentSelectionMetrics.GetPickRadiusPixels(
-            SelectionMode.Edge
-        );
+        float radiusPixels = ComponentSelectionMetrics.GetPickRadiusPixels(SelectionMode.Edge);
 
         if (
             PickComponentFace(query, radiusPixels, out Guid meshId, out FaceID face)
@@ -229,10 +238,7 @@ class PickingService : IDisposable
             (VertexID firstVertex, VertexID secondVertex) = entry.Mesh.GetVertices(edge);
             Vector3 first = entry.Transform * entry.Mesh.GetVertexPosition(firstVertex);
             Vector3 second = entry.Transform * entry.Mesh.GetVertexPosition(secondVertex);
-            if (
-                query.Camera.IsPositionBehind(first)
-                || query.Camera.IsPositionBehind(second)
-            )
+            if (query.Camera.IsPositionBehind(first) || query.Camera.IsPositionBehind(second))
             {
                 continue;
             }
@@ -252,25 +258,27 @@ class PickingService : IDisposable
                 continue;
             }
 
-            RaySegmentClosestPoints? closestPointsResult =
-                RayGeometry.ClosestRaySegment(query.Ray, first, second);
+            RaySegmentClosestPoints? closestPointsResult = RayGeometry.ClosestRaySegment(
+                query.Ray,
+                first,
+                second
+            );
             Debug.Assert(closestPointsResult.HasValue);
-            RaySegmentClosestPoints closestPoints =
-                closestPointsResult.GetValueOrDefault();
+            RaySegmentClosestPoints closestPoints = closestPointsResult.GetValueOrDefault();
             float distance = closestPoints.RayDistance;
-            if (!IsBetterCandidate(
+            if (
+                !IsBetterCandidate(
                     screenDistanceSquared,
                     distance,
                     closestScreenDistanceSquared,
                     closest
-                ))
+                )
+            )
             {
                 continue;
             }
 
-            Vector3 normal = (
-                closestPoints.RayPoint - closestPoints.SegmentPoint
-            ).Normalized();
+            Vector3 normal = (closestPoints.RayPoint - closestPoints.SegmentPoint).Normalized();
             if (normal.IsZeroApprox())
             {
                 normal = -direction;
@@ -366,6 +374,7 @@ class PickingService : IDisposable
         public Transform3D Transform => Body.GlobalTransform;
         public HalfEdgeMesh Mesh { get; private set; }
         public ulong[] FaceIds { get; private set; } = [];
+        public List<VertexID> IsolatedVertices { get; } = [];
 
         public PickingEntry(Guid id, Node3D pickingRoot, Transform3D transform, HalfEdgeMesh mesh)
         {
@@ -387,6 +396,15 @@ class PickingService : IDisposable
         {
             Mesh = mesh;
             FaceIds = triangulated.TriangleFaceIds;
+            IsolatedVertices.Clear();
+            for (int index = 0; index < mesh.VertexCount; index++)
+            {
+                VertexID vertex = mesh.GetVertexAt(index);
+                if (mesh.IsVertexIsolated(vertex))
+                {
+                    IsolatedVertices.Add(vertex);
+                }
+            }
         }
 
         public void Dispose()

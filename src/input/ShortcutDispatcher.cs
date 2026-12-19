@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using Godot;
 
-// Maps InputMap actions to handlers and runs the handler of the action an event triggers.
+// Dispatches global, tool-agnostic InputMap actions to their registered handlers.
 public sealed class ShortcutDispatcher
 {
     private readonly List<(StringName ActionId, Action Handler, bool AllowEcho)> _shortcuts = [];

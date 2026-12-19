@@ -828,7 +828,7 @@ public sealed partial class TransformToolTest
 
         public void ReceiveInput(ViewportInputEvent @event)
         {
-            base.OnInputReceived(@event);
+            base.OnViewportInputReceived(@event);
         }
     }
 

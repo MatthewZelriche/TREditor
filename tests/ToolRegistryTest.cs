@@ -73,7 +73,7 @@ public sealed class ToolRegistryTest
         public override string Name => "Object";
         public override SelectionMode SupportedModes => SelectionMode.Object;
 
-        protected override void OnInputReceived(ViewportInputEvent @event) { }
+        protected override void OnViewportInputReceived(ViewportInputEvent @event) { }
     }
 
     private sealed class AllModesTool : ToolBase
@@ -81,7 +81,7 @@ public sealed class ToolRegistryTest
         public override string Name => "All modes";
         public override SelectionMode SupportedModes => AllSelectionModes;
 
-        protected override void OnInputReceived(ViewportInputEvent @event) { }
+        protected override void OnViewportInputReceived(ViewportInputEvent @event) { }
     }
 
     private sealed class UnregisteredTool : ToolBase
@@ -89,7 +89,7 @@ public sealed class ToolRegistryTest
         public override string Name => "Unregistered";
         public override SelectionMode SupportedModes => SelectionMode.Object;
 
-        protected override void OnInputReceived(ViewportInputEvent @event) { }
+        protected override void OnViewportInputReceived(ViewportInputEvent @event) { }
     }
 
     private static ToolRegistry CreateRegistry()

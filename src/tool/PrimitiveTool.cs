@@ -79,7 +79,7 @@ class PrimitiveTool : ToolBase
         ResetCreation();
     }
 
-    protected override void OnInputReceived(ViewportInputEvent @event)
+    protected override void OnViewportInputReceived(ViewportInputEvent @event)
     {
         if (@event.InputEvent is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
         {

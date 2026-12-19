@@ -135,7 +135,7 @@ public sealed partial class PrimitiveToolTest
 
         public void ReceiveInput(ViewportInputEvent @event)
         {
-            base.OnInputReceived(@event);
+            base.OnViewportInputReceived(@event);
         }
     }
 
