@@ -163,8 +163,18 @@ void fragment() {
 
 	vec3 relative_position = mix(near_relative, far_relative, intersection);
 	vec3 view_position = mix(near_view, far_view, intersection);
+	// Bias only the depth test so the grid lines stay on the plane. In reversed Z, larger
+	// depth values are closer to the camera.
+	view_position.z *= 1.0 - 0.00001;
 	vec4 clip_position = PROJECTION_MATRIX * vec4(view_position, 1.0);
-	DEPTH = clip_position.z / clip_position.w;
+
+	// Use the projected plane's depth slope to allow for subpixel rasterization error.
+	vec3 view_normal = vec3(camera_basis[0].y, camera_basis[1].y, camera_basis[2].y);
+	vec4 view_plane = vec4(view_normal, CAMERA_POSITION_WORLD.y - plane_height);
+	vec4 clip_plane = view_plane * INV_PROJECTION_MATRIX;
+	vec2 depth_per_pixel = abs(clip_plane.xy / clip_plane.z) * (2.0 / VIEWPORT_SIZE);
+	float slope_bias = max(depth_per_pixel.x, depth_per_pixel.y) / 256.0;
+	DEPTH = min(clip_position.z / clip_position.w + slope_bias, 1.0);
 
 	float safe_grid_scale = max(grid_scale, 0.000001);
 	float divisions = max(2.0, floor(major_grid_divisions + 0.5));
