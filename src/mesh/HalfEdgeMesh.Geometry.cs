@@ -6,6 +6,7 @@ namespace TREditor.Mesh;
 internal sealed unsafe partial class HalfEdgeMesh
 {
     public int VertexCount => _vertices.Count;
+    public int FaceCount => _faces.Count;
 
     public VertexID GetVertexAt(int index) => _vertices.HandleAt(index);
 
