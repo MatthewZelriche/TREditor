@@ -14,6 +14,17 @@ sealed class DocumentSceneSynchronizer : IDisposable
 
     public PickingService Picking => _picking;
 
+    public void ShowGeometryPreview(Guid id, HalfEdgeMesh mesh) =>
+        _renderer.UpdateGeometry(id, mesh.Triangulate());
+
+    public void ClearGeometryPreview(Guid id)
+    {
+        if (_document.FindMesh(id) is { } mesh)
+        {
+            _renderer.UpdateGeometry(id, mesh.Triangulate());
+        }
+    }
+
     public DocumentSceneSynchronizer(Node3D worldRoot, Document document)
     {
         ArgumentNullException.ThrowIfNull(worldRoot);

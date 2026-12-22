@@ -145,41 +145,6 @@ internal sealed unsafe partial class HalfEdgeMesh
         return false;
     }
 
-    private void SplitFace(FaceID face, HalfEdgeID first, HalfEdgeID second)
-    {
-        HalfEdge firstCorner = *_halfEdges.Get(first);
-        HalfEdge secondCorner = *_halfEdges.Get(second);
-        Debug.Assert(!FindHalfEdge(firstCorner.Origin, secondCorner.Origin).IsValid);
-
-        FaceID newFace = _faces.Add(new Face { Boundary = second });
-        HalfEdgeID firstToSecond = _halfEdges.Add();
-        HalfEdgeID secondToFirst = _halfEdges.Add(new HalfEdge
-        {
-            Origin = secondCorner.Origin,
-            Twin = firstToSecond,
-            Face = face,
-            UV = secondCorner.UV,
-        });
-        *_halfEdges.GetMutable(firstToSecond) = new HalfEdge
-        {
-            Origin = firstCorner.Origin,
-            Twin = secondToFirst,
-            Face = newFace,
-            UV = firstCorner.UV,
-        };
-
-        for (HalfEdgeID corner = second; corner != first; corner = _halfEdges.Get(corner)->Next)
-        {
-            _halfEdges.GetMutable(corner)->Face = newFace;
-        }
-
-        LinkHalfEdges(firstCorner.Previous, firstToSecond);
-        LinkHalfEdges(firstToSecond, second);
-        LinkHalfEdges(secondCorner.Previous, secondToFirst);
-        LinkHalfEdges(secondToFirst, first);
-        _faces.GetMutable(face)->Boundary = first;
-    }
-
     // Contract the edge into its origin, retaining surviving face and half-edge handles.
     private void CollapseEdgeIntoOrigin(HalfEdgeID targetToSource)
     {

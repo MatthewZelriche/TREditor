@@ -218,6 +218,20 @@ internal sealed unsafe class SlotMap<TTag, T> : IDisposable
         return _rows.AsReadOnlySpan();
     }
 
+    internal void CopyTo(SlotMap<TTag, T> destination)
+    {
+        Debug.Assert(!_isRecording && destination._slotCount == 0 && !destination._isRecording);
+        destination.Reserve(_slotCount);
+        foreach (T row in _rows.AsReadOnlySpan())
+        {
+            destination._rows.Add(row);
+        }
+        Array.Copy(_denseToSparse, destination._denseToSparse, Count);
+        Array.Copy(_sparseToDense, destination._sparseToDense, _slotCount);
+        destination._slotCount = _slotCount;
+        destination._freeHead = _freeHead;
+    }
+
     // Warning: Very expensive memory wise when called during a recording
     public Span<T> AsSpanMutable()
     {

@@ -871,7 +871,9 @@ internal sealed class EdgeTransformBehavior : EdgeAlignedTransformBehavior
             : firstNormal;
     }
 
-    public override void RefreshVisuals()
+    public override void RefreshVisuals() => RefreshVisuals(null);
+
+    internal void RefreshVisuals(IReadOnlyDictionary<Guid, HalfEdgeMesh>? previewMeshes)
     {
         if (EditorVisuals is null)
         {
@@ -881,15 +883,16 @@ internal sealed class EdgeTransformBehavior : EdgeAlignedTransformBehavior
         List<EdgeHighlightVisual> highlights = [];
         foreach ((Guid meshId, DocumentMesh documentMesh) in Document.GetMeshes())
         {
-            foreach (MeshEdge edge in documentMesh.Mesh.Edges())
+            HalfEdgeMesh mesh = previewMeshes?.GetValueOrDefault(meshId) ?? documentMesh.Mesh;
+            foreach (MeshEdge edge in mesh.Edges())
             {
-                (VertexID first, VertexID second) = documentMesh.Mesh.GetVertices(edge);
+                (VertexID first, VertexID second) = mesh.GetVertices(edge);
                 highlights.Add(
                     new EdgeHighlightVisual(
                         meshId,
                         edge.Id,
-                        documentMesh.Transform * documentMesh.Mesh.GetVertexPosition(first),
-                        documentMesh.Transform * documentMesh.Mesh.GetVertexPosition(second),
+                        documentMesh.Transform * mesh.GetVertexPosition(first),
+                        documentMesh.Transform * mesh.GetVertexPosition(second),
                         IsActive(meshId, edge.Id)
                     )
                 );

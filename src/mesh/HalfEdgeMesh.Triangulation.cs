@@ -72,32 +72,8 @@ internal sealed unsafe partial class HalfEdgeMesh
         Debug.Assert(buffers.Corners.Count == 0 || buffers.Corners.Count >= 3);
 
         Span<Corner> faceCorners = buffers.Corners.AsSpan();
-        Vector3 normal = CalculateNormal(faceCorners);
-        if (normal.IsZeroApprox())
-        {
-            return;
-        }
-
-        Project(faceCorners, normal);
-        double area = SignedArea(faceCorners);
-        double epsilon = AreaEpsilon(faceCorners);
-        if (Math.Abs(area) <= epsilon)
-        {
-            return;
-        }
-
-        double orientation = area > 0d ? 1d : -1d;
-        bool convex = IsConvex(faceCorners, orientation, epsilon);
-        if (
-            !convex
-            && !TriangulateConcave(
-                faceCorners,
-                orientation,
-                epsilon,
-                ref buffers.Polygon,
-                ref buffers.Triangles
-            )
-        )
+        if (!TryTriangulateCorners(faceCorners, ref buffers.Polygon, ref buffers.Triangles,
+            out Vector3 normal, out bool convexFan))
         {
             return;
         }
@@ -110,10 +86,46 @@ internal sealed unsafe partial class HalfEdgeMesh
             ref buffers.TriangleFaceIds,
             faceCorners,
             normal,
-            convex,
+            convexFan,
             buffers.Triangles.AsReadOnlySpan(),
             face.Value
         );
+    }
+
+    private static bool TryTriangulateCorners(
+        Span<Corner> faceCorners, ref PooledList<int> polygon, ref PooledList<int> triangles,
+        out Vector3 normal, out bool convexFan
+    )
+    {
+        convexFan = false;
+        normal = CalculateNormal(faceCorners);
+        if (normal.IsZeroApprox())
+        {
+            return false;
+        }
+
+        Project(faceCorners, normal);
+        double area = SignedArea(faceCorners);
+        double epsilon = AreaEpsilon(faceCorners);
+        if (Math.Abs(area) <= epsilon)
+        {
+            return false;
+        }
+
+        double orientation = area > 0d ? 1d : -1d;
+        convexFan = IsConvex(faceCorners, orientation, epsilon);
+        // Support cuts can leave collinear corners on a convex face.
+        for (int index = 1; convexFan && index + 1 < faceCorners.Length; index++)
+        {
+            convexFan = GeometryMath.HasPositiveArea(
+                faceCorners[0].Projected,
+                faceCorners[index].Projected,
+                faceCorners[index + 1].Projected,
+                orientation,
+                epsilon
+            );
+        }
+        return convexFan || TriangulateConcave(faceCorners, orientation, epsilon, ref polygon, ref triangles);
     }
 
     private static TriangulationBuffers CreateTriangulationBuffers(
@@ -177,11 +189,12 @@ internal sealed unsafe partial class HalfEdgeMesh
     private static double SignedArea(ReadOnlySpan<Corner> corners)
     {
         double area = 0d;
-        for (int index = 0; index < corners.Length; index++)
+        for (int index = 1; index + 1 < corners.Length; index++)
         {
             area += GeometryMath.Cross(
+                corners[0].Projected,
                 corners[index].Projected,
-                corners[(index + 1) % corners.Length].Projected
+                corners[index + 1].Projected
             );
         }
         return area;
@@ -189,13 +202,12 @@ internal sealed unsafe partial class HalfEdgeMesh
 
     private static double AreaEpsilon(ReadOnlySpan<Corner> corners)
     {
-        double extent = 1d;
+        double extent = 0d;
         foreach (Corner corner in corners)
         {
-            extent = Math.Max(extent, Math.Abs((double)corner.Projected.X));
-            extent = Math.Max(extent, Math.Abs((double)corner.Projected.Y));
+            extent = Math.Max(extent, corner.Projected.DistanceSquaredTo(corners[0].Projected));
         }
-        return extent * extent * 1e-12;
+        return extent * 1e-12;
     }
 
     private static bool IsConvex(ReadOnlySpan<Corner> corners, double orientation, double epsilon)
@@ -239,7 +251,7 @@ internal sealed unsafe partial class HalfEdgeMesh
                 Vector2 a = corners[previous].Projected;
                 Vector2 b = corners[current].Projected;
                 Vector2 c = corners[next].Projected;
-                if (GeometryMath.Cross(a, b, c) * orientation <= epsilon)
+                if (!GeometryMath.HasPositiveArea(a, b, c, orientation, epsilon))
                 {
                     continue;
                 }
@@ -285,6 +297,18 @@ internal sealed unsafe partial class HalfEdgeMesh
             }
         }
 
+        if (
+            !GeometryMath.HasPositiveArea(
+                corners[polygon[0]].Projected,
+                corners[polygon[1]].Projected,
+                corners[polygon[2]].Projected,
+                orientation,
+                epsilon
+            )
+        )
+        {
+            return false;
+        }
         triangles.Add(polygon[0]);
         triangles.Add(polygon[1]);
         triangles.Add(polygon[2]);

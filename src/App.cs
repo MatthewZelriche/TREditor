@@ -340,6 +340,7 @@ public partial class App : Node
         ToolRegistry registry = new();
         registry.Register(() => new PrimitiveTool(document, commands, picking, editorVisuals));
         registry.Register(() => new MergeVerticesTool(session, picking, editorVisuals));
+        registry.Register(() => new BevelTool(session, _documentSceneSynchronizer, editorVisuals));
         registry.Register(() => new FlipNormalsTool(session, picking));
         registry.Register(() =>
             new TransformTool(document, commands, selection, picking, editorVisuals)

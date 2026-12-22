@@ -1,0 +1,686 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using GdUnit4;
+using Godot;
+using TREditor.Mesh;
+using static GdUnit4.Assertions;
+
+namespace TREditor.Tests;
+
+[TestSuite]
+public sealed class BevelTest
+{
+    [TestCase]
+    public void KeepsOuterRailsAtTheRequestedWorldDistanceForEveryShape()
+    {
+        using HalfEdgeMesh original = CreateBox();
+        MeshEdge selected = FindEdge(original, 0, 1);
+        var (first, second) = original.GetVertices(selected);
+        Vector3 crease = original.GetVertexPosition(first);
+        Basis basis = Basis.FromScale(new Vector3(1, 2, 3));
+        Vector3 outerY = crease + new Vector3(0, 0.5f, 0);
+        Vector3 outerZ = crease + new Vector3(0, 0, 1f / 3f);
+
+        foreach (float shape in new[] { 0f, 0.5f, 1f })
+        {
+            using HalfEdgeMesh mesh = original.Copy();
+            using MeshRecording recording = mesh.BeginRecording();
+            AssertThat(mesh.BevelEdges([selected.Id], basis, new(2, shape, 1))).IsNull();
+            AssertThat(mesh.FindTopologyError()).IsNull();
+            AssertThat(mesh.VertexCount).IsEqual(16);
+            AssertThat(mesh.FaceCount).IsEqual(10);
+
+            MeshEdge retained = mesh.GetEdge(new HalfEdgeID(selected.Id));
+            AssertThat(mesh.GetVertices(retained).Equals((first, second))).IsTrue();
+            Vector3 expectedCenter = outerY.Lerp(outerZ, 0.5f).Lerp(crease, shape);
+            AssertThat(mesh.GetVertexPosition(first).IsEqualApprox(expectedCenter)).IsTrue();
+            Vector3[] positions = Enumerable
+                .Range(8, 8)
+                .Select(index => mesh.GetVertexPosition(mesh.GetVertexAt(index)))
+                .ToArray();
+            AssertThat(positions.Any(position => position.IsEqualApprox(outerY))).IsTrue();
+            AssertThat(positions.Any(position => position.IsEqualApprox(outerZ))).IsTrue();
+            AssertThat(mesh.Triangulate().TriangleFaceIds.Distinct().Count()).IsEqual(10);
+        }
+    }
+
+    [TestCase]
+    public void OppositeEdgesShareAValidFaceUntilTheirBevelsOverlap()
+    {
+        using HalfEdgeMesh mesh = CreateBox();
+        ulong[] opposite = [FindEdge(mesh, 0, 1).Id, FindEdge(mesh, 4, 5).Id];
+        byte[] original = mesh.Serialize();
+        AssertThat(mesh.FindBevelWidthLimit(opposite, Basis.Identity, out float limit)).IsNull();
+        AssertThat(limit is > 0.99f and < 1f).IsTrue();
+        AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
+        using (mesh.BeginRecording())
+        {
+            AssertThat(mesh.BevelEdges(opposite, Basis.Identity, new(2, 0.5f, limit))).IsNull();
+            AssertThat(mesh.FaceCount).IsEqual(14);
+            AssertThat(mesh.FindTopologyError()).IsNull();
+        }
+        using (mesh.BeginRecording())
+        {
+            AssertThat(mesh.BevelEdges(opposite, Basis.Identity, new(2, 0.5f, 1.25f)))
+                .Contains("Reduce Width");
+        }
+        AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
+
+        using (mesh.BeginRecording())
+        {
+            ulong[] branch = [.. opposite, FindEdge(mesh, 0, 4).Id, FindEdge(mesh, 0, 3).Id];
+            AssertThat(mesh.BevelEdges(branch, Basis.Identity, BevelOptions.Default)).IsNull();
+            AssertValidBevel(mesh);
+        }
+        AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
+    }
+
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(32)]
+    public void CubeJunctionsKeepTheirGridAndAnchorsDuringTheShapeSweep(int steps)
+    {
+        using HalfEdgeMesh original = CreateBox();
+        ulong[] edges = EdgeIds(original);
+        AssertThat(original.FindBevelWidthLimit(edges, Basis.Identity, out float limit)).IsNull();
+        AssertThat(limit is > 0.99f and < 1f).IsTrue();
+
+        const float width = 0.25f;
+        Vector3 corner = original.GetVertexPosition(new VertexID(0));
+        Vector3[] anchors =
+        [
+            corner + new Vector3(width, width, 0),
+            corner + new Vector3(width, 0, width),
+            corner + new Vector3(0, width, width),
+        ];
+        (ulong, VertexID, VertexID)[]? topology = null;
+        byte[]? sharp = null;
+        foreach (float shape in new[] { 1f, 0.75f, 0.5f, 0.25f, 0f, 1f })
+        {
+            using HalfEdgeMesh mesh = original.Copy();
+            using MeshRecording recording = mesh.BeginRecording();
+            ulong[] selection = sharp is null ? edges : edges.Reverse().ToArray();
+            AssertThat(mesh.BevelEdges(selection, Basis.Identity, new(steps, shape, width))).IsNull();
+            AssertValidBevel(mesh);
+            AssertThat(mesh.FaceCount).IsEqual(6 + 24 * steps + 24 * steps * steps);
+            AssertThat(edges.All(id => mesh.GetEdge(new HalfEdgeID(id)).Id == id)).IsTrue();
+            foreach (MeshEdge edge in mesh.Edges())
+            {
+                AssertThat(mesh.GetFace(edge.First).IsValid && mesh.GetFace(edge.Second).IsValid).IsTrue();
+            }
+            var signature = EdgeSignature(mesh);
+            topology ??= signature;
+            AssertThat(signature.SequenceEqual(topology)).IsTrue();
+            foreach (Vector3 anchor in anchors)
+            {
+                FindVertex(mesh, anchor);
+            }
+
+            var patch = Faces(mesh).Where(face => FacePositions(mesh, face)
+                .All(point => (point - corner).Abs() is var delta && delta[(int)delta.MaxAxisIndex()] <= width + 0.00001f))
+                .ToArray();
+            AssertThat(patch.Length).IsEqual(3 * steps * steps);
+            foreach (FaceID face in patch)
+            {
+                Vector3[] points = FacePositions(mesh, face);
+                AssertThat(points.Length).IsEqual(4);
+                if (shape == 0f)
+                {
+                    AssertThat(points.All(point => Mathf.IsEqualApprox((point - corner).Dot(Vector3.One), 2 * width)))
+                        .IsTrue();
+                }
+                if (shape == 1f)
+                {
+                    AssertThat(points.All(point => (point - corner).Abs() is var delta
+                        && Mathf.IsZeroApprox(delta[(int)delta.MinAxisIndex()])))
+                        .IsTrue();
+                }
+            }
+            int centerDegree = 0;
+            foreach (HalfEdgeID _ in mesh.HalfEdges(new VertexID(0)))
+            {
+                centerDegree++;
+            }
+            AssertThat(centerDegree).IsEqual(3);
+            recording.Commit();
+            if (shape == 1f)
+            {
+                for (int index = 0; index < mesh.VertexCount; index++)
+                {
+                    Vector3 p = mesh.GetVertexPosition(mesh.GetVertexAt(index)).Abs();
+                    AssertThat(Mathf.IsEqualApprox(p[(int)p.MaxAxisIndex()], 1f)).IsTrue();
+                }
+                sharp ??= mesh.Serialize();
+                AssertThat(mesh.Serialize().SequenceEqual(sharp)).IsTrue();
+            }
+            if (shape == 0.5f && steps == 2)
+            {
+                byte[] data = mesh.Serialize();
+                using HalfEdgeMesh restored = HalfEdgeMesh.Deserialize(data);
+                AssertThat(restored.Serialize().SequenceEqual(data)).IsTrue();
+                AssertValidBevel(restored);
+            }
+        }
+
+        byte[] before = original.Serialize();
+        using (MeshRecording recording = original.BeginRecording())
+        {
+            AssertThat(original.BevelEdges(edges, Basis.Identity, new(steps, 0.5f, 1f))).IsNotNull();
+            recording.Commit();
+            AssertThat(original.Serialize().SequenceEqual(before)).IsTrue();
+        }
+    }
+
+    [TestCase(false, false, 3)]
+    [TestCase(false, true, 2)]
+    [TestCase(true, true, 1)]
+    [TestCase(true, true, 32)]
+    public void BevelsAsymmetricFansWithSelectedAndUnselectedSpokes(bool open, bool gaps, int steps)
+    {
+        int valence = gaps ? 7 : 6;
+        using HalfEdgeMesh original = CreateFan(open, valence);
+        ulong[] selection = (gaps ? new[] { 2, 3, 5 } : Enumerable.Range(1, valence))
+            .Select(index => FindEdge(original, 0, (ulong)index).Id).ToArray();
+        MeshEdge originalEdge = original.GetEdge(new HalfEdgeID(selection[0]));
+        float firstUV = original.Triangulate(original.GetFace(originalEdge.First)).UVs[0].Y;
+        float secondUV = original.Triangulate(original.GetFace(originalEdge.Second)).UVs[0].Y;
+        AssertThat(firstUV != secondUV).IsTrue();
+        Basis basis = Basis.FromScale(new Vector3(1.4f, 0.7f, 1.8f));
+        AssertThat(original.FindBevelWidthLimit(selection, basis, out float limit)).IsNull();
+        (ulong, VertexID, VertexID)[]? topology = null;
+        foreach (float shape in new[] { 0f, 0.32f, 0.74f, 1f })
+        {
+            using HalfEdgeMesh mesh = original.Copy();
+            using MeshRecording recording = mesh.BeginRecording();
+            AssertThat(mesh.BevelEdges(selection, basis, new(steps, shape, limit * 0.35f))).IsNull();
+            AssertValidBevel(mesh);
+            MeshEdge centerline = mesh.GetEdge(originalEdge.First);
+            AssertThat(mesh.Triangulate(mesh.GetFace(centerline.First)).UVs.All(uv => Mathf.IsEqualApprox(uv.Y, firstUV)))
+                .IsTrue();
+            AssertThat(mesh.Triangulate(mesh.GetFace(centerline.Second)).UVs.All(uv => Mathf.IsEqualApprox(uv.Y, secondUV)))
+                .IsTrue();
+            var signature = EdgeSignature(mesh);
+            topology ??= signature;
+            AssertThat(signature.SequenceEqual(topology)).IsTrue();
+            if (open)
+            {
+                AssertThat(mesh.GetVertexPosition(new VertexID(0))).IsEqual(Vector3.Zero);
+                int boundarySpokes = 0;
+                foreach (HalfEdgeID spoke in mesh.HalfEdges(new VertexID(0)))
+                {
+                    MeshEdge edge = mesh.GetEdge(spoke);
+                    if (!mesh.GetFace(edge.First).IsValid || !mesh.GetFace(edge.Second).IsValid)
+                    {
+                        boundarySpokes++;
+                    }
+                }
+                AssertThat(boundarySpokes).IsEqual(2);
+            }
+        }
+    }
+
+    [TestCase]
+    public void ConnectedEdgesShareASingleMiterAtEveryStep()
+    {
+        using HalfEdgeMesh original = CreateBox();
+        MeshEdge first = FindEdge(original, 0, 1);
+        MeshEdge second = FindEdge(original, 0, 4);
+        ulong[] selection = [first.Id, second.Id];
+        Vector3 origin = original.GetVertexPosition(new VertexID(0));
+        byte[] before = original.Serialize();
+        foreach (float shape in new[] { 0f, 0.5f, 1f })
+        {
+            using HalfEdgeMesh mesh = original.Copy();
+            using MeshRecording recording = mesh.BeginRecording();
+            AssertThat(mesh.BevelEdges(selection, Basis.Identity, new(2, shape, 0.5f))).IsNull();
+            AssertThat(mesh.FindTopologyError()).IsNull();
+            AssertThat(mesh.VertexCount).IsEqual(20);
+            AssertThat(mesh.FaceCount).IsEqual(14);
+            AssertThat(mesh.Triangulate().TriangleFaceIds.Distinct().Count()).IsEqual(14);
+
+            Vector3 top = origin + new Vector3(0.5f, 0f, 0.5f);
+            Vector3 side = origin + Vector3.Up * 0.5f;
+            VertexID topCorner = FindVertex(mesh, top);
+            FindVertex(mesh, side);
+            Vector3 expectedCrease = top.Lerp(side, 0.5f).Lerp(origin, shape);
+            AssertThat(mesh.GetVertexPosition(new VertexID(0)).IsEqualApprox(expectedCrease))
+                .IsTrue();
+            if (shape == 1f)
+            {
+                VertexID inner = FindVertex(mesh, origin + new Vector3(0.25f, 0f, 0.25f));
+                FindEdge(mesh, 0, inner.Value);
+                FindEdge(mesh, inner.Value, topCorner.Value);
+            }
+            AssertThat(mesh.GetEdge(first.First).Id == first.Id).IsTrue();
+            AssertThat(mesh.GetEdge(second.First).Id == second.Id).IsTrue();
+            mesh.Revert(recording.Commit());
+            AssertThat(mesh.Serialize().SequenceEqual(before)).IsTrue();
+        }
+    }
+
+    [TestCase]
+    public void ClosedEdgeLoopUsesTheTightestWidthBeforeTheInsetCollapses()
+    {
+        using HalfEdgeMesh mesh = CreateBox();
+        ulong[] loop =
+        [
+            FindEdge(mesh, 0, 1).Id,
+            FindEdge(mesh, 1, 5).Id,
+            FindEdge(mesh, 5, 4).Id,
+            FindEdge(mesh, 4, 0).Id,
+        ];
+        AssertThat(mesh.FindBevelWidthLimit(loop, Basis.Identity, out float limit)).IsNull();
+        AssertThat(limit is > 0.99f and < 1f).IsTrue();
+        using MeshRecording recording = mesh.BeginRecording();
+        AssertThat(mesh.BevelEdges(loop, Basis.Identity, new(3, 0.5f, limit))).IsNull();
+        AssertThat(mesh.FindTopologyError()).IsNull();
+        AssertThat(mesh.VertexCount).IsEqual(32);
+        AssertThat(mesh.FaceCount).IsEqual(30);
+        AssertThat(mesh.Triangulate().TriangleFaceIds.Distinct().Count()).IsEqual(30);
+    }
+
+    [TestCase]
+    public void TheMiterFollowsTheBisectorOfAnAcuteCorner()
+    {
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateCylinder(new(2f, 2f, 3));
+        ulong[] selection = [FindEdge(mesh, 0, 2).Id, FindEdge(mesh, 0, 4).Id];
+        Vector3 origin = mesh.GetVertexPosition(new VertexID(0));
+        using MeshRecording recording = mesh.BeginRecording();
+        AssertThat(mesh.BevelEdges(selection, Basis.Identity, new(1, 1f, 0.25f))).IsNull();
+        FindEdge(mesh, 0, FindVertex(mesh, origin + Vector3.Left * 0.5f).Value);
+        AssertThat(mesh.FindTopologyError()).IsNull();
+    }
+
+    [TestCase]
+    public void ASubdividedCreaseContinuesStraightThroughAValenceTwoVertex()
+    {
+        using HalfEdgeMesh mesh = new();
+        VertexID left = mesh.AddVertex(Vector3.Left);
+        VertexID middle = mesh.AddVertex(Vector3.Zero);
+        VertexID right = mesh.AddVertex(Vector3.Right);
+        VertexID upperRight = mesh.AddVertex(Vector3.Right + Vector3.Up);
+        VertexID upperLeft = mesh.AddVertex(Vector3.Left + Vector3.Up);
+        VertexID backRight = mesh.AddVertex(Vector3.Right + Vector3.Back);
+        VertexID backLeft = mesh.AddVertex(Vector3.Left + Vector3.Back);
+        AssertThat(mesh.AddFace([left, middle, right, upperRight, upperLeft]).IsValid).IsTrue();
+        AssertThat(mesh.AddFace([right, middle, left, backLeft, backRight]).IsValid).IsTrue();
+        ulong[] selection =
+        [
+            FindEdge(mesh, left.Value, middle.Value).Id,
+            FindEdge(mesh, middle.Value, right.Value).Id,
+        ];
+
+        using MeshRecording recording = mesh.BeginRecording();
+        AssertThat(mesh.BevelEdges(selection, Basis.Identity, new(1, 1f, 0.25f))).IsNull();
+        FindEdge(mesh, middle.Value, FindVertex(mesh, Vector3.Up * 0.25f).Value);
+        FindEdge(mesh, middle.Value, FindVertex(mesh, Vector3.Back * 0.25f).Value);
+        AssertThat(mesh.FindTopologyError()).IsNull();
+        AssertThat(mesh.Triangulate().TriangleFaceIds.Distinct().Count()).IsEqual(6);
+    }
+
+    [TestCase(2)]
+    [TestCase(3)]
+    [TestCase(4)]
+    public void ConnectedEdgesBevelAConcaveCorner(int valence)
+    {
+        using HalfEdgeMesh mesh = new();
+        Vector2[] outline = [new(0, 0), new(3, 0), new(3, 1), new(1, 1), new(1, 3), new(0, 3)];
+        VertexID[] bottom = outline
+            .Select(point => mesh.AddVertex(new Vector3(point.X, 0, point.Y)))
+            .ToArray();
+        VertexID[] top = outline
+            .Select(point => mesh.AddVertex(new Vector3(point.X, 1, point.Y)))
+            .ToArray();
+        AssertThat(mesh.AddFace(bottom).IsValid).IsTrue();
+        for (int index = 0; index < outline.Length; index++)
+        {
+            int next = (index + 1) % outline.Length;
+            if (index == 2 && valence == 4)
+            {
+                AssertThat(mesh.AddFace([bottom[next], bottom[index], top[index]]).IsValid).IsTrue();
+                AssertThat(mesh.AddFace([bottom[next], top[index], top[next]]).IsValid).IsTrue();
+                continue;
+            }
+            AssertThat(mesh.AddFace([bottom[next], bottom[index], top[index], top[next]]).IsValid)
+                .IsTrue();
+        }
+        Array.Reverse(top);
+        AssertThat(mesh.AddFace(top).IsValid).IsTrue();
+
+        ulong[] selection = valence switch
+        {
+            2 => [FindEdge(mesh, 2, 3).Id, FindEdge(mesh, 3, 4).Id],
+            3 => [FindEdge(mesh, 2, 3).Id, FindEdge(mesh, 3, 4).Id, FindEdge(mesh, 3, 9).Id],
+            _ => [FindEdge(mesh, 3, 4).Id, FindEdge(mesh, 3, 8).Id, FindEdge(mesh, 3, 9).Id],
+        };
+        AssertThat(mesh.FindBevelWidthLimit(selection, Basis.Identity, out float limit)).IsNull();
+        foreach (float shape in valence > 2 ? new[] { 1f, 0.5f, 0f } : new[] { 1f })
+        {
+            using MeshRecording recording = mesh.BeginRecording();
+            float width = MathF.Min(0.25f, limit * 0.75f);
+            AssertThat(mesh.BevelEdges(selection, Basis.Identity, new(2, shape, width))).IsNull();
+            FindVertex(mesh, new Vector3(1f - width, 0, 1f - width));
+            if (valence == 2)
+            {
+                FindEdge(mesh, 3, FindVertex(mesh, new Vector3(1f - width / 2f, 0, 1f - width / 2f)).Value);
+                AssertThat(mesh.FaceCount).IsEqual(16);
+            }
+            AssertValidBevel(mesh);
+        }
+    }
+
+    [TestCase]
+    public void ALoopWithABranchAndADisjointEdgeCanBeBeveledTogether()
+    {
+        using HalfEdgeMesh mesh = CreateBox();
+        (ulong A, ulong B)[] targets = [(0, 1), (1, 5), (5, 4), (4, 0), (0, 3), (2, 6)];
+        ulong[] selection = targets.Select(edge => FindEdge(mesh, edge.A, edge.B).Id).ToArray();
+        AssertThat(mesh.FindBevelWidthLimit(selection, Basis.Identity, out float limit)).IsNull();
+        using MeshRecording recording = mesh.BeginRecording();
+        AssertThat(mesh.BevelEdges(selection, Basis.Identity, new(3, 0.6f, limit * 0.5f))).IsNull();
+        AssertValidBevel(mesh);
+    }
+
+    [TestCase]
+    public void TwoJunctionsLeaveRoomForTheCenterlineOfAShortEdge()
+    {
+        using HalfEdgeMesh mesh = CreateBox();
+        ulong[] selection = EdgeIds(mesh);
+        Basis basis = Basis.FromScale(new Vector3(0.1f, 1f, 2f));
+        AssertThat(mesh.FindBevelWidthLimit(selection, basis, out float limit)).IsNull();
+        AssertThat(limit is > 0.099f and < 0.1f).IsTrue();
+        foreach (float width in new[] { (float)BevelOptions.MinWidth, limit })
+        {
+            using MeshRecording recording = mesh.BeginRecording();
+            AssertThat(mesh.BevelEdges(selection, basis, new(3, 0.67f, width))).IsNull();
+            AssertValidBevel(mesh);
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task WidthSliderSnapsWhileTypedWidthsKeepTheirPrecision()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        float? previousSnap = GlobalSettings.GridSnapSize;
+        BevelSettings settings = new();
+        tree.Root.AddChild(settings);
+        try
+        {
+            GlobalSettings.GridSnapSize = 0.25f;
+            settings.SetOptions(BevelOptions.Default, 1.93f);
+            settings.SetStatus(true, null);
+            BevelOptions? preview = null;
+            BevelOptions? committed = null;
+            settings.PreviewChanged += options => preview = options;
+            settings.CommitRequested += options => committed = options;
+            HSlider slider = settings.GetNode<HSlider>("Width/Slider");
+            LineEdit number = settings.GetNode<LineEdit>("Width/Value");
+
+            slider.Value = 0.62;
+            AssertThat(preview?.Width == 0.5f && committed is null).IsTrue();
+            slider.Value = slider.MaxValue;
+            AssertThat(preview?.Width == 1.75f).IsTrue();
+            slider.EmitSignal(Slider.SignalName.DragEnded, true);
+            AssertThat(committed?.Width == 1.75f).IsTrue();
+
+            number.EmitSignal(LineEdit.SignalName.TextSubmitted, "1.92345");
+            AssertThat(committed?.Width == 1.92345f).IsTrue();
+            preview = null;
+            committed = null;
+            GlobalSettings.GridSnapSize = 0.5f;
+            AssertThat(number.Text).IsEqual("1.92345");
+            AssertThat(preview is null && committed is null).IsTrue();
+            slider.Value = 0.77;
+            AssertThat(preview?.Width == 1f).IsTrue();
+
+            GlobalSettings.GridSnapSize = 2f;
+            AssertThat(slider.Editable).IsFalse();
+            AssertThat(number.Editable).IsTrue();
+            number.EmitSignal(LineEdit.SignalName.TextSubmitted, "0.67123");
+            AssertThat(committed?.Width == 0.67123f).IsTrue();
+
+            GlobalSettings.GridSnapSize = null;
+            AssertThat(slider.Editable).IsTrue();
+            slider.Value = 0.783;
+            AssertThat(preview?.Width == 0.783f).IsTrue();
+        }
+        finally
+        {
+            settings.QueueFree();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            GlobalSettings.GridSnapSize = previousSnap;
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    [RequireGodotRuntime]
+    public async Task SidebarPreviewsAndCommitsOneRevisionPerGestureAcrossMeshes(bool junctions)
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        tree.Root.AddChild(app);
+        using HalfEdgeMesh first = CreateBox();
+        using HalfEdgeMesh second = CreateBox();
+        HashSet<HalfEdgeMesh> revisions = [];
+        try
+        {
+            Session session = app.CurrentSession;
+            Guid firstId = app.CurrentDocument.AddMesh(
+                first,
+                new Transform3D(Basis.FromScale(Vector3.One * 10), Vector3.Zero)
+            );
+            Guid secondId = app.CurrentDocument.AddMesh(
+                second,
+                new Transform3D(Basis.FromScale(new Vector3(1, 5, 5)), Vector3.Up * 30)
+            );
+            ulong selected = FindEdge(first, 0, 1).Id;
+            ulong neighbor = FindEdge(first, 0, 4).Id;
+            ulong[] firstSelection = junctions ? EdgeIds(first) : [selected, neighbor];
+            int firstFaceCount = junctions ? 294 : 18;
+            session.Commands.Execute(
+                new SelectionChangedCommand(
+                    session.Selection,
+                    SelectionMode.Edge,
+                    [new(firstId, [selected])]
+                )
+            );
+            SidePanelController sidePanel = app.GetNode<SidePanelController>(
+                "UI/MainArea/Viewport/SidePanel"
+            );
+            sidePanel
+                .GetNode("MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons")
+                .GetChildren()
+                .OfType<Button>()
+                .Single(button => button.Text == "Bevel")
+                .EmitSignal(BaseButton.SignalName.Pressed);
+            Control settings = sidePanel.CurrentToolSettings!;
+            HSlider steps = settings.GetNode<HSlider>("Steps/Slider");
+            HSlider shape = settings.GetNode<HSlider>("Shape/Slider");
+            HSlider widthSlider = settings.GetNode<HSlider>("Width/Slider");
+            LineEdit width = settings.GetNode<LineEdit>("Width/Value");
+            MeshInstance3D rendered = app.GetNode<MeshInstance3D>($"%World/Mesh_{firstId:N}");
+            Godot.Mesh? originalSurface = rendered.Mesh;
+
+            AssertThat(widthSlider.MaxValue is > 19.99 and < 20).IsTrue();
+            session.Commands.Execute(
+                new SelectionChangedCommand(
+                    session.Selection,
+                    SelectionMode.Edge,
+                    [new(firstId, [.. firstSelection]), new(secondId, [FindEdge(second, 0, 1).Id])]
+                )
+            );
+            double mixedLimit = widthSlider.MaxValue;
+            AssertThat(mixedLimit is > 9.99 and < 10).IsTrue();
+            int selectionChanges = session.Commands.UndoCount;
+            steps.Value = 2;
+            steps.Value = 3;
+            AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges);
+            AssertThat(widthSlider.MaxValue == mixedLimit).IsTrue();
+            AssertThat(app.CurrentDocument.GetMesh(firstId) == first).IsTrue();
+            AssertThat(rendered.Mesh != originalSurface).IsTrue();
+            steps.EmitSignal(Slider.SignalName.DragEnded, true);
+            revisions.Add(app.CurrentDocument.GetMesh(firstId));
+            revisions.Add(app.CurrentDocument.GetMesh(secondId));
+            AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 1);
+            AssertThat(app.CurrentDocument.GetMesh(firstId).FaceCount).IsEqual(firstFaceCount);
+            AssertThat(app.CurrentDocument.GetMesh(secondId).FaceCount).IsEqual(12);
+
+            width.EmitSignal(LineEdit.SignalName.TextSubmitted, "11");
+            AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 1);
+            width.Text = "4.12345";
+            AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 1);
+            width.EmitSignal(LineEdit.SignalName.TextSubmitted, width.Text);
+            HalfEdgeMesh latest = app.CurrentDocument.GetMesh(firstId);
+            revisions.Add(latest);
+            revisions.Add(app.CurrentDocument.GetMesh(secondId));
+            AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 2);
+            AssertThat(latest.FaceCount).IsEqual(firstFaceCount);
+            AssertThat(widthSlider.MaxValue == mixedLimit).IsTrue();
+            AssertThat(((BevelEdgesCommand)session.Commands.NextUndo!).Options.Width == 4.12345f)
+                .IsTrue();
+
+            shape.Value = 0.9;
+            AssertThat(session.Commands.Undo()).IsTrue();
+            AssertThat(settings.GetNode<LineEdit>("Width/Value").Text).IsEqual("0.1");
+            AssertThat(widthSlider.MaxValue == mixedLimit).IsTrue();
+            AssertThat(session.Commands.Undo()).IsTrue();
+            AssertThat(app.CurrentDocument.GetMesh(firstId) == first).IsTrue();
+            AssertThat(app.CurrentDocument.GetMesh(secondId) == second).IsTrue();
+            AssertThat(session.Commands.Redo()).IsTrue();
+            AssertThat(session.Commands.Redo()).IsTrue();
+            AssertThat(app.CurrentDocument.GetMesh(firstId) == latest).IsTrue();
+            AssertThat(width.Text).IsEqual("4.12345");
+            AssertThat(widthSlider.MaxValue == mixedLimit).IsTrue();
+            AssertThat(
+                    session
+                        .Selection.MeshSelections[0]
+                        .ComponentIds.SequenceEqual(firstSelection)
+                )
+                .IsTrue();
+
+            shape.Value = 0.2;
+            session.Commands.Execute(
+                new SelectionChangedCommand(session.Selection, SelectionMode.Face)
+            );
+            AssertThat(app.CurrentDocument.GetMesh(firstId) == latest).IsTrue();
+            AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 3);
+        }
+        finally
+        {
+            app.QueueFree();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            foreach (HalfEdgeMesh mesh in revisions)
+            {
+                mesh.Dispose();
+            }
+        }
+    }
+
+    private static HalfEdgeMesh CreateBox() => PrimitiveMeshFactory.CreateBox(new(Vector3.One * 2));
+
+    private static HalfEdgeMesh CreateFan(bool open, int valence)
+    {
+        HalfEdgeMesh mesh = new();
+        VertexID center = mesh.AddVertex(Vector3.Zero);
+        VertexID[] ring = Enumerable.Range(0, valence).Select(index =>
+        {
+            float angle = index * Mathf.Tau / valence + 0.043f * index % 0.072f;
+            float radius = 2f + 0.13f * index;
+            return mesh.AddVertex(new Vector3(radius * Mathf.Cos(angle), 0.9f + index * 0.04f,
+                radius * Mathf.Sin(angle)));
+        }).ToArray();
+        for (int index = 0; index < (open ? ring.Length - 1 : ring.Length); index++)
+        {
+            AssertThat(mesh.AddFace([center, ring[index], ring[(index + 1) % ring.Length]],
+                [new(0, index), new(1, index), new(2, index)]).IsValid).IsTrue();
+        }
+        return mesh;
+    }
+
+    private static ulong[] EdgeIds(HalfEdgeMesh mesh) =>
+        EdgeSignature(mesh).Select(edge => edge.Item1).ToArray();
+
+    private static (ulong, VertexID, VertexID)[] EdgeSignature(HalfEdgeMesh mesh)
+    {
+        List<(ulong, VertexID, VertexID)> result = [];
+        foreach (MeshEdge edge in mesh.Edges())
+        {
+            var (first, second) = mesh.GetVertices(edge);
+            result.Add((edge.Id, first, second));
+        }
+        return [.. result];
+    }
+
+    private static HashSet<FaceID> Faces(HalfEdgeMesh mesh)
+    {
+        HashSet<FaceID> result = [];
+        foreach (MeshEdge edge in mesh.Edges())
+        {
+            FaceID first = mesh.GetFace(edge.First);
+            FaceID second = mesh.GetFace(edge.Second);
+            if (first.IsValid)
+            {
+                result.Add(first);
+            }
+            if (second.IsValid)
+            {
+                result.Add(second);
+            }
+        }
+        return result;
+    }
+
+    private static Vector3[] FacePositions(HalfEdgeMesh mesh, FaceID face)
+    {
+        List<Vector3> result = [];
+        foreach (HalfEdgeID edge in mesh.HalfEdges(face))
+        {
+            result.Add(mesh.GetVertexPosition(mesh.GetOrigin(edge)));
+        }
+        return [.. result];
+    }
+
+    private static void AssertValidBevel(HalfEdgeMesh mesh)
+    {
+        AssertThat(mesh.FindTopologyError()).IsNull();
+        HashSet<(VertexID, VertexID)> unique = [];
+        foreach (var (_, a, b) in EdgeSignature(mesh))
+        {
+            AssertThat(unique.Add(a.CompareTo(b) < 0 ? (a, b) : (b, a))).IsTrue();
+        }
+        TriangulatedMesh triangulated = mesh.Triangulate();
+        AssertThat(triangulated.TriangleFaceIds.Distinct().Count()).IsEqual(mesh.FaceCount);
+        for (int index = 0; index < triangulated.Indices.Length; index += 3)
+        {
+            Vector3 a = triangulated.Vertices[triangulated.Indices[index]];
+            Vector3 b = triangulated.Vertices[triangulated.Indices[index + 1]];
+            Vector3 c = triangulated.Vertices[triangulated.Indices[index + 2]];
+            AssertThat((b - a).Cross(c - a).LengthSquared() > 0f).IsTrue();
+        }
+    }
+
+    private static VertexID FindVertex(HalfEdgeMesh mesh, Vector3 position)
+    {
+        return Enumerable
+            .Range(0, mesh.VertexCount)
+            .Select(mesh.GetVertexAt)
+            .Single(vertex => mesh.GetVertexPosition(vertex).IsEqualApprox(position));
+    }
+
+    private static MeshEdge FindEdge(HalfEdgeMesh mesh, ulong first, ulong second)
+    {
+        foreach (MeshEdge edge in mesh.Edges())
+        {
+            (VertexID a, VertexID b) = mesh.GetVertices(edge);
+            if ((a.Value == first && b.Value == second) || (a.Value == second && b.Value == first))
+            {
+                return edge;
+            }
+        }
+        throw new InvalidOperationException("The box edge was not found.");
+    }
+}

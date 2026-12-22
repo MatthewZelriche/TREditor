@@ -9,12 +9,26 @@ namespace TREditor.Mesh;
 internal sealed unsafe partial class HalfEdgeMesh : IDisposable
 {
     private static ulong _lastRevision;
-    private ulong _revision = NextRevision();
+    private ulong _revision;
     private bool _isRecording;
 
     private readonly SlotMap<VertexMapTag, Vertex> _vertices = new();
     private readonly SlotMap<HalfEdgeMapTag, HalfEdge> _halfEdges = new();
     private readonly SlotMap<FaceMapTag, Face> _faces = new();
+
+    public HalfEdgeMesh() : this(NextRevision()) { }
+
+    private HalfEdgeMesh(ulong revision) => _revision = revision;
+
+    // A copy keeps sparse handles so the same selection works across geometry revisions.
+    internal HalfEdgeMesh Copy()
+    {
+        HalfEdgeMesh copy = new(_revision);
+        _vertices.CopyTo(copy._vertices);
+        _halfEdges.CopyTo(copy._halfEdges);
+        _faces.CopyTo(copy._faces);
+        return copy;
+    }
 
     public VertexID AddVertex(Vector3 position)
     {
