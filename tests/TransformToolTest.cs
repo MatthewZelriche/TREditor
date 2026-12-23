@@ -126,7 +126,6 @@ public sealed partial class TransformToolTest
         session.Commands.Execute(
             new SelectionChangedCommand(
                 session.Selection,
-                SelectionMode.Object,
                 new[] { new MeshSelectionGroup(first) }
             )
         );
@@ -180,7 +179,6 @@ public sealed partial class TransformToolTest
         session.Commands.Execute(
             new SelectionChangedCommand(
                 session.Selection,
-                SelectionMode.Object,
                 new[] { new MeshSelectionGroup(meshId) }
             )
         );
@@ -224,9 +222,7 @@ public sealed partial class TransformToolTest
             new BoxDescription(Vector3.One)
         );
         Guid meshId = session.Document.AddMesh(mesh, Transform3D.Identity);
-        session.Commands.Execute(
-            new SelectionChangedCommand(session.Selection, SelectionMode.Face)
-        );
+        session.Selection.Apply(SelectionState.Snapshot.Empty(SelectionMode.Face));
         Node3D visualRoot = new();
         TestMainViewportArea viewportArea = new();
         tree.Root.AddChild(visualRoot);
@@ -332,13 +328,13 @@ public sealed partial class TransformToolTest
             VertexID vertex = new(0);
             Vector3 before = mesh.GetVertexPosition(vertex);
             CommandStack commands = app.CurrentSession.Commands;
-            void SelectFace() => commands.Execute(
-                new SelectionChangedCommand(
-                    app.CurrentSession.Selection,
-                    SelectionMode.Face,
-                    [new MeshSelectionGroup(meshId, [face.Value])]
-                )
-            );
+            void SelectFace()
+            {
+                app.SetSelectionMode(SelectionMode.Face);
+                commands.Execute(new SelectionChangedCommand(
+                    app.CurrentSession.Selection, [new MeshSelectionGroup(meshId, [face.Value])]
+                ));
+            }
             SelectFace();
             AssertThat(selector.Disabled).IsFalse();
             selector.EmitSignal(OptionButton.SignalName.ItemSelected, 1L);
@@ -389,11 +385,10 @@ public sealed partial class TransformToolTest
             Vector3 expected = before + localBasis * new Vector3(0.25f, 0f, 0.75f);
             AssertThat(mesh.GetVertexPosition(vertex).IsEqualApprox(expected)).IsTrue();
 
-            commands.Execute(
-                new SelectionChangedCommand(
-                    app.CurrentSession.Selection, SelectionMode.Object, [new MeshSelectionGroup(meshId)]
-                )
-            );
+            app.SetSelectionMode(SelectionMode.Object);
+            commands.Execute(new SelectionChangedCommand(
+                app.CurrentSession.Selection, [new MeshSelectionGroup(meshId)]
+            ));
             AssertThat(selector.Disabled).IsTrue();
             AssertThat(selector.GetItemText(selector.Selected)).IsEqual("World");
             AssertThat(gizmo.UseLocalSpace).IsFalse();
@@ -429,9 +424,9 @@ public sealed partial class TransformToolTest
             FaceID leftFace = new(4);
             FaceID rightFace = new(5);
             CommandStack commands = app.CurrentSession.Commands;
+            app.SetSelectionMode(SelectionMode.Face);
             commands.Execute(new SelectionChangedCommand(
                 app.CurrentSession.Selection,
-                SelectionMode.Face,
                 [new MeshSelectionGroup(meshId, [leftFace.Value, rightFace.Value])]
             ));
 
@@ -524,11 +519,13 @@ public sealed partial class TransformToolTest
             Vector3 slope = (Vector3.Up * 2f + shear).Normalized();
             Guid meshId = app.CurrentDocument.AddMesh(mesh, Transform3D.Identity);
             CommandStack commands = app.CurrentSession.Commands;
-            void Select(SelectionMode mode, params ulong[] components) => commands.Execute(
-                new SelectionChangedCommand(
-                    app.CurrentSession.Selection, mode, [new MeshSelectionGroup(meshId, components)]
-                )
-            );
+            void Select(SelectionMode mode, params ulong[] components)
+            {
+                app.SetSelectionMode(mode);
+                commands.Execute(new SelectionChangedCommand(
+                    app.CurrentSession.Selection, [new MeshSelectionGroup(meshId, components)]
+                ));
+            }
 
             AppSubViewport viewport = app
                 .GetNode<MainViewportArea>("UI/MainArea/Viewport/Container")
@@ -670,9 +667,7 @@ public sealed partial class TransformToolTest
             new BoxDescription(Vector3.One)
         );
         session.Document.AddMesh(mesh, Transform3D.Identity);
-        session.Commands.Execute(
-            new SelectionChangedCommand(session.Selection, SelectionMode.Vertex)
-        );
+        session.Selection.Apply(SelectionState.Snapshot.Empty(SelectionMode.Vertex));
         Node3D visualRoot = new();
         TestMainViewportArea viewportArea = new();
         tree.Root.AddChild(visualRoot);
@@ -711,9 +706,7 @@ public sealed partial class TransformToolTest
             AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Vertex);
             AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(1);
 
-            session.Commands.Execute(
-                new SelectionChangedCommand(session.Selection, SelectionMode.Edge)
-            );
+            session.Selection.Apply(SelectionState.Snapshot.Empty(SelectionMode.Edge));
             AssertThat(visualRoot.HasNode("VertexHighlights")).IsFalse();
             AssertThat(visualRoot.HasNode("EdgeHighlights")).IsTrue();
             AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(0);

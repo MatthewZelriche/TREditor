@@ -21,10 +21,7 @@ public partial class App : Node
     public Session CurrentSession { get; private set; } = new(new Document());
     public Document CurrentDocument => CurrentSession.Document;
     public string? CurrentDocumentPath { get; private set; }
-
-    // Tool-handling logic
-    private ToolRegistry _toolRegistry = null!;
-    private ToolBase? _activeTool;
+    private ToolController _tools = null!;
 
     private readonly ShortcutDispatcher _shortcuts = new();
 
@@ -48,7 +45,6 @@ public partial class App : Node
         _fileMenuController.SaveRequested += TrySaveDocument;
         _fileMenuController.QuitRequested += OnQuitRequested;
         _settingsMenuController.KeybindingsRequested += () => _keybindMenu.PopupCentered();
-        _sidePanelController.ToolSelected += OnToolSelected;
 
         _keybindMenu.CurrentBindings.Changed += () =>
             _editMenuController.RefreshShortcuts(_keybindMenu.CurrentBindings);
@@ -61,17 +57,19 @@ public partial class App : Node
         _world = GetNode<Node3D>("%World");
         _editorVisuals = new EditorVisualService(_world, GetMainViewportArea());
         _documentSceneSynchronizer = new DocumentSceneSynchronizer(_world, CurrentDocument);
-        _toolRegistry = CreateToolRegistry();
         CurrentSession.Selection.Changed += OnSelectionChanged;
 
         InitializeSelectionModeButtons();
         RegisterShortcutBehavior();
-        SetActiveTool(_toolRegistry.GetTool<TransformTool>());
+        _tools = CreateToolController();
     }
 
     public override void _ExitTree()
     {
         GlobalSettings.ComponentTransformSpaceChanged -= OnComponentTransformSpaceChanged;
+        CurrentSession.Selection.Changed -= OnSelectionChanged;
+        CurrentSession.Commands.Changed -= UpdateEditMenu;
+        _tools?.Dispose();
         _documentSceneSynchronizer?.Dispose();
         _editorVisuals?.Dispose();
     }
@@ -104,7 +102,7 @@ public partial class App : Node
 
         if (
             _shortcuts.TryDispatch(@event)
-            || (@event is InputEventKey key && _activeTool?.TryHandleAppKeyInput(key, focus) == true)
+            || (@event is InputEventKey key && _tools.TryHandleKeyInput(key, focus))
         )
         {
             GetViewport().SetInputAsHandled();
@@ -115,9 +113,8 @@ public partial class App : Node
     {
         _transformSpaceSelector = GetNode<OptionButton>($"{SelectionControlsPath}/TransformSpace");
         _transformSpaceSelector.ItemSelected += index =>
-            GlobalSettings.ComponentTransformSpace = (TransformSpace)_transformSpaceSelector.GetItemId(
-                (int)index
-            );
+            GlobalSettings.ComponentTransformSpace = (TransformSpace)
+                _transformSpaceSelector.GetItemId((int)index);
         GlobalSettings.ComponentTransformSpaceChanged += OnComponentTransformSpaceChanged;
 
         foreach (SelectionMode mode in Enum.GetValues<SelectionMode>())
@@ -128,7 +125,7 @@ public partial class App : Node
         OnSelectionChanged();
     }
 
-    private void SetSelectionMode(SelectionMode mode)
+    internal void SetSelectionMode(SelectionMode mode)
     {
         if (mode == CurrentSelectionMode)
         {
@@ -136,41 +133,27 @@ public partial class App : Node
             return;
         }
 
-        CurrentSession.Commands.Execute(
-            new SelectionChangedCommand(CurrentSession.Selection, mode)
-        );
+        _tools.ChangeSelectionMode(mode);
     }
 
     private void OnSelectionChanged()
     {
         GetSelectionModeButton(CurrentSelectionMode).ButtonPressed = true;
         RefreshTransformSpaceSelector();
-
-        if (
-            _activeTool is not null
-            && (_activeTool.SupportedModes & CurrentSelectionMode) != CurrentSelectionMode
-        )
-        {
-            // Default tool for all modes
-            SetActiveTool(_toolRegistry.GetTool<TransformTool>());
-        }
-
-        _sidePanelController.SetTools(_toolRegistry.GetToolsForMode(CurrentSelectionMode));
     }
 
     private void OnComponentTransformSpaceChanged()
     {
         RefreshTransformSpaceSelector();
-        if (_activeTool is TransformTool transformTool)
-        {
-            transformTool.RefreshTransformSpace();
-        }
+        _tools.RefreshTransformSpace();
     }
 
     private void RefreshTransformSpaceSelector()
     {
         bool componentMode = CurrentSelectionMode != SelectionMode.Object;
-        TransformSpace space = componentMode ? GlobalSettings.ComponentTransformSpace : TransformSpace.World;
+        TransformSpace space = componentMode
+            ? GlobalSettings.ComponentTransformSpace
+            : TransformSpace.World;
         _transformSpaceSelector.Disabled = !componentMode;
         _transformSpaceSelector.Select(_transformSpaceSelector.GetItemIndex((int)space));
     }
@@ -193,14 +176,13 @@ public partial class App : Node
 
     private void SetDocument(Document document, string? path)
     {
-        Type? activeToolType = _activeTool?.GetType();
-        DeactivateActiveTool();
+        Type? activeToolType = _tools.ActiveToolType;
+        _tools.Dispose();
         CurrentSession.Selection.Changed -= OnSelectionChanged;
         CurrentSession.Commands.Changed -= UpdateEditMenu;
         _documentSceneSynchronizer.Dispose();
         CurrentSession = new Session(document);
         _documentSceneSynchronizer = new DocumentSceneSynchronizer(_world, document);
-        _toolRegistry = CreateToolRegistry();
         CurrentSession.Selection.Changed += OnSelectionChanged;
         CurrentSession.Commands.Changed += UpdateEditMenu;
         CurrentDocumentPath = path;
@@ -208,14 +190,7 @@ public partial class App : Node
         UpdateEditMenu();
         OnSelectionChanged();
 
-        ToolBase next =
-            activeToolType is not null
-            && _toolRegistry.TryGetTool(activeToolType, out ToolBase? replacement)
-            && replacement is not null
-            && (replacement.SupportedModes & CurrentSelectionMode) == CurrentSelectionMode
-                ? replacement
-                : _toolRegistry.GetTool<TransformTool>();
-        SetActiveTool(next);
+        _tools = CreateToolController(activeToolType);
     }
 
     // Saves the current document to path.
@@ -275,7 +250,7 @@ public partial class App : Node
     {
         if (CurrentSession.Commands.CanUndo)
         {
-            (_activeTool as TransformTool)?.CancelTransform();
+            _tools.CancelTransform();
             CurrentSession.Commands.Undo();
         }
     }
@@ -284,7 +259,7 @@ public partial class App : Node
     {
         if (CurrentSession.Commands.CanRedo)
         {
-            (_activeTool as TransformTool)?.CancelTransform();
+            _tools.CancelTransform();
             CurrentSession.Commands.Redo();
         }
     }
@@ -294,62 +269,16 @@ public partial class App : Node
         GetTree().Quit();
     }
 
-    private void SetActiveTool(ToolBase next)
-    {
-        if (ReferenceEquals(_activeTool, next))
-        {
-            return;
-        }
-
-        DeactivateActiveTool();
-
-        Control? nextSettings = next.CreateSettingsPanel();
-        _sidePanelController.SetToolSettings(nextSettings);
-        next.Activate(GetMainViewportArea());
-        _activeTool = next;
-    }
-
-    private void DeactivateActiveTool()
-    {
-        if (_activeTool is null)
-        {
-            return;
-        }
-
-        _activeTool.Deactivate(GetMainViewportArea());
-        if (_sidePanelController.CurrentToolSettings is not null)
-        {
-            _activeTool.DetachSettingsPanel(_sidePanelController.CurrentToolSettings);
-        }
-        _sidePanelController.SetToolSettings(null);
-        _activeTool = null;
-    }
+    private ToolController CreateToolController(Type? preferredToolType = null) =>
+        new(
+            CurrentSession,
+            _documentSceneSynchronizer,
+            _editorVisuals,
+            GetMainViewportArea(),
+            _sidePanelController,
+            preferredToolType
+        );
 
     private MainViewportArea GetMainViewportArea() =>
         GetNode<MainViewportArea>("UI/MainArea/Viewport/Container");
-
-    private ToolRegistry CreateToolRegistry()
-    {
-        Session session = CurrentSession;
-        Document document = session.Document;
-        CommandStack commands = session.Commands;
-        SelectionState selection = session.Selection;
-        PickingService picking = _documentSceneSynchronizer.Picking;
-        EditorVisualService editorVisuals = _editorVisuals;
-
-        ToolRegistry registry = new();
-        registry.Register(() => new PrimitiveTool(document, commands, picking, editorVisuals));
-        registry.Register(() => new MergeVerticesTool(session, picking, editorVisuals));
-        registry.Register(() => new BevelTool(session, _documentSceneSynchronizer, editorVisuals));
-        registry.Register(() => new FlipNormalsTool(session, picking));
-        registry.Register(() =>
-            new TransformTool(document, commands, selection, picking, editorVisuals)
-        );
-        return registry;
-    }
-
-    private void OnToolSelected(Type toolType)
-    {
-        SetActiveTool(_toolRegistry.GetTool(toolType));
-    }
 }

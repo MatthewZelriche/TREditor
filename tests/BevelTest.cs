@@ -481,10 +481,10 @@ public sealed class BevelTest
             ulong neighbor = FindEdge(first, 0, 4).Id;
             ulong[] firstSelection = junctions ? EdgeIds(first) : [selected, neighbor];
             int firstFaceCount = junctions ? 294 : 18;
+            app.SetSelectionMode(SelectionMode.Edge);
             session.Commands.Execute(
                 new SelectionChangedCommand(
                     session.Selection,
-                    SelectionMode.Edge,
                     [new(firstId, [selected])]
                 )
             );
@@ -509,7 +509,6 @@ public sealed class BevelTest
             session.Commands.Execute(
                 new SelectionChangedCommand(
                     session.Selection,
-                    SelectionMode.Edge,
                     [new(firstId, [.. firstSelection]), new(secondId, [FindEdge(second, 0, 1).Id])]
                 )
             );
@@ -563,9 +562,7 @@ public sealed class BevelTest
                 .IsTrue();
 
             shape.Value = 0.2;
-            session.Commands.Execute(
-                new SelectionChangedCommand(session.Selection, SelectionMode.Face)
-            );
+            app.SetSelectionMode(SelectionMode.Face);
             AssertThat(app.CurrentDocument.GetMesh(firstId) == latest).IsTrue();
             AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 3);
         }
@@ -577,6 +574,126 @@ public sealed class BevelTest
             {
                 mesh.Dispose();
             }
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task ToolAndSelectionModeChangesRestoreBevelThroughHistory()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        tree.Root.AddChild(app);
+        using HalfEdgeMesh mesh = CreateBox();
+        try
+        {
+            Session session = app.CurrentSession;
+            CommandStack commands = session.Commands;
+            AssertThat(commands.CanUndo).IsFalse();
+
+            Node selectionControls = app.GetNode(
+                "UI/MainArea/TopSettingsBar/MarginContainer/HBoxContainer"
+            );
+            selectionControls.GetNode<Button>("Edge").EmitSignal(BaseButton.SignalName.Pressed);
+            Guid meshId = app.CurrentDocument.AddMesh(mesh, Transform3D.Identity);
+            MeshSelectionGroup selected = new(meshId, [FindEdge(mesh, 0, 1).Id]);
+            commands.Execute(new SelectionChangedCommand(session.Selection, [selected]));
+
+            SidePanelController sidebar = app.GetNode<SidePanelController>(
+                "UI/MainArea/Viewport/SidePanel"
+            );
+            Node toolButtons = sidebar.GetNode(
+                "MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons"
+            );
+            void SelectTool(string name) => toolButtons
+                .GetChildren()
+                .OfType<Button>()
+                .Single(button => button.Text == name)
+                .EmitSignal(BaseButton.SignalName.Pressed);
+
+            EditMenuController editMenu = app.GetNode<EditMenuController>("UI/TitleBarArea/MenuBar/Edit");
+            int selectionHistoryCount = commands.UndoCount;
+            SelectTool("Bevel");
+            AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount + 1);
+            AssertThat(sidebar.CurrentToolSettings is BevelSettings).IsTrue();
+            AssertThat(editMenu.GetItemText(0)).IsEqual("Undo Switch to Bevel");
+
+            Control? settings = sidebar.CurrentToolSettings;
+            SelectTool("Bevel");
+            AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount + 1);
+            AssertThat(sidebar.CurrentToolSettings == settings).IsTrue();
+
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
+            AssertThat(editMenu.GetItemText(1)).IsEqual("Redo Switch to Bevel");
+            SelectTool("Transform");
+            AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount);
+            AssertThat(commands.Redo()).IsTrue();
+            AssertThat(sidebar.CurrentToolSettings is BevelSettings).IsTrue();
+
+            selectionControls.GetNode<Button>("Face").EmitSignal(BaseButton.SignalName.Pressed);
+            AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount + 2);
+            AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Face);
+            AssertThat(session.Selection.IsEmpty).IsTrue();
+            AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
+
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Edge);
+            AssertThat(session.Selection.MeshSelections.Single()).IsEqual(selected);
+            AssertThat(sidebar.CurrentToolSettings is BevelSettings).IsTrue();
+
+            MeshInstance3D rendered = app.GetNode<MeshInstance3D>($"%World/Mesh_{meshId:N}");
+            Godot.Mesh? original = rendered.Mesh;
+            HSlider steps = sidebar.CurrentToolSettings!.GetNode<HSlider>("Steps/Slider");
+            AssertThat(steps.Editable).IsTrue();
+            steps.Value = 2;
+            Godot.Mesh? preview = rendered.Mesh;
+            AssertThat(preview != original).IsTrue();
+            using InputEventKey escape = new() { Keycode = Key.Escape, Pressed = true };
+            app._Input(escape);
+            AssertThat(rendered.Mesh != preview).IsTrue();
+
+            AssertThat(commands.Redo()).IsTrue();
+            AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Face);
+            AssertThat(session.Selection.IsEmpty).IsTrue();
+            AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
+
+            AssertThat(commands.Undo()).IsTrue();
+            SelectTool("Transform");
+            AssertThat(commands.CanRedo).IsFalse();
+            AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount + 2);
+            AssertThat(session.Selection.MeshSelections.Single()).IsEqual(selected);
+
+            AssertThat(commands.Undo()).IsTrue();
+            app.SetSelectionMode(SelectionMode.Face);
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(sidebar.CurrentToolSettings is BevelSettings).IsTrue();
+            app.NewDocument();
+            AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
+            AssertThat(app.CurrentSession.Commands.CanUndo).IsFalse();
+
+            SelectTool("Flip Normals");
+            Control? newSettings = sidebar.CurrentToolSettings;
+            AssertThat(newSettings is Button).IsTrue();
+            AssertThat(app.CurrentSession.Commands.UndoCount).IsEqual(1);
+
+            bool rejected = false;
+            try
+            {
+                commands.Redo();
+            }
+            catch (ObjectDisposedException)
+            {
+                rejected = true;
+            }
+            AssertThat(rejected).IsTrue();
+            AssertThat(app.CurrentSelectionMode).IsEqual(SelectionMode.Object);
+            AssertThat(sidebar.CurrentToolSettings == newSettings).IsTrue();
+        }
+        finally
+        {
+            app.QueueFree();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         }
     }
 

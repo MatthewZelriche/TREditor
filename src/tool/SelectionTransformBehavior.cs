@@ -89,7 +89,7 @@ internal abstract class SelectionTransformBehavior
         {
             if (!additive && !Selection.IsEmpty)
             {
-                Commands.Execute(new SelectionChangedCommand(Selection, SelectionMode));
+                Commands.Execute(new SelectionChangedCommand(Selection, []));
             }
             return;
         }
@@ -101,11 +101,7 @@ internal abstract class SelectionTransformBehavior
         else if (!IsOnlySelected(hit))
         {
             Commands.Execute(
-                new SelectionChangedCommand(
-                    Selection,
-                    SelectionMode,
-                    new[] { CreateSelectionGroup(hit) }
-                )
+                new SelectionChangedCommand(Selection, [CreateSelectionGroup(hit)])
             );
         }
     }
@@ -199,7 +195,7 @@ internal abstract class SelectionTransformBehavior
             combined.Add(CreateSelectionGroup(hit));
         }
 
-        Commands.Execute(new SelectionChangedCommand(Selection, SelectionMode, combined));
+        Commands.Execute(new SelectionChangedCommand(Selection, combined));
     }
 }
 

@@ -83,7 +83,7 @@ public sealed class FlipNormalsTest
 
             MeshSelectionGroup[] selection = [new(firstId), new(secondId)];
             session.Commands.Execute(
-                new SelectionChangedCommand(session.Selection, SelectionMode.Object, selection)
+                new SelectionChangedCommand(session.Selection, selection)
             );
             AssertThat(apply.Disabled).IsFalse();
             apply.EmitSignal(BaseButton.SignalName.Pressed);
@@ -109,9 +109,7 @@ public sealed class FlipNormalsTest
             AssertThat(first.GetFaceAreaNormal(face)).IsEqual(-normal);
             AssertThat(second.GetFaceAreaNormal(face)).IsEqual(-normal);
 
-            session.Commands.Execute(
-                new SelectionChangedCommand(session.Selection, SelectionMode.Face)
-            );
+            app.SetSelectionMode(SelectionMode.Face);
             AssertThat(tools.GetChildren().OfType<Button>()
                 .Any(button => button.Text == "Flip Normals")).IsFalse();
         }

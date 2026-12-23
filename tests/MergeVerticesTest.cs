@@ -110,7 +110,7 @@ public sealed class MergeVerticesTest
         {
             Session session = app.CurrentSession;
             Guid id = app.CurrentDocument.AddMesh(mesh, Transform3D.Identity);
-            session.Commands.Execute(new SelectionChangedCommand(session.Selection, SelectionMode.Vertex));
+            app.SetSelectionMode(SelectionMode.Vertex);
             SidePanelController sidePanel = app.GetNode<SidePanelController>(
                 "UI/MainArea/Viewport/SidePanel"
             );
@@ -134,7 +134,7 @@ public sealed class MergeVerticesTest
             Vector3 firstPosition = mesh.GetVertexPosition(first);
             Vector3 lastPosition = mesh.GetVertexPosition(last);
             session.Commands.Execute(new SelectionChangedCommand(
-                session.Selection, SelectionMode.Vertex, [new MeshSelectionGroup(id, ordered)]
+                session.Selection, [new MeshSelectionGroup(id, ordered)]
             ));
             AssertThat(merge.Disabled).IsFalse();
             merge.EmitSignal(BaseButton.SignalName.Pressed);
@@ -168,7 +168,7 @@ public sealed class MergeVerticesTest
 
             session.Commands.Undo();
             session.Commands.Execute(new SelectionChangedCommand(
-                session.Selection, SelectionMode.Vertex,
+                session.Selection,
                 [new MeshSelectionGroup(id, vertices.Select(vertex => vertex.Value))]
             ));
             merge.EmitSignal(BaseButton.SignalName.Pressed);
@@ -183,7 +183,7 @@ public sealed class MergeVerticesTest
             camera.LookAt(Vector3.Zero);
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
-            session.Commands.Execute(new SelectionChangedCommand(session.Selection, SelectionMode.Vertex));
+            session.Commands.Execute(new SelectionChangedCommand(session.Selection, []));
             using InputEventMouseButton click = new()
             {
                 ButtonIndex = MouseButton.Left,

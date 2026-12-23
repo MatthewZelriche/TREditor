@@ -1,5 +1,8 @@
 using System;
+using System.Threading.Tasks;
 using GdUnit4;
+using Godot;
+using TREditor.Mesh;
 using static GdUnit4.Assertions;
 
 namespace TREditor.Tests;
@@ -18,7 +21,6 @@ public sealed class SelectionStateTest
         commands.Execute(
             new SelectionChangedCommand(
                 session.Selection,
-                SelectionMode.Object,
                 new[]
                 {
                     new MeshSelectionGroup(first),
@@ -36,27 +38,21 @@ public sealed class SelectionStateTest
     }
 
     [TestCase]
-    public void ComponentSelectionReplacesObjectSelectionAndUndoRestoresIt()
+    public void ComponentSelectionReplacesPreviousComponentsAndUndoRestoresThem()
     {
         Session session = new(new Document());
         CommandStack commands = session.Commands;
-        Guid selectedObject = Guid.NewGuid();
+        Guid previousMesh = Guid.NewGuid();
+        MeshSelectionGroup previous = new(previousMesh, [1]);
         Guid firstMesh = Guid.NewGuid();
         Guid secondMesh = Guid.NewGuid();
         MeshSelectionGroup first = new(firstMesh, new ulong[] { 4, 6, 8 });
         MeshSelectionGroup second = new(secondMesh, new ulong[] { 7 });
-        commands.Execute(
-            new SelectionChangedCommand(
-                session.Selection,
-                SelectionMode.Object,
-                new[] { new MeshSelectionGroup(selectedObject) }
-            )
-        );
+        session.Selection.Apply(new SelectionState.Snapshot(SelectionMode.Vertex, [previous]));
 
         commands.Execute(
             new SelectionChangedCommand(
                 session.Selection,
-                SelectionMode.Vertex,
                 new[] { first, second }
             )
         );
@@ -74,10 +70,9 @@ public sealed class SelectionStateTest
 
         commands.Undo();
 
-        AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Object);
+        AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Vertex);
         AssertThat(session.Selection.Count).IsEqual(1);
-        AssertThat(session.Selection.MeshSelections[0].MeshId).IsEqual(selectedObject);
-        AssertThat(session.Selection.MeshSelections[0].ComponentIds.Length).IsEqual(0);
+        AssertThat(session.Selection.MeshSelections[0]).IsEqual(previous);
 
         commands.Redo();
 
@@ -97,7 +92,6 @@ public sealed class SelectionStateTest
         commands.Execute(
             new SelectionChangedCommand(
                 session.Selection,
-                SelectionMode.Object,
                 new[] { new MeshSelectionGroup(selectedObject) }
             )
         );
@@ -111,28 +105,38 @@ public sealed class SelectionStateTest
     }
 
     [TestCase]
-    public void ChangingModeClearsSelectionAndIsUndoable()
+    [RequireGodotRuntime]
+    public async Task ChangingModeClearsSelectionAndIsUndoable()
     {
-        Session session = new(new Document());
-        CommandStack commands = session.Commands;
-        Guid selectedObject = Guid.NewGuid();
-        commands.Execute(
-            new SelectionChangedCommand(
-                session.Selection,
-                SelectionMode.Object,
-                new[] { new MeshSelectionGroup(selectedObject) }
-            )
-        );
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        tree.Root.AddChild(app);
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new(Vector3.One));
+        try
+        {
+            Session session = app.CurrentSession;
+            Guid selectedObject = session.Document.AddMesh(mesh, Transform3D.Identity);
+            session.Commands.Execute(
+                new SelectionChangedCommand(session.Selection, [new MeshSelectionGroup(selectedObject)])
+            );
 
-        commands.Execute(new SelectionChangedCommand(session.Selection, SelectionMode.Face));
+            app.SetSelectionMode(SelectionMode.Face);
+            AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Face);
+            AssertThat(session.Selection.IsEmpty).IsTrue();
 
-        AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Face);
-        AssertThat(session.Selection.IsEmpty).IsTrue();
+            AssertThat(session.Commands.Undo()).IsTrue();
+            AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Object);
+            AssertThat(session.Selection.MeshSelections[0].MeshId).IsEqual(selectedObject);
 
-        commands.Undo();
-
-        AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Object);
-        AssertThat(session.Selection.MeshSelections[0].MeshId).IsEqual(selectedObject);
+            AssertThat(session.Commands.Redo()).IsTrue();
+            AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Face);
+            AssertThat(session.Selection.IsEmpty).IsTrue();
+        }
+        finally
+        {
+            app.QueueFree();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        }
     }
 
     [TestCase]
@@ -146,7 +150,6 @@ public sealed class SelectionStateTest
         {
             _ = new SelectionChangedCommand(
                 new SelectionState(),
-                SelectionMode.Object,
                 new[] { new MeshSelectionGroup(meshId, new ulong[] { 1 }) }
             );
         }
@@ -155,11 +158,12 @@ public sealed class SelectionStateTest
             rejectedObjectComponents = true;
         }
 
+        SelectionState vertexSelection = new();
+        vertexSelection.Apply(SelectionState.Snapshot.Empty(SelectionMode.Vertex));
         try
         {
             _ = new SelectionChangedCommand(
-                new SelectionState(),
-                SelectionMode.Vertex,
+                vertexSelection,
                 new[] { new MeshSelectionGroup(meshId) }
             );
         }

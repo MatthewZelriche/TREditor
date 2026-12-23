@@ -71,13 +71,9 @@ public sealed class SelectionTransformBehaviorTest
         Transform3D transform = new(Basis.Identity, new Vector3(4f, 2f, -3f));
         Guid meshId = session.Document.AddMesh(mesh, transform);
         FaceID face = new(3);
-        session.Commands.Execute(
-            new SelectionChangedCommand(
-                session.Selection,
-                SelectionMode.Face,
-                new[] { new MeshSelectionGroup(meshId, new[] { face.Value }) }
-            )
-        );
+        session.Selection.Apply(new SelectionState.Snapshot(
+            SelectionMode.Face, [new MeshSelectionGroup(meshId, [face.Value])]
+        ));
         FaceTransformBehavior behavior = new(
             session.Document,
             session.Commands,
@@ -121,8 +117,8 @@ public sealed class SelectionTransformBehaviorTest
         Basis basis = rotation * Basis.FromScale(new Vector3(-2f, 3f, 0.5f));
         Session session = new(new Document());
         Guid meshId = session.Document.AddMesh(mesh, new Transform3D(basis, Vector3.One));
-        session.Commands.Execute(new SelectionChangedCommand(
-            session.Selection, SelectionMode.Face, [new MeshSelectionGroup(meshId, [face.Value])]
+        session.Selection.Apply(new SelectionState.Snapshot(
+            SelectionMode.Face, [new MeshSelectionGroup(meshId, [face.Value])]
         ));
 
         Node3D root = new();
@@ -158,8 +154,7 @@ public sealed class SelectionTransformBehaviorTest
         Guid first = session.Document.AddMesh(mesh, Transform3D.Identity);
         Basis basis = new Basis(Vector3.Right, Mathf.Pi / 2f) * Basis.FromScale(new(2, 1, 1));
         Guid second = session.Document.AddMesh(mesh, new Transform3D(basis, Vector3.Zero));
-        session.Commands.Execute(new SelectionChangedCommand(
-            session.Selection,
+        session.Selection.Apply(new SelectionState.Snapshot(
             SelectionMode.Face,
             [new MeshSelectionGroup(first, [face.Value]), new MeshSelectionGroup(second, [face.Value])]
         ));
@@ -202,19 +197,9 @@ public sealed class SelectionTransformBehaviorTest
         Guid meshId = session.Document.AddMesh(mesh, Transform3D.Identity);
         FaceID firstFace = new(3);
         FaceID secondFace = new(4);
-        session.Commands.Execute(
-            new SelectionChangedCommand(
-                session.Selection,
-                SelectionMode.Face,
-                new[]
-                {
-                    new MeshSelectionGroup(
-                        meshId,
-                        new[] { firstFace.Value, secondFace.Value }
-                    ),
-                }
-            )
-        );
+        session.Selection.Apply(new SelectionState.Snapshot(
+            SelectionMode.Face, [new MeshSelectionGroup(meshId, [firstFace.Value, secondFace.Value])]
+        ));
         FaceTransformBehavior behavior = new(
             session.Document,
             session.Commands,
@@ -289,13 +274,10 @@ public sealed class SelectionTransformBehaviorTest
         Guid meshId = session.Document.AddMesh(mesh, Transform3D.Identity);
         VertexID vertex = new(6);
         Vector3 before = mesh.GetVertexPosition(vertex);
-        session.Commands.Execute(
-            new SelectionChangedCommand(
-                session.Selection,
-                SelectionMode.Vertex,
-                new[] { new MeshSelectionGroup(meshId, new[] { vertex.Value }) }
-            )
-        );
+        session.Selection.Apply(SelectionState.Snapshot.Empty(SelectionMode.Vertex));
+        session.Commands.Execute(new SelectionChangedCommand(
+            session.Selection, [new MeshSelectionGroup(meshId, [vertex.Value])]
+        ));
         VertexTransformBehavior behavior = new(
             session.Document,
             session.Commands,
