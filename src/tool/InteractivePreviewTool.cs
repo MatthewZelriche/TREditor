@@ -12,6 +12,7 @@ internal abstract class InteractivePreviewTool(Session session, EditorVisualServ
 
     internal event Action? CancelRequested;
 
+    protected Session Session { get; } = session;
     protected internal InteractivePreviewSession PreviewSession => _previewSession!;
 
     internal void OpenSession(InteractivePreviewSession? previous) =>
@@ -48,13 +49,13 @@ internal abstract class InteractivePreviewTool(Session session, EditorVisualServ
 
     protected void RefreshPreviewOverlays()
     {
-        switch (session.Selection.Mode)
+        switch (Session.Selection.Mode)
         {
             case SelectionMode.Vertex:
-                visuals.ShowMeshVertices(session.Document);
+                visuals.ShowMeshVertices(Session.Document);
                 break;
             case SelectionMode.Edge:
-                visuals.ShowMeshEdges(session.Document);
+                visuals.ShowMeshEdges(Session.Document);
                 break;
         }
     }

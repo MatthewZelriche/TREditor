@@ -418,28 +418,28 @@ public sealed class BevelTest
         {
             GlobalSettings.GridSnapSize = 0.25f;
             settings.SetOptions(BevelOptions.Default, 1.93f);
-            settings.SetStatus(true, null);
+            settings.SetStatus(editable: true, canApply: true, message: null);
             BevelOptions? preview = null;
-            BevelOptions? committed = null;
+            int applyRequests = 0;
             settings.PreviewChanged += options => preview = options;
-            settings.CommitRequested += options => committed = options;
+            settings.ApplyRequested += () => applyRequests++;
             HSlider slider = settings.GetNode<HSlider>("Width/Slider");
             LineEdit number = settings.GetNode<LineEdit>("Width/Value");
 
             slider.Value = 0.62;
-            AssertThat(preview?.Width == 0.5f && committed is null).IsTrue();
+            AssertThat(preview?.Width == 0.5f).IsTrue();
             slider.Value = slider.MaxValue;
             AssertThat(preview?.Width == 1.75f).IsTrue();
             slider.EmitSignal(Slider.SignalName.DragEnded, true);
-            AssertThat(committed?.Width == 1.75f).IsTrue();
+            AssertThat(applyRequests).IsEqual(0);
 
             number.EmitSignal(LineEdit.SignalName.TextSubmitted, "1.92345");
-            AssertThat(committed?.Width == 1.92345f).IsTrue();
+            AssertThat(preview?.Width == 1.92345f).IsTrue();
+            AssertThat(applyRequests).IsEqual(0);
             preview = null;
-            committed = null;
             GlobalSettings.GridSnapSize = 0.5f;
             AssertThat(number.Text).IsEqual("1.92345");
-            AssertThat(preview is null && committed is null).IsTrue();
+            AssertThat(preview is null).IsTrue();
             slider.Value = 0.77;
             AssertThat(preview?.Width == 1f).IsTrue();
 
@@ -447,12 +447,14 @@ public sealed class BevelTest
             AssertThat(slider.Editable).IsFalse();
             AssertThat(number.Editable).IsTrue();
             number.EmitSignal(LineEdit.SignalName.TextSubmitted, "0.67123");
-            AssertThat(committed?.Width == 0.67123f).IsTrue();
+            AssertThat(preview?.Width == 0.67123f).IsTrue();
 
             GlobalSettings.GridSnapSize = null;
             AssertThat(slider.Editable).IsTrue();
             slider.Value = 0.783;
             AssertThat(preview?.Width == 0.783f).IsTrue();
+            settings.GetNode<Button>("Apply").EmitSignal(BaseButton.SignalName.Pressed);
+            AssertThat(applyRequests).IsEqual(1);
         }
         finally
         {
@@ -465,7 +467,7 @@ public sealed class BevelTest
     [TestCase(false)]
     [TestCase(true)]
     [RequireGodotRuntime]
-    public async Task SidebarPreviewsAndCommitsOneRevisionPerGestureAcrossMeshes(bool junctions)
+    public async Task ApplyAndHistoryUseOneBevelAcrossMeshes(bool junctions)
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
@@ -474,9 +476,11 @@ public sealed class BevelTest
         using HalfEdgeMesh second = CreateBox();
         byte[] originalFirst = first.Serialize();
         byte[] originalSecond = second.Serialize();
+        string savePath = Path.Combine(Path.GetTempPath(), $"bevel-{Guid.NewGuid():N}.treditor");
         try
         {
             Session session = app.CurrentSession;
+            CommandStack commands = session.Commands;
             Guid firstId = app.CurrentDocument.AddMesh(
                 first,
                 new Transform3D(Basis.FromScale(Vector3.One * 10), Vector3.Zero)
@@ -490,99 +494,135 @@ public sealed class BevelTest
             ulong[] firstSelection = junctions ? EdgeIds(first) : [selected, neighbor];
             int firstFaceCount = junctions ? 294 : 18;
             app.SetSelectionMode(SelectionMode.Edge);
-            session.Commands.Execute(
-                new SelectionChangedCommand(
-                    session.Selection,
-                    [new(firstId, [selected])]
-                )
-            );
-            SidePanelController sidePanel = app.GetNode<SidePanelController>(
-                "UI/MainArea/Viewport/SidePanel"
-            );
-            sidePanel
-                .GetNode("MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons")
-                .GetChildren()
-                .OfType<Button>()
-                .Single(button => button.Text == "Bevel")
-                .EmitSignal(BaseButton.SignalName.Pressed);
-            Control settings = sidePanel.CurrentToolSettings!;
-            HSlider steps = settings.GetNode<HSlider>("Steps/Slider");
-            HSlider shape = settings.GetNode<HSlider>("Shape/Slider");
-            HSlider widthSlider = settings.GetNode<HSlider>("Width/Slider");
-            LineEdit width = settings.GetNode<LineEdit>("Width/Value");
-            MeshInstance3D rendered = app.GetNode<MeshInstance3D>($"%World/Mesh_{firstId:N}");
-            Godot.Mesh? originalSurface = rendered.Mesh;
-
-            AssertThat(widthSlider.MaxValue is > 19.99 and < 20).IsTrue();
-            session.Commands.Execute(
+            commands.Execute(
                 new SelectionChangedCommand(
                     session.Selection,
                     [new(firstId, [.. firstSelection]), new(secondId, [FindEdge(second, 0, 1).Id])]
                 )
             );
+            var selectedBeforeApply = session.Selection.Capture();
+            MeshInstance3D rendered = app.GetNode<MeshInstance3D>($"%World/Mesh_{firstId:N}");
+            Godot.Mesh? originalSurface = rendered.Mesh;
+            var collision = (ConcavePolygonShape3D)app
+                .GetNode<StaticBody3D>($"%World/Picking/Mesh_{firstId:N}")
+                .GetChild<CollisionShape3D>(0).Shape;
+            Vector3[] originalCollision = collision.Data;
+            SidePanelController sidePanel = app.GetNode<SidePanelController>(
+                "UI/MainArea/Viewport/SidePanel"
+            );
+            SelectTool(sidePanel, "Bevel");
+            Control settings = sidePanel.CurrentToolSettings!;
+            HSlider steps = settings.GetNode<HSlider>("Steps/Slider");
+            HSlider widthSlider = settings.GetNode<HSlider>("Width/Slider");
+            LineEdit width = settings.GetNode<LineEdit>("Width/Value");
+            Button apply = settings.GetNode<Button>("Apply");
+            AssertThat(rendered.Mesh != originalSurface).IsTrue();
+            AssertThat(apply.Disabled).IsFalse();
+
             double mixedLimit = widthSlider.MaxValue;
             AssertThat(mixedLimit is > 9.99 and < 10).IsTrue();
-            int selectionChanges = session.Commands.UndoCount;
+            int beforeApply = commands.UndoCount;
+            List<DocumentMeshChange> changes = [];
+            app.CurrentDocument.MeshChanged += changes.Add;
             steps.Value = 2;
             steps.Value = 3;
-            AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges);
-            AssertThat(widthSlider.MaxValue == mixedLimit).IsTrue();
-            AssertThat(app.CurrentDocument.GetMesh(firstId) == first).IsTrue();
+            steps.EmitSignal(Slider.SignalName.DragEnded, true);
+            AssertThat(commands.UndoCount).IsEqual(beforeApply);
             AssertThat(first.FaceCount).IsEqual(firstFaceCount);
             AssertThat(second.FaceCount).IsEqual(12);
-            AssertThat(rendered.Mesh != originalSurface).IsTrue();
-            steps.EmitSignal(Slider.SignalName.DragEnded, true);
-            AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 1);
+            AssertThat(changes.Count).IsEqual(0);
+
+            void PressKey(Key keycode)
+            {
+                using InputEventKey key = new() { Keycode = keycode, Pressed = true };
+                app.GetViewport().PushInput(key);
+            }
+
+            width.GrabFocus();
+            width.Text = "11";
+            PressKey(Key.Enter);
+            AssertThat(width.HasFocus()).IsTrue();
+            AssertThat(apply.Disabled).IsTrue();
+            AssertThat(settings.GetChildren().OfType<Label>().Last().Text).Contains("Enter a width");
+            AssertThat(commands.UndoCount).IsEqual(beforeApply);
+            width.Text = "4.12345";
+            PressKey(Key.Enter);
+            AssertThat(width.HasFocus()).IsFalse();
+            AssertThat(width.Text).IsEqual("4.12345");
+            AssertThat(apply.Disabled).IsFalse();
+            AssertThat(commands.UndoCount).IsEqual(beforeApply);
+            AssertThat(sidePanel.CurrentToolSettings == settings).IsTrue();
+
+            var firstPreview = EdgeSignature(first);
+            var secondPreview = EdgeSignature(second);
+            Vector3[] firstPreviewPositions = first.Triangulate().Vertices;
+            Vector3[] secondPreviewPositions = second.Triangulate().Vertices;
+            if (junctions)
+            {
+                PressKey(Key.Enter);
+            }
+            else
+            {
+                apply.EmitSignal(BaseButton.SignalName.Pressed);
+            }
+            AssertThat(commands.UndoCount).IsEqual(beforeApply + 1);
+            AssertThat(commands.NextUndo is BevelEdgesCommand).IsTrue();
+            AssertThat(sidePanel.CurrentToolSettings is null).IsTrue();
+            AssertThat(selectedBeforeApply.Matches(session.Selection)).IsTrue();
             AssertThat(app.CurrentDocument.GetMesh(firstId) == first).IsTrue();
             AssertThat(app.CurrentDocument.GetMesh(secondId) == second).IsTrue();
+            AssertThat(EdgeSignature(first).SequenceEqual(firstPreview)).IsTrue();
+            AssertThat(EdgeSignature(second).SequenceEqual(secondPreview)).IsTrue();
+            AssertThat(changes.Select(change => change.MeshId).SequenceEqual([firstId, secondId])).IsTrue();
+            Vector3[] appliedCollision = collision.Data;
+            AssertThat(appliedCollision.SequenceEqual(originalCollision)).IsFalse();
             byte[] firstApplied = first.Serialize();
             byte[] secondApplied = second.Serialize();
+            app.SaveDocument(savePath);
+            byte[] saved = File.ReadAllBytes(savePath);
 
-            width.EmitSignal(LineEdit.SignalName.TextSubmitted, "11");
-            AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 1);
-            width.Text = "4.12345";
-            AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 1);
-            width.EmitSignal(LineEdit.SignalName.TextSubmitted, width.Text);
-            byte[] latestFirst = first.Serialize();
-            byte[] latestSecond = second.Serialize();
-            AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 2);
-            AssertThat(first.FaceCount).IsEqual(firstFaceCount);
-            AssertThat(widthSlider.MaxValue == mixedLimit).IsTrue();
-            AssertThat(((BevelEdgesCommand)session.Commands.NextUndo!).Options.Width == 4.12345f)
-                .IsTrue();
+            changes.Clear();
+            AssertThat(commands.Undo()).IsTrue();
+            Control reopened = sidePanel.CurrentToolSettings!;
+            AssertThat(reopened is BevelSettings).IsTrue();
+            AssertThat(reopened.GetNode<LineEdit>("Width/Value").Text).IsEqual("4.12345");
+            AssertThat(reopened.GetNode<HSlider>("Width/Slider").MaxValue == mixedLimit).IsTrue();
+            AssertThat(EdgeSignature(first).SequenceEqual(firstPreview)).IsTrue();
+            AssertThat(EdgeSignature(second).SequenceEqual(secondPreview)).IsTrue();
+            AssertThat(first.Triangulate().Vertices.SequenceEqual(firstPreviewPositions)).IsTrue();
+            AssertThat(second.Triangulate().Vertices.SequenceEqual(secondPreviewPositions)).IsTrue();
+            AssertThat(collision.Data.SequenceEqual(appliedCollision)).IsTrue();
+            AssertThat(changes.Count).IsEqual(0);
+            app.SaveDocument(savePath);
+            AssertThat(File.ReadAllBytes(savePath).SequenceEqual(saved)).IsTrue();
+            FileMenuController menu = app.GetNode<FileMenuController>("UI/TitleBarArea/MenuBar/File");
+            menu.EmitSignal(PopupMenu.SignalName.IdPressed, menu.GetItemId(2));
+            menu.EmitSignal(PopupMenu.SignalName.IdPressed, menu.GetItemId(3));
+            AssertThat(menu.GetNode<FileDialog>("SaveDocumentDialog").Visible).IsFalse();
 
-            shape.Value = 0.9;
-            AssertThat(session.Commands.Undo()).IsTrue();
+            reopened.GetNode<HSlider>("Shape/Slider").Value = 0.9;
+            AssertThat(commands.Redo()).IsTrue();
+            AssertThat(sidePanel.CurrentToolSettings is null).IsTrue();
             AssertThat(first.Serialize().SequenceEqual(firstApplied)).IsTrue();
             AssertThat(second.Serialize().SequenceEqual(secondApplied)).IsTrue();
-            AssertThat(settings.GetNode<LineEdit>("Width/Value").Text).IsEqual("0.1");
-            AssertThat(widthSlider.MaxValue == mixedLimit).IsTrue();
-            AssertThat(session.Commands.Undo()).IsTrue();
+
+            AssertThat(commands.Undo()).IsTrue();
+            sidePanel.CurrentToolSettings!.GetNode<LineEdit>("Width/Value").GrabFocus();
+            PressKey(Key.Escape);
+            AssertThat(sidePanel.CurrentToolSettings is null).IsTrue();
             AssertThat(first.Serialize().SequenceEqual(originalFirst)).IsTrue();
             AssertThat(second.Serialize().SequenceEqual(originalSecond)).IsTrue();
-            AssertThat(session.Commands.Redo()).IsTrue();
-            AssertThat(session.Commands.Redo()).IsTrue();
-            AssertThat(first.Serialize().SequenceEqual(latestFirst)).IsTrue();
-            AssertThat(second.Serialize().SequenceEqual(latestSecond)).IsTrue();
-            AssertThat(width.Text).IsEqual("4.12345");
-            AssertThat(widthSlider.MaxValue == mixedLimit).IsTrue();
-            AssertThat(
-                    session
-                        .Selection.MeshSelections[0]
-                        .ComponentIds.SequenceEqual(firstSelection)
-                )
-                .IsTrue();
-
-            shape.Value = 0.2;
-            app.SetSelectionMode(SelectionMode.Face);
-            AssertThat(first.Serialize().SequenceEqual(latestFirst)).IsTrue();
-            AssertThat(second.Serialize().SequenceEqual(latestSecond)).IsTrue();
-            AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 3);
+            AssertThat(collision.Data.SequenceEqual(originalCollision)).IsTrue();
+            AssertThat(commands.NextUndo is ChangeToolCommand).IsTrue();
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(sidePanel.CurrentToolSettings is BevelSettings).IsTrue();
+            AssertThat(EdgeSignature(first).SequenceEqual(firstPreview)).IsTrue();
         }
         finally
         {
             app.QueueFree();
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            File.Delete(savePath);
         }
     }
 
@@ -598,7 +638,6 @@ public sealed class BevelTest
         byte[] originalFirst = first.Serialize();
         byte[] originalSecond = second.Serialize();
         float? previousSnap = GlobalSettings.GridSnapSize;
-        string savePath = Path.GetTempFileName();
         try
         {
             GlobalSettings.GridSnapSize = null;
@@ -615,15 +654,13 @@ public sealed class BevelTest
             SidePanelController sidebar = app.GetNode<SidePanelController>(
                 "UI/MainArea/Viewport/SidePanel"
             );
-            sidebar.GetNode("MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons")
-                .GetChildren().OfType<Button>().Single(button => button.Text == "Bevel")
-                .EmitSignal(BaseButton.SignalName.Pressed);
+            SelectTool(sidebar, "Bevel");
 
             Control settings = sidebar.CurrentToolSettings!;
             HSlider width = settings.GetNode<HSlider>("Width/Slider");
+            Button apply = settings.GetNode<Button>("Apply");
             Label status = settings.GetChildren().OfType<Label>().Last();
             MeshInstance3D rendered = app.GetNode<MeshInstance3D>($"%World/Mesh_{firstId:N}");
-            Godot.Mesh? originalSurface = rendered.Mesh;
             int historyCount = commands.UndoCount;
             List<DocumentMeshChange> changes = [];
             document.MeshChanged += changes.Add;
@@ -631,18 +668,23 @@ public sealed class BevelTest
             // Allow a width that fits the first mesh but overlaps two cuts on the second.
             width.MaxValue = 1.5;
             width.Value = 1.25;
-            AssertThat(rendered.Mesh == originalSurface).IsTrue();
             AssertThat(status.Text).Contains("Reduce Width");
             AssertThat(first.Serialize().SequenceEqual(originalFirst)).IsTrue();
             AssertThat(second.Serialize().SequenceEqual(originalSecond)).IsTrue();
+            Godot.Mesh? baseSurface = rendered.Mesh;
+            width.Value = 1.3;
+            AssertThat(rendered.Mesh == baseSurface).IsTrue();
+            AssertThat(apply.Disabled).IsTrue();
 
             width.Value = 0.25;
             Godot.Mesh? previewSurface = rendered.Mesh;
-            AssertThat(previewSurface != originalSurface).IsTrue();
+            AssertThat(previewSurface != baseSurface).IsTrue();
+            AssertThat(apply.Disabled).IsFalse();
             var firstEdges = EdgeSignature(first);
             var secondEdges = EdgeSignature(second);
             width.Value = 1.25;
-            width.EmitSignal(Slider.SignalName.DragEnded, true);
+            AssertThat(apply.Disabled).IsTrue();
+            apply.EmitSignal(BaseButton.SignalName.Pressed);
             AssertThat(rendered.Mesh != previewSurface).IsTrue();
             AssertThat(first.Serialize().SequenceEqual(originalFirst)).IsTrue();
             AssertThat(second.Serialize().SequenceEqual(originalSecond)).IsTrue();
@@ -650,15 +692,6 @@ public sealed class BevelTest
             AssertThat(changes.Count).IsEqual(0);
 
             width.Value = 0.25;
-            AssertThat(EdgeSignature(first).SequenceEqual(firstEdges)).IsTrue();
-            AssertThat(EdgeSignature(second).SequenceEqual(secondEdges)).IsTrue();
-
-            app.SaveDocument(savePath);
-            Document saved = Document.Deserialize(savePath);
-            using HalfEdgeMesh savedFirst = saved.GetMesh(firstId);
-            using HalfEdgeMesh savedSecond = saved.GetMesh(secondId);
-            AssertThat(savedFirst.Serialize().SequenceEqual(originalFirst)).IsTrue();
-            AssertThat(savedSecond.Serialize().SequenceEqual(originalSecond)).IsTrue();
             AssertThat(EdgeSignature(first).SequenceEqual(firstEdges)).IsTrue();
             AssertThat(EdgeSignature(second).SequenceEqual(secondEdges)).IsTrue();
 
@@ -671,18 +704,18 @@ public sealed class BevelTest
             app.QueueFree();
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             GlobalSettings.GridSnapSize = previousSnap;
-            File.Delete(savePath);
         }
     }
 
     [TestCase]
     [RequireGodotRuntime]
-    public async Task ToolAndSelectionModeChangesRestoreBevelThroughHistory()
+    public async Task BevelLocksSelectionAndRestoresTheVisitThroughToolHistory()
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
         using HalfEdgeMesh mesh = CreateBox();
+        byte[] original = mesh.Serialize();
         try
         {
             Session session = app.CurrentSession;
@@ -700,77 +733,59 @@ public sealed class BevelTest
             SidePanelController sidebar = app.GetNode<SidePanelController>(
                 "UI/MainArea/Viewport/SidePanel"
             );
-            Node toolButtons = sidebar.GetNode(
-                "MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons"
-            );
-            void SelectTool(string name) => toolButtons
-                .GetChildren()
-                .OfType<Button>()
-                .Single(button => button.Text == name)
-                .EmitSignal(BaseButton.SignalName.Pressed);
-
             EditMenuController editMenu = app.GetNode<EditMenuController>("UI/TitleBarArea/MenuBar/Edit");
             int selectionHistoryCount = commands.UndoCount;
-            SelectTool("Bevel");
+            SelectTool(sidebar, "Bevel");
             AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount + 1);
             AssertThat(sidebar.CurrentToolSettings is BevelSettings).IsTrue();
             AssertThat(editMenu.GetItemText(0)).IsEqual("Undo Switch to Bevel");
 
             Control? settings = sidebar.CurrentToolSettings;
-            SelectTool("Bevel");
+            SelectTool(sidebar, "Bevel");
             AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount + 1);
             AssertThat(sidebar.CurrentToolSettings == settings).IsTrue();
 
             AssertThat(commands.Undo()).IsTrue();
             AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
             AssertThat(editMenu.GetItemText(1)).IsEqual("Redo Switch to Bevel");
-            SelectTool("Transform");
+            SelectTool(sidebar, "Transform");
             AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount);
             AssertThat(commands.Redo()).IsTrue();
             AssertThat(sidebar.CurrentToolSettings is BevelSettings).IsTrue();
 
-            selectionControls.GetNode<Button>("Face").EmitSignal(BaseButton.SignalName.Pressed);
-            AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount + 2);
-            AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Face);
-            AssertThat(session.Selection.IsEmpty).IsTrue();
-            AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
-
-            AssertThat(commands.Undo()).IsTrue();
-            AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Edge);
+            Button face = selectionControls.GetNode<Button>("Face");
+            AssertThat(face.Disabled).IsTrue();
+            face.EmitSignal(BaseButton.SignalName.Pressed);
+            app.SetSelectionMode(SelectionMode.Face);
             AssertThat(session.Selection.MeshSelections.Single()).IsEqual(selected);
-            AssertThat(sidebar.CurrentToolSettings is BevelSettings).IsTrue();
+            AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount + 1);
 
             MeshInstance3D rendered = app.GetNode<MeshInstance3D>($"%World/Mesh_{meshId:N}");
-            Godot.Mesh? original = rendered.Mesh;
+            Godot.Mesh? beforeEdit = rendered.Mesh;
             HSlider steps = sidebar.CurrentToolSettings!.GetNode<HSlider>("Steps/Slider");
             AssertThat(steps.Editable).IsTrue();
             steps.Value = 2;
-            Godot.Mesh? preview = rendered.Mesh;
-            AssertThat(preview != original).IsTrue();
+            steps.EmitSignal(Slider.SignalName.DragEnded, true);
+            AssertThat(rendered.Mesh != beforeEdit).IsTrue();
             using InputEventKey escape = new() { Keycode = Key.Escape, Pressed = true };
             app._Input(escape);
-            AssertThat(rendered.Mesh != preview).IsTrue();
-
-            AssertThat(commands.Redo()).IsTrue();
-            AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Face);
-            AssertThat(session.Selection.IsEmpty).IsTrue();
             AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
+            AssertThat(face.Disabled).IsFalse();
+            AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
 
             AssertThat(commands.Undo()).IsTrue();
-            SelectTool("Transform");
-            AssertThat(commands.CanRedo).IsFalse();
-            AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount + 2);
+            AssertThat(sidebar.CurrentToolSettings!.GetNode<HSlider>("Steps/Slider").Value).IsEqual(2);
             AssertThat(session.Selection.MeshSelections.Single()).IsEqual(selected);
-
-            AssertThat(commands.Undo()).IsTrue();
-            app.SetSelectionMode(SelectionMode.Face);
+            AssertThat(commands.Redo()).IsTrue();
+            AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
             AssertThat(commands.Undo()).IsTrue();
             AssertThat(sidebar.CurrentToolSettings is BevelSettings).IsTrue();
             app.NewDocument();
             AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
             AssertThat(app.CurrentSession.Commands.CanUndo).IsFalse();
+            AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
 
-            SelectTool("Flip Normals");
+            SelectTool(sidebar, "Flip Normals");
             Control? newSettings = sidebar.CurrentToolSettings;
             AssertThat(newSettings is Button).IsTrue();
             AssertThat(app.CurrentSession.Commands.UndoCount).IsEqual(1);
@@ -794,6 +809,11 @@ public sealed class BevelTest
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         }
     }
+
+    private static void SelectTool(SidePanelController sidebar, string name) => sidebar
+        .GetNode("MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons")
+        .GetChildren().OfType<Button>().Single(button => button.Text == name)
+        .EmitSignal(BaseButton.SignalName.Pressed);
 
     private static HalfEdgeMesh CreateBox() => PrimitiveMeshFactory.CreateBox(new(Vector3.One * 2));
 

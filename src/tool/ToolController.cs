@@ -67,27 +67,12 @@ internal sealed class ToolController : IDisposable
 
     public void CancelTransform() => (_activeTool as TransformTool)?.CancelTransform();
 
-    internal void WithCommittedGeometry(Action action)
-    {
-        if (_activeTool is BevelTool bevel)
-        {
-            bevel.WithCommittedGeometry(action);
-        }
-        else
-        {
-            action();
-        }
-    }
-
     internal bool TryUndoPreview() => ActivePreview?.TryUndoPreview() == true;
 
     internal bool TryRedoPreview() => ActivePreview?.TryRedoPreview() == true;
 
     internal void PrepareCommand(Command command, bool recordPreviewExit)
     {
-        // Bevel still uses gesture commits until it adopts the interactive lifecycle.
-        // // TODO: Gross, must be remove when we move to InteractivePreviewTool
-        (_activeTool as BevelTool)?.RollbackPreview();
         if (ActivePreview is not { } preview || command.HandlesActivePreview(preview.PreviewSession))
         {
             return;
@@ -200,7 +185,7 @@ internal sealed class ToolController : IDisposable
 
     private void RefreshToolList() => _sidePanel.SetTools(_registry.GetToolsForMode(Selection.Mode));
 
-    private static ToolRegistry CreateRegistry(
+    private ToolRegistry CreateRegistry(
         Session session, DocumentSceneSynchronizer scene, EditorVisualService visuals
     )
     {
@@ -208,7 +193,7 @@ internal sealed class ToolController : IDisposable
         ToolRegistry registry = new();
         registry.Register(() => new PrimitiveTool(session.Document, session.Commands, picking, visuals));
         registry.Register(() => new MergeVerticesTool(session, picking, visuals));
-        registry.Register(() => new BevelTool(session, scene, visuals));
+        registry.Register(() => new BevelTool(session, scene, visuals, this));
         registry.Register(() => new FlipNormalsTool(session, picking));
         registry.Register(() => new TransformTool(
             session.Document, session.Commands, session.Selection, picking, visuals

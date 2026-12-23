@@ -21,7 +21,7 @@ sealed class DocumentSceneSynchronizer : IDisposable
     {
         if (_document.FindMesh(id) is { } mesh)
         {
-            _renderer.UpdateGeometry(id, mesh.Triangulate());
+            UpdateGeometry(id, mesh);
         }
     }
 

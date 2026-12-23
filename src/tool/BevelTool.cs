@@ -2,280 +2,114 @@ using System;
 using Godot;
 using TREditor.Mesh;
 
-internal sealed class BevelTool : ToolBase
+internal sealed class BevelTool(
+    Session session,
+    DocumentSceneSynchronizer scene,
+    EditorVisualService visuals,
+    ToolController tools
+) : InteractivePreviewTool(session, visuals)
 {
-    private readonly Session _session;
-    private readonly DocumentSceneSynchronizer _scene;
-    private readonly EditorVisualService _visuals;
-    private readonly EdgeTransformBehavior _selection;
     private BevelSettings _settings = null!;
-    private BevelTarget[]? _targets;
-    private BevelOptions _options = BevelOptions.Default;
-    private BevelEdgesCommand? _applied;
-    private BevelRecording? _preview;
-    private float _widthLimit;
-    private string? _selectionError;
-    private bool _selectedMeshChanged;
+    private BevelPreviewSession Visit => (BevelPreviewSession)PreviewSession;
 
     public override string Name => "Bevel";
     public override SelectionMode SupportedModes => SelectionMode.Edge;
-
-    public BevelTool(Session session, DocumentSceneSynchronizer scene, EditorVisualService visuals)
-    {
-        _session = session;
-        _scene = scene;
-        _visuals = visuals;
-        _selection = new(
-            session.Document,
-            session.Commands,
-            session.Selection,
-            scene.Picking,
-            visuals
-        );
-    }
 
     public override Control CreateSettingsPanel()
     {
         _settings = new BevelSettings();
         _settings.PreviewChanged += UpdatePreview;
-        _settings.CommitRequested += Commit;
+        _settings.ApplyRequested += ApplyPreview;
         return _settings;
     }
 
     public override void DetachSettingsPanel(Control settingsPanel)
     {
         _settings.PreviewChanged -= UpdatePreview;
-        _settings.CommitRequested -= Commit;
+        _settings.ApplyRequested -= ApplyPreview;
         _settings = null!;
     }
 
-    protected override void OnActivate()
+    protected override InteractivePreviewSession CreatePreviewSession()
     {
-        _session.Selection.Changed += OnSelectionChanged;
-        _session.Document.MeshChanged += OnMeshChanged;
-        _session.Commands.Changed += OnHistoryChanged;
-        CancelPreview();
-    }
-
-    protected override void OnDeactivate()
-    {
-        _session.Selection.Changed -= OnSelectionChanged;
-        _session.Document.MeshChanged -= OnMeshChanged;
-        _session.Commands.Changed -= OnHistoryChanged;
-        ClearPreview();
-        _targets = null;
-        _applied = null;
-        _selectedMeshChanged = false;
-        _selection.ClearHover();
-        _visuals.ClearComponentHighlights();
-    }
-
-    protected override void OnViewportInputReceived(ViewportInputEvent input)
-    {
-        if (_preview is not null)
+        ReadOnlySpan<MeshSelectionGroup> groups = Session.Selection.MeshSelections.AsSpan();
+        BevelTarget[] targets = new BevelTarget[groups.Length];
+        for (int index = 0; index < targets.Length; index++)
         {
-            if (
-                input.InputEvent
-                is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }
-            )
-            {
-                return;
-            }
-            CancelPreview();
+            MeshSelectionGroup group = groups[index];
+            DocumentMesh mesh = Session.Document.GetDocumentMesh(group.MeshId);
+            targets[index] = new BevelTarget(group, mesh.Mesh, mesh.Transform.Basis);
         }
-        _selection.HandleSelectionInput(input);
+        string? error = FindWidthLimit(targets, out float widthLimit);
+        return new BevelPreviewSession(targets, widthLimit, error);
     }
 
-    internal override bool TryHandleAppKeyInput(InputEventKey key, Control? focus)
+    protected override void OnPreviewActivated()
     {
-        if (key is { Pressed: true, Echo: false, Keycode: Key.Escape })
+        BevelPreviewSession visit = Visit;
+        _settings.SetOptions(visit.Options, visit.WidthLimit);
+        if (visit.SelectionError is { } error)
         {
-            CancelPreview();
-            return true;
-        }
-        return false;
-    }
-
-    private void OnSelectionChanged()
-    {
-        if (_session.Selection.Mode != SelectionMode.Edge)
-        {
+            _settings.SetStatus(editable: false, canApply: false, error);
             return;
         }
-        ClearPreview();
-        _targets = null;
-        _applied = null;
-        _selectedMeshChanged = false;
-        CancelPreview();
+        RebuildPreview(_settings.Options);
     }
 
-    private void OnMeshChanged(DocumentMeshChange change)
+    protected override void ApplyPreview()
     {
-        ClearPreview();
-        _selectedMeshChanged |= _selection.IsSelected(change.MeshId);
-        if (_session.Selection.Mode == SelectionMode.Edge)
+        if (_settings.CanApply && Visit.Recording is not null)
         {
-            _selection.RefreshVisuals();
+            Session.Commands.Execute(new BevelEdgesCommand(Session.Document, tools, Visit));
         }
     }
 
-    private void OnHistoryChanged()
+    protected override void RollbackPreview()
     {
-        ClearPreview();
-        if (_session.Commands.NextUndo is BevelEdgesCommand applied && applied.Targets == _targets)
+        if (Visit.RollbackRecording())
         {
-            _applied = applied;
-            _options = applied.Options;
-        }
-        else
-        {
-            if (_session.Commands.NextRedo is BevelEdgesCommand redo && redo.Targets == _targets)
-            {
-                _options = redo.Options;
-            }
-            else if (_selectedMeshChanged || _applied is not null)
-            {
-                _targets = null;
-            }
-            _applied = null;
-        }
-        _selectedMeshChanged = false;
-        CancelPreview();
-    }
-
-    private void CancelPreview()
-    {
-        ClearPreview();
-        _selection.ClearHover();
-        _selection.RefreshVisuals();
-        if (_targets is null)
-        {
-            _targets = CaptureTargets();
-            _selectionError = FindWidthLimit(_targets, out _widthLimit);
-        }
-        _settings.SetOptions(_options, _widthLimit);
-        _settings.SetStatus(_selectionError is null, _selectionError);
-    }
-
-    private void ClearPreview()
-    {
-        if (_preview is null)
-        {
-            return;
-        }
-        _preview.Dispose();
-        _preview = null;
-        RestoreCommittedGeometry(refreshDisplay: true);
-    }
-
-    private void RestoreCommittedGeometry(bool refreshDisplay)
-    {
-        _applied?.RestoreGeometry();
-        if (!refreshDisplay)
-        {
-            return;
-        }
-        _scene.Picking.ComponentPickingEnabled = true;
-        foreach (BevelTarget target in _targets!)
-        {
-            _scene.ClearGeometryPreview(target.MeshId);
-        }
-    }
-
-    internal void RollbackPreview()
-    {
-        if (_preview is not null)
-        {
-            CancelPreview();
-        }
-    }
-
-    internal void WithCommittedGeometry(Action action)
-    {
-        BevelOptions? options = _preview?.Options;
-        RollbackPreview();
-        try
-        {
-            action();
-        }
-        finally
-        {
-            if (options is { } previewOptions)
-            {
-                _settings.SetOptions(previewOptions, _widthLimit);
-                UpdatePreview(previewOptions);
-            }
+            RestoreDisplay();
         }
     }
 
     private void UpdatePreview(BevelOptions options)
     {
-        if (_selectionError is not null)
-        {
-            return;
-        }
-        if (options == _applied?.Options)
-        {
-            ClearPreview();
-            _selection.RefreshVisuals();
-            _settings.SetStatus(true, null);
-            return;
-        }
-
-        bool hadPreview = _preview is not null;
-        if (hadPreview)
-        {
-            _preview!.Dispose();
-            _preview = null;
-        }
-        else
-        {
-            _applied?.RevertGeometry();
-        }
-
-        string? error;
-        try
-        {
-            error = BevelRecording.TryBegin(_targets!, options, out _preview);
-        }
-        finally
-        {
-            if (_preview is null)
-            {
-                RestoreCommittedGeometry(refreshDisplay: hadPreview);
-                if (hadPreview)
-                {
-                    _selection.RefreshVisuals();
-                }
-            }
-        }
-        if (error is not null)
-        {
-            _settings.SetStatus(true, error);
-            return;
-        }
-
-        _scene.Picking.ComponentPickingEnabled = false;
-        foreach (BevelTarget target in _targets!)
-        {
-            _scene.ShowGeometryPreview(target.MeshId, target.Mesh);
-        }
-        _selection.ClearHover();
-        _visuals.ShowMeshEdges(_session.Document);
-        _settings.SetStatus(true, null);
+        RebuildPreview(options);
+        RefreshPreviewOverlays();
     }
 
-    private BevelTarget[] CaptureTargets()
+    private void RebuildPreview(BevelOptions options)
     {
-        ReadOnlySpan<MeshSelectionGroup> groups = _session.Selection.MeshSelections.AsSpan();
-        BevelTarget[] targets = new BevelTarget[groups.Length];
-        for (int index = 0; index < groups.Length; index++)
+        BevelPreviewSession visit = Visit;
+        if (visit.SelectionError is not null || visit.Recording?.Options == options)
         {
-            MeshSelectionGroup group = groups[index];
-            DocumentMesh mesh = _session.Document.GetDocumentMesh(group.MeshId);
-            targets[index] = new BevelTarget(group, mesh.Mesh, mesh.Transform.Basis);
+            return;
         }
-        return targets;
+
+        bool hadPreview = visit.RollbackRecording();
+        visit.Options = options;
+        string? error = BevelRecording.TryBegin(visit.Targets, options, out BevelRecording? candidate);
+        visit.Recording = candidate;
+        if (candidate is not null)
+        {
+            foreach (BevelTarget target in visit.Targets)
+            {
+                scene.ShowGeometryPreview(target.MeshId, target.Mesh);
+            }
+        }
+        else if (hadPreview)
+        {
+            RestoreDisplay();
+        }
+        _settings.SetStatus(editable: true, canApply: candidate is not null, error);
+    }
+
+    private void RestoreDisplay()
+    {
+        foreach (BevelTarget target in Visit.Targets)
+        {
+            scene.ClearGeometryPreview(target.MeshId);
+        }
     }
 
     private static string? FindWidthLimit(BevelTarget[] targets, out float limit)
@@ -289,8 +123,7 @@ internal sealed class BevelTool : ToolBase
         float smallestLimit = float.PositiveInfinity;
         foreach (BevelTarget target in targets)
         {
-            string? error = target.FindWidthLimit(out float meshLimit);
-            if (error is not null)
+            if (target.FindWidthLimit(out float meshLimit) is { } error)
             {
                 return error;
             }
@@ -299,27 +132,35 @@ internal sealed class BevelTool : ToolBase
         limit = smallestLimit;
         return null;
     }
+}
 
-    private void Commit(BevelOptions options)
+internal sealed class BevelPreviewSession(
+    BevelTarget[] targets,
+    float widthLimit,
+    string? selectionError
+) : InteractivePreviewSession
+{
+    public BevelTarget[] Targets { get; } = targets;
+    public float WidthLimit { get; } = widthLimit;
+    public string? SelectionError { get; } = selectionError;
+    public BevelOptions Options { get; set; } = BevelOptions.Default;
+    public BevelRecording? Recording { get; set; }
+
+    public bool RollbackRecording()
     {
-        if (options == _applied?.Options || _selectionError is not null)
+        if (Recording is null)
         {
-            return;
+            return false;
         }
-        if (_preview?.Options != options)
-        {
-            UpdatePreview(options);
-        }
-        if (_preview?.Options != options)
-        {
-            return;
-        }
+        Recording.Dispose();
+        Recording = null;
+        return true;
+    }
 
-        MeshPatch[] patches = _preview.Commit();
-        _preview = null;
-        _scene.Picking.ComponentPickingEnabled = true;
-        _session.Commands.Execute(
-            new BevelEdgesCommand(_session.Document, _targets!, options, _applied, patches)
-        );
+    public MeshPatch[] CommitRecording()
+    {
+        MeshPatch[] patches = Recording!.Commit();
+        Recording = null;
+        return patches;
     }
 }

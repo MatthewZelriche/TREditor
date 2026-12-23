@@ -4,61 +4,54 @@ using TREditor.Mesh;
 
 internal sealed class BevelEdgesCommand(
     Document document,
-    BevelTarget[] targets,
-    BevelOptions options,
-    BevelEdgesCommand? previous,
-    MeshPatch[] patches
+    ToolController tools,
+    BevelPreviewSession visit
 ) : Command
 {
-    private MeshPatch[]? _patches = patches;
+    private readonly BevelOptions _options = visit.Options;
+    private MeshPatch[]? _patches;
 
     public override string Name => "Bevel Edges";
-    internal BevelTarget[] Targets { get; } = targets;
-    internal BevelOptions Options { get; } = options;
 
-    // The first execution receives the patches committed by the live preview.
-    public override void Execute() => NotifyGeometryChanged();
+    internal override bool HandlesActivePreview(InteractivePreviewSession session) =>
+        ReferenceEquals(session, visit);
+
+    public override void Execute()
+    {
+        _patches = visit.CommitRecording();
+        FinishApply();
+    }
 
     public override void Undo()
     {
-        RevertGeometry();
-        previous?.RestoreGeometry();
-        NotifyGeometryChanged();
+        Debug.Assert(_patches is not null);
+        for (int index = 0; index < visit.Targets.Length; index++)
+        {
+            visit.Targets[index].Mesh.Revert(_patches[index]);
+        }
+        _patches = null;
+
+        visit.Options = _options;
+        tools.SetActiveTool(new ToolActivation(typeof(BevelTool), visit));
     }
 
     public override void Redo()
     {
-        previous?.RevertGeometry();
-        RestoreGeometry();
-        NotifyGeometryChanged();
-    }
-
-    // Settings edits in the current tool can temporarily return to the pre-bevel geometry.
-    internal void RevertGeometry()
-    {
-        Debug.Assert(_patches is not null);
-        for (int index = 0; index < Targets.Length; index++)
-        {
-            Targets[index].Mesh.Revert(_patches[index]);
-        }
-        _patches = null;
-    }
-
-    internal void RestoreGeometry()
-    {
-        Debug.Assert(_patches is null);
-        if (BevelRecording.TryBegin(Targets, Options, out BevelRecording? recording) is { } error)
+        visit.RollbackRecording();
+        if (BevelRecording.TryBegin(visit.Targets, _options, out BevelRecording? recording) is { } error)
         {
             throw new InvalidOperationException(error);
         }
         _patches = recording!.Commit();
+        FinishApply();
     }
 
-    private void NotifyGeometryChanged()
+    private void FinishApply()
     {
-        foreach (BevelTarget target in Targets)
+        foreach (BevelTarget target in visit.Targets)
         {
             document.MarkMeshGeometryDirty(target.MeshId);
         }
+        tools.SetActiveTool(new ToolActivation(typeof(TransformTool)));
     }
 }

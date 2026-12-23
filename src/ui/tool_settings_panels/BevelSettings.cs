@@ -10,16 +10,22 @@ public partial class BevelSettings : VBoxContainer
         "Distance to each outer edge in world units. The slider range follows the selected edges.";
 
     internal event Action<BevelOptions>? PreviewChanged;
-    internal event Action<BevelOptions>? CommitRequested;
+    internal event Action? ApplyRequested;
 
     private OptionRow _steps = null!;
     private OptionRow _shape = null!;
     private OptionRow _width = null!;
     private Label _status = null!;
+    private Button _apply = null!;
     private bool _settingOptions;
+    private bool _canApplyPreview;
+    private string? _previewError;
+    private string? _numberError;
 
-    private BevelOptions Options =>
+    internal BevelOptions Options =>
         new((int)_steps.Value, (float)_shape.Value, (float)_width.Value);
+
+    internal bool CanApply => !_apply.Disabled;
 
     public override void _Ready()
     {
@@ -47,6 +53,9 @@ public partial class BevelSettings : VBoxContainer
         );
         _status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         AddChild(_status);
+        _apply = new Button { Name = "Apply", Text = "Apply", Disabled = true };
+        _apply.Pressed += () => ApplyRequested?.Invoke();
+        AddChild(_apply);
         GlobalSettings.Changed += RefreshWidthSnap;
         RefreshWidthSnap();
     }
@@ -63,14 +72,27 @@ public partial class BevelSettings : VBoxContainer
         _settingOptions = false;
     }
 
-    internal void SetStatus(bool editable, string? message)
+    internal void SetStatus(bool editable, bool canApply, string? message)
     {
         _steps.SetEditable(editable);
         _shape.SetEditable(editable);
         _width.Number.Editable = editable;
         RefreshWidthEditability();
-        _status.Text = message ?? "";
-        _status.Visible = message is not null;
+        _canApplyPreview = canApply;
+        _previewError = message;
+        RefreshStatus();
+    }
+
+    private void RefreshStatus()
+    {
+        string? error = _numberError ?? _previewError;
+        _status.Text = error ?? "";
+        _status.Visible = error is not null;
+        _apply.Disabled = !_canApplyPreview
+            || _numberError is not null
+            || _steps.HasUnsubmittedText
+            || _shape.HasUnsubmittedText
+            || _width.HasUnsubmittedText;
     }
 
     private OptionRow AddOption(
@@ -98,6 +120,7 @@ public partial class BevelSettings : VBoxContainer
         LineEdit number = new()
         {
             Name = "Value",
+            KeepEditingOnTextSubmit = true,
             CustomMinimumSize = new Vector2(72, 0),
             TooltipText = help,
         };
@@ -120,17 +143,22 @@ public partial class BevelSettings : VBoxContainer
                 value = Math.Clamp(Mathf.Snapped(value, snap), first, last);
             }
             row.SetValue(value);
+            _numberError = null;
             PreviewChanged?.Invoke(Options);
-        };
-        slider.DragEnded += changed =>
-        {
-            if (changed)
-            {
-                CommitRequested?.Invoke(Options);
-            }
+            RefreshStatus();
         };
         number.TextSubmitted += input => SubmitNumber(label, row, input);
-        number.FocusExited += row.RestoreText;
+        number.TextChanged += _ =>
+        {
+            _numberError = null;
+            RefreshStatus();
+        };
+        number.FocusExited += () =>
+        {
+            row.RestoreText();
+            _numberError = null;
+            RefreshStatus();
+        };
         return row;
     }
 
@@ -181,16 +209,17 @@ public partial class BevelSettings : VBoxContainer
             || (row == _steps && value != Math.Truncate(value))
         )
         {
-            _status.Text = isWidth
+            _numberError = isWidth
                 ? $"Enter a width from {FormatValue(slider.MinValue)} to {FormatValue(slider.MaxValue)} units."
                 : $"Enter a valid {label.ToLowerInvariant()} value.";
-            _status.Visible = true;
+            RefreshStatus();
             return;
         }
         row.SetValue(value);
+        _numberError = null;
         row.Number.ReleaseFocus();
-        _status.Visible = false;
-        CommitRequested?.Invoke(Options);
+        PreviewChanged?.Invoke(Options);
+        RefreshStatus();
     }
 
     private static string FormatValue(double value) =>
@@ -199,6 +228,7 @@ public partial class BevelSettings : VBoxContainer
     private sealed record OptionRow(HSlider Slider, LineEdit Number, bool PreserveTypedValue)
     {
         public double Value { get; private set; }
+        public bool HasUnsubmittedText => Number.Text != FormatValue(Value);
 
         public void SetValue(double value)
         {
