@@ -1,55 +1,62 @@
 using System;
 using Godot;
 
+internal readonly record struct ToolActivation(
+    Type ToolType,
+    InteractivePreviewSession? PreviewSession = null
+);
+
 internal sealed class ToolController : IDisposable
 {
     private readonly Session _session;
     private readonly MainViewportArea _viewport;
     private readonly SidePanelController _sidePanel;
     private readonly ToolRegistry _registry;
+    private readonly PickingService _picking;
     private ToolBase? _activeTool;
     private bool _disposed;
 
     public SelectionState Selection => _session.Selection;
-    public Type? ActiveToolType => _activeTool?.GetType();
+    public bool HasActivePreview => ActivePreview is not null;
+    private InteractivePreviewTool? ActivePreview => _activeTool as InteractivePreviewTool;
+
+    public event Action? PreviewModeChanged;
 
     public ToolController(
         Session session,
         DocumentSceneSynchronizer scene,
         EditorVisualService visuals,
         MainViewportArea viewport,
-        SidePanelController sidePanel,
-        Type? preferredToolType = null
+        SidePanelController sidePanel
     )
     {
         _session = session;
         _viewport = viewport;
         _sidePanel = sidePanel;
+        _picking = scene.Picking;
         _registry = CreateRegistry(session, scene, visuals);
 
+        _session.Commands.Tools = this;
         Selection.Changed += RefreshToolList;
         _sidePanel.ToolSelected += OnToolSelected;
         RefreshToolList();
 
-        ToolBase initialTool =
-            preferredToolType is not null
-            && _registry.TryGetTool(preferredToolType, out ToolBase? preferredTool)
-            && preferredTool is not null
-            && (preferredTool.SupportedModes & Selection.Mode) == Selection.Mode
-                ? preferredTool
-                : _registry.GetTool<TransformTool>();
-        SetActiveTool(initialTool);
+        SetActiveTool(new ToolActivation(typeof(TransformTool)));
     }
 
     public void ChangeSelectionMode(SelectionMode mode)
     {
-        ToolBase currentTool = _activeTool!;
-        Type beforeToolType = currentTool.GetType();
-        Type afterToolType = (currentTool.SupportedModes & mode) == mode
-            ? beforeToolType
-            : typeof(TransformTool);
+        if (HasActivePreview || Selection.Mode == mode)
+        {
+            return;
+        }
+
+        ToolActivation before = CaptureActivation();
+        ToolActivation after = (_activeTool!.SupportedModes & mode) == mode
+            ? before
+            : new ToolActivation(typeof(TransformTool));
         _session.Commands.Execute(
-            new SelectionChangedCommand(this, mode, beforeToolType, afterToolType)
+            new SelectionChangedCommand(this, mode, before, after)
         );
     }
 
@@ -60,10 +67,25 @@ internal sealed class ToolController : IDisposable
 
     public void CancelTransform() => (_activeTool as TransformTool)?.CancelTransform();
 
-    public void SetActiveTool(Type toolType, SelectionState.Snapshot? selection = null)
+    internal bool TryUndoPreview() => ActivePreview?.TryUndoPreview() == true;
+
+    internal bool TryRedoPreview() => ActivePreview?.TryRedoPreview() == true;
+
+    internal void PrepareCommand(Command command, bool recordPreviewExit)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        SetActiveTool(_registry.GetTool(toolType), selection);
+        if (ActivePreview is not { } preview || command.HandlesActivePreview(preview.PreviewSession))
+        {
+            return;
+        }
+
+        if (recordPreviewExit)
+        {
+            ExitPreview();
+        }
+        else
+        {
+            SetActiveTool(new ToolActivation(typeof(TransformTool)));
+        }
     }
 
     public void Dispose()
@@ -74,14 +96,24 @@ internal sealed class ToolController : IDisposable
         }
 
         _disposed = true;
+        _session.Commands.Tools = null;
         _sidePanel.ToolSelected -= OnToolSelected;
         Selection.Changed -= RefreshToolList;
+        PreviewModeChanged = null;
         DeactivateActiveTool();
     }
 
-    private void SetActiveTool(ToolBase next, SelectionState.Snapshot? selection = null)
+    internal ToolActivation SetActiveTool(
+        ToolActivation activation,
+        SelectionState.Snapshot? selection = null
+    )
     {
-        bool changingTool = !ReferenceEquals(_activeTool, next);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ToolBase next = _registry.GetTool(activation.ToolType);
+        bool hadPreview = HasActivePreview;
+        bool changingTool =
+            !ReferenceEquals(_activeTool, next)
+            || !ReferenceEquals(ActivePreview?.PreviewSession, activation.PreviewSession);
         if (changingTool)
         {
             DeactivateActiveTool();
@@ -94,10 +126,23 @@ internal sealed class ToolController : IDisposable
 
         if (changingTool)
         {
+            _activeTool = next;
+            if (next is InteractivePreviewTool preview)
+            {
+                _picking.ComponentPickingEnabled = false;
+                preview.OpenSession(activation.PreviewSession);
+                preview.CancelRequested += ExitPreview;
+            }
             _sidePanel.SetToolSettings(next.CreateSettingsPanel());
             next.Activate(_viewport);
-            _activeTool = next;
         }
+
+        if (hadPreview != HasActivePreview)
+        {
+            PreviewModeChanged?.Invoke();
+        }
+
+        return CaptureActivation();
     }
 
     private void DeactivateActiveTool()
@@ -107,22 +152,34 @@ internal sealed class ToolController : IDisposable
             return;
         }
 
+        InteractivePreviewTool? preview = ActivePreview;
         _activeTool.Deactivate(_viewport);
         if (_sidePanel.CurrentToolSettings is { } settings)
         {
             _activeTool.DetachSettingsPanel(settings);
         }
         _sidePanel.SetToolSettings(null);
+        if (preview is not null)
+        {
+            preview.CancelRequested -= ExitPreview;
+            preview.CloseSession();
+            _picking.ComponentPickingEnabled = true;
+        }
         _activeTool = null;
     }
 
+    private ToolActivation CaptureActivation() =>
+        new(_activeTool!.GetType(), ActivePreview?.PreviewSession);
+
+    private void ExitPreview() => OnToolSelected(typeof(TransformTool));
+
     private void OnToolSelected(Type toolType)
     {
-        Type currentToolType = _activeTool!.GetType();
-        if (toolType != currentToolType)
+        ToolActivation before = CaptureActivation();
+        if (toolType != before.ToolType)
         {
             ToolBase nextTool = _registry.GetTool(toolType);
-            _session.Commands.Execute(new ChangeToolCommand(this, currentToolType, nextTool));
+            _session.Commands.Execute(new ChangeToolCommand(this, before, nextTool));
         }
     }
 

@@ -9,6 +9,8 @@ public sealed class CommandStack
 
     internal CommandStack() { }
 
+    internal ToolController? Tools { private get; set; }
+
     // Raised whenever the undo or redo history changes.
     public event Action? Changed;
 
@@ -28,6 +30,7 @@ public sealed class CommandStack
     {
         ArgumentNullException.ThrowIfNull(command);
 
+        Tools?.PrepareCommand(command, recordPreviewExit: true);
         command.Execute();
         _undoStack.Push(command);
         _redoStack.Clear();
@@ -36,12 +39,18 @@ public sealed class CommandStack
 
     public bool Undo()
     {
+        if (Tools?.TryUndoPreview() == true)
+        {
+            return true;
+        }
+
         if (!CanUndo)
         {
             return false;
         }
 
         Command command = _undoStack.Peek();
+        Tools?.PrepareCommand(command, recordPreviewExit: false);
         command.Undo();
         _undoStack.Pop();
         _redoStack.Push(command);
@@ -51,12 +60,18 @@ public sealed class CommandStack
 
     public bool Redo()
     {
+        if (Tools?.TryRedoPreview() == true)
+        {
+            return true;
+        }
+
         if (!CanRedo)
         {
             return false;
         }
 
         Command command = _redoStack.Peek();
+        Tools?.PrepareCommand(command, recordPreviewExit: false);
         command.Execute();
         _redoStack.Pop();
         _undoStack.Push(command);

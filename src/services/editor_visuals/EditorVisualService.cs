@@ -231,6 +231,55 @@ class EditorVisualService : IDisposable
         _componentHighlights = root;
     }
 
+    public void ShowMeshVertices(Document document, Func<Guid, ulong, bool>? isActive = null)
+    {
+        List<VertexHighlightVisual> highlights = [];
+        foreach ((Guid meshId, DocumentMesh documentMesh) in document.GetMeshes())
+        {
+            HalfEdgeMesh mesh = documentMesh.Mesh;
+            for (int index = 0; index < mesh.VertexCount; index++)
+            {
+                VertexID vertex = mesh.GetVertexAt(index);
+                highlights.Add(
+                    new VertexHighlightVisual(
+                        meshId,
+                        vertex.Value,
+                        documentMesh.Transform * mesh.GetVertexPosition(vertex),
+                        isActive?.Invoke(meshId, vertex.Value) == true
+                    )
+                );
+            }
+        }
+        ShowVertexHighlights(highlights);
+    }
+
+    public void ShowMeshEdges(
+        Document document,
+        Func<Guid, ulong, bool>? isActive = null,
+        IReadOnlyDictionary<Guid, HalfEdgeMesh>? displayedMeshes = null
+    )
+    {
+        List<EdgeHighlightVisual> highlights = [];
+        foreach ((Guid meshId, DocumentMesh documentMesh) in document.GetMeshes())
+        {
+            HalfEdgeMesh mesh = displayedMeshes?.GetValueOrDefault(meshId) ?? documentMesh.Mesh;
+            foreach (MeshEdge edge in mesh.Edges())
+            {
+                (VertexID first, VertexID second) = mesh.GetVertices(edge);
+                highlights.Add(
+                    new EdgeHighlightVisual(
+                        meshId,
+                        edge.Id,
+                        documentMesh.Transform * mesh.GetVertexPosition(first),
+                        documentMesh.Transform * mesh.GetVertexPosition(second),
+                        isActive?.Invoke(meshId, edge.Id) == true
+                    )
+                );
+            }
+        }
+        ShowEdgeHighlights(highlights);
+    }
+
     public void ShowVertexHighlights(IEnumerable<VertexHighlightVisual> highlights)
     {
         ClearComponentHighlights();

@@ -7,4 +7,6 @@ public abstract class Command
     public abstract void Execute();
 
     public abstract void Undo();
+
+    internal virtual bool HandlesActivePreview(InteractivePreviewSession session) => false;
 }

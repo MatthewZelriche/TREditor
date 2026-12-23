@@ -20,6 +20,8 @@ public partial class FileMenuController : PopupMenu
     private FileDialog _openDialog = null!;
     private FileDialog _saveDialog = null!;
 
+    internal Func<bool>? CanSave { private get; set; }
+
     public event Action? NewRequested;
     public event Action<string>? OpenRequested;
     public event Action<string>? SaveRequested;
@@ -42,7 +44,13 @@ public partial class FileMenuController : PopupMenu
 
     private void OnFileMenuItemPressed(long id)
     {
-        switch ((FileMenuItem)id)
+        FileMenuItem item = (FileMenuItem)id;
+        if (item is FileMenuItem.Save or FileMenuItem.SaveAs && CanSave?.Invoke() == false)
+        {
+            return;
+        }
+
+        switch (item)
         {
             case FileMenuItem.New:
                 NewRequested?.Invoke();

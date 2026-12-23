@@ -31,6 +31,8 @@ class PickingService : IDisposable
     private readonly Dictionary<ulong, Guid> _colliderMeshIds = [];
     private bool _disposed;
 
+    public bool ComponentPickingEnabled { get; set; } = true;
+
     public PickingService(Node3D worldRoot)
     {
         ArgumentNullException.ThrowIfNull(worldRoot);
@@ -124,7 +126,10 @@ class PickingService : IDisposable
 
     public ComponentHitResult? PickVertex(ComponentPickQuery query)
     {
-        if (!RayGeometry.TryGetUnitDirection(query.Ray, out Vector3 direction))
+        if (
+            !ComponentPickingEnabled
+            || !RayGeometry.TryGetUnitDirection(query.Ray, out Vector3 direction)
+        )
         {
             return null;
         }
@@ -215,7 +220,10 @@ class PickingService : IDisposable
 
     public ComponentHitResult? PickEdge(ComponentPickQuery query)
     {
-        if (!RayGeometry.TryGetUnitDirection(query.Ray, out Vector3 direction))
+        if (
+            !ComponentPickingEnabled
+            || !RayGeometry.TryGetUnitDirection(query.Ray, out Vector3 direction)
+        )
         {
             return null;
         }
@@ -298,7 +306,7 @@ class PickingService : IDisposable
 
     public ComponentHitResult? PickFace(Ray ray)
     {
-        if (PickObject(ray) is not { } hit)
+        if (!ComponentPickingEnabled || PickObject(ray) is not { } hit)
         {
             return null;
         }

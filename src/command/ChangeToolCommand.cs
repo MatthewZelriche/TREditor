@@ -1,13 +1,17 @@
-using System;
-
-internal sealed class ChangeToolCommand(ToolController tools, Type beforeToolType, ToolBase nextTool)
+internal sealed class ChangeToolCommand(
+    ToolController tools,
+    ToolActivation before,
+    ToolBase nextTool
+)
     : Command
 {
-    private readonly Type _afterToolType = nextTool.GetType();
+    private ToolActivation _after = new(nextTool.GetType());
 
     public override string Name { get; } = $"Switch to {nextTool.Name}";
 
-    public override void Execute() => tools.SetActiveTool(_afterToolType);
+    public override void Execute() => _after = tools.SetActiveTool(_after);
 
-    public override void Undo() => tools.SetActiveTool(beforeToolType);
+    public override void Undo() => tools.SetActiveTool(before);
+
+    internal override bool HandlesActivePreview(InteractivePreviewSession session) => true;
 }

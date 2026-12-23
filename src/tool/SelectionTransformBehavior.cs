@@ -780,31 +780,7 @@ internal sealed class VertexTransformBehavior : EdgeAlignedTransformBehavior
         Basis meshBasis
     ) => meshBasis * (mesh.GetVertexPosition(mesh.GetDestination(halfEdge)) - origin);
 
-    public override void RefreshVisuals()
-    {
-        if (EditorVisuals is null)
-        {
-            return;
-        }
-
-        List<VertexHighlightVisual> highlights = [];
-        foreach ((Guid meshId, DocumentMesh documentMesh) in Document.GetMeshes())
-        {
-            for (int index = 0; index < documentMesh.Mesh.VertexCount; index++)
-            {
-                VertexID vertex = documentMesh.Mesh.GetVertexAt(index);
-                highlights.Add(
-                    new VertexHighlightVisual(
-                        meshId,
-                        vertex.Value,
-                        documentMesh.Transform * documentMesh.Mesh.GetVertexPosition(vertex),
-                        IsActive(meshId, vertex.Value)
-                    )
-                );
-            }
-        }
-        EditorVisuals.ShowVertexHighlights(highlights);
-    }
+    public override void RefreshVisuals() => EditorVisuals?.ShowMeshVertices(Document, IsActive);
 }
 
 internal sealed class EdgeTransformBehavior : EdgeAlignedTransformBehavior
@@ -869,33 +845,8 @@ internal sealed class EdgeTransformBehavior : EdgeAlignedTransformBehavior
 
     public override void RefreshVisuals() => RefreshVisuals(null);
 
-    internal void RefreshVisuals(IReadOnlyDictionary<Guid, HalfEdgeMesh>? previewMeshes)
-    {
-        if (EditorVisuals is null)
-        {
-            return;
-        }
-
-        List<EdgeHighlightVisual> highlights = [];
-        foreach ((Guid meshId, DocumentMesh documentMesh) in Document.GetMeshes())
-        {
-            HalfEdgeMesh mesh = previewMeshes?.GetValueOrDefault(meshId) ?? documentMesh.Mesh;
-            foreach (MeshEdge edge in mesh.Edges())
-            {
-                (VertexID first, VertexID second) = mesh.GetVertices(edge);
-                highlights.Add(
-                    new EdgeHighlightVisual(
-                        meshId,
-                        edge.Id,
-                        documentMesh.Transform * mesh.GetVertexPosition(first),
-                        documentMesh.Transform * mesh.GetVertexPosition(second),
-                        IsActive(meshId, edge.Id)
-                    )
-                );
-            }
-        }
-        EditorVisuals.ShowEdgeHighlights(highlights);
-    }
+    internal void RefreshVisuals(IReadOnlyDictionary<Guid, HalfEdgeMesh>? previewMeshes) =>
+        EditorVisuals?.ShowMeshEdges(Document, IsActive, previewMeshes);
 }
 
 internal sealed class FaceTransformBehavior : ComponentTransformBehavior

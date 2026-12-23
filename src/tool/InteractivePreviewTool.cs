@@ -1,0 +1,85 @@
+using System;
+using Godot;
+
+// Acts as an opaque handle so that Interactive Preview tools can store whatever
+// session state necessary for restoring Tool sessions (like in Redo)
+internal abstract class InteractivePreviewSession;
+
+internal abstract class InteractivePreviewTool(Session session, EditorVisualService visuals)
+    : ToolBase
+{
+    private InteractivePreviewSession? _previewSession;
+
+    internal event Action? CancelRequested;
+
+    protected internal InteractivePreviewSession PreviewSession => _previewSession!;
+
+    internal void OpenSession(InteractivePreviewSession? previous) =>
+        _previewSession = previous ?? CreatePreviewSession();
+
+    internal void CloseSession() => _previewSession = null;
+
+    protected abstract InteractivePreviewSession CreatePreviewSession();
+
+    protected abstract void ApplyPreview();
+
+    // Releases any live recording and restores its displayed geometry.
+    protected abstract void RollbackPreview();
+
+    protected void CancelPreview() => CancelRequested?.Invoke();
+
+    internal virtual bool TryUndoPreview() => false;
+
+    internal virtual bool TryRedoPreview() => false;
+
+    protected sealed override void OnActivate()
+    {
+        OnPreviewActivated();
+        RefreshPreviewOverlays();
+    }
+
+    protected virtual void OnPreviewActivated() { }
+
+    protected sealed override void OnDeactivate()
+    {
+        RollbackPreview();
+        visuals.ClearComponentHighlights();
+    }
+
+    protected void RefreshPreviewOverlays()
+    {
+        switch (session.Selection.Mode)
+        {
+            case SelectionMode.Vertex:
+                visuals.ShowMeshVertices(session.Document);
+                break;
+            case SelectionMode.Edge:
+                visuals.ShowMeshEdges(session.Document);
+                break;
+        }
+    }
+
+    protected sealed override void OnViewportInputReceived(ViewportInputEvent @event) { }
+
+    internal sealed override bool TryHandleAppKeyInput(InputEventKey key, Control? focus)
+    {
+        if (!key.Pressed || key.Echo)
+        {
+            return false;
+        }
+
+        if (key.Keycode == Key.Escape)
+        {
+            CancelPreview();
+            return true;
+        }
+
+        if (key.Keycode is Key.Enter or Key.KpEnter && focus is not (LineEdit or TextEdit))
+        {
+            ApplyPreview();
+            return true;
+        }
+
+        return false;
+    }
+}

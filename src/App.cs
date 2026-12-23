@@ -42,6 +42,7 @@ public partial class App : Node
         _errorDialog = GetNode<AcceptDialog>("ErrorDialog");
         _fileMenuController.NewRequested += NewDocument;
         _fileMenuController.OpenRequested += TryLoadDocument;
+        _fileMenuController.CanSave = () => !_tools.HasActivePreview;
         _fileMenuController.SaveRequested += TrySaveDocument;
         _fileMenuController.QuitRequested += OnQuitRequested;
         _settingsMenuController.KeybindingsRequested += () => _keybindMenu.PopupCentered();
@@ -97,6 +98,14 @@ public partial class App : Node
         Control? focus = GetViewport().GuiGetFocusOwner();
         if (focus is LineEdit or TextEdit)
         {
+            if (
+                _tools.HasActivePreview
+                && @event is InputEventKey focusedKey
+                && _tools.TryHandleKeyInput(focusedKey, focus)
+            )
+            {
+                GetViewport().SetInputAsHandled();
+            }
             return;
         }
 
@@ -127,6 +136,10 @@ public partial class App : Node
 
     internal void SetSelectionMode(SelectionMode mode)
     {
+        if (_tools.HasActivePreview)
+        {
+            return;
+        }
         if (mode == CurrentSelectionMode)
         {
             GetSelectionModeButton(mode).ButtonPressed = true;
@@ -161,6 +174,15 @@ public partial class App : Node
     private Button GetSelectionModeButton(SelectionMode mode) =>
         GetNode<Button>($"{SelectionControlsPath}/{mode}");
 
+    // Prevents manipulating SelectionMode via the UI during Interactive Preview
+    private void RefreshSelectionModeLock()
+    {
+        foreach (SelectionMode mode in Enum.GetValues<SelectionMode>())
+        {
+            GetSelectionModeButton(mode).Disabled = _tools.HasActivePreview;
+        }
+    }
+
     // Starts a new, empty document.
     public void NewDocument()
     {
@@ -176,7 +198,6 @@ public partial class App : Node
 
     private void SetDocument(Document document, string? path)
     {
-        Type? activeToolType = _tools.ActiveToolType;
         _tools.Dispose();
         CurrentSession.Selection.Changed -= OnSelectionChanged;
         CurrentSession.Commands.Changed -= UpdateEditMenu;
@@ -190,12 +211,18 @@ public partial class App : Node
         UpdateEditMenu();
         OnSelectionChanged();
 
-        _tools = CreateToolController(activeToolType);
+        _tools = CreateToolController();
+        RefreshSelectionModeLock();
     }
 
     // Saves the current document to path.
     public void SaveDocument(string path)
     {
+        if (_tools.HasActivePreview)
+        {
+            return;
+        }
+
         CurrentDocument.Serialize(path);
         CurrentDocumentPath = path;
         _fileMenuController.SetDocumentPath(CurrentDocumentPath);
@@ -251,8 +278,8 @@ public partial class App : Node
         if (CurrentSession.Commands.CanUndo)
         {
             _tools.CancelTransform();
-            CurrentSession.Commands.Undo();
         }
+        CurrentSession.Commands.Undo();
     }
 
     private void Redo()
@@ -260,8 +287,8 @@ public partial class App : Node
         if (CurrentSession.Commands.CanRedo)
         {
             _tools.CancelTransform();
-            CurrentSession.Commands.Redo();
         }
+        CurrentSession.Commands.Redo();
     }
 
     private void OnQuitRequested()
@@ -269,15 +296,18 @@ public partial class App : Node
         GetTree().Quit();
     }
 
-    private ToolController CreateToolController(Type? preferredToolType = null) =>
-        new(
+    private ToolController CreateToolController()
+    {
+        ToolController tools = new(
             CurrentSession,
             _documentSceneSynchronizer,
             _editorVisuals,
             GetMainViewportArea(),
-            _sidePanelController,
-            preferredToolType
+            _sidePanelController
         );
+        tools.PreviewModeChanged += RefreshSelectionModeLock;
+        return tools;
+    }
 
     private MainViewportArea GetMainViewportArea() =>
         GetNode<MainViewportArea>("UI/MainArea/Viewport/Container");

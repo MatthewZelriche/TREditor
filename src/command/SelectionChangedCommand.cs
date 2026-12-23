@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 
@@ -6,7 +5,9 @@ internal sealed class SelectionChangedCommand : Command
 {
     private readonly SelectionState _selection;
     private readonly SelectionState.Snapshot _after;
-    private readonly (ToolController Controller, Type Before, Type After)? _toolChange;
+    private readonly (
+        ToolController Controller, ToolActivation Before, ToolActivation After
+    )? _toolChange;
     private SelectionState.Snapshot? _before;
 
     public override string Name => "Change Selection";
@@ -23,13 +24,13 @@ internal sealed class SelectionChangedCommand : Command
     public SelectionChangedCommand(
         ToolController tools,
         SelectionMode mode,
-        Type beforeToolType,
-        Type afterToolType
+        ToolActivation before,
+        ToolActivation after
     )
     {
         _selection = tools.Selection;
         _after = SelectionState.Snapshot.Empty(mode);
-        _toolChange = (tools, beforeToolType, afterToolType);
+        _toolChange = (tools, before, after);
     }
 
     public override void Execute()
@@ -44,12 +45,12 @@ internal sealed class SelectionChangedCommand : Command
         Apply(_before, _toolChange?.Before);
     }
 
-    private void Apply(SelectionState.Snapshot snapshot, Type? toolType)
+    private void Apply(SelectionState.Snapshot snapshot, ToolActivation? activation)
     {
         if (_toolChange is { } toolChange)
         {
-            Debug.Assert(toolType is not null);
-            toolChange.Controller.SetActiveTool(toolType, snapshot);
+            Debug.Assert(activation.HasValue);
+            toolChange.Controller.SetActiveTool(activation.Value, snapshot);
         }
         else
         {
