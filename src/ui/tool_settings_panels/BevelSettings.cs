@@ -10,6 +10,7 @@ public partial class BevelSettings : VBoxContainer
         "Distance to each outer edge in world units. The slider range follows the selected edges.";
 
     internal event Action<BevelOptions>? PreviewChanged;
+    internal event Action<BevelOptions>? OptionsEdited;
     internal event Action? ApplyRequested;
 
     private OptionRow _steps = null!;
@@ -18,11 +19,12 @@ public partial class BevelSettings : VBoxContainer
     private Label _status = null!;
     private Button _apply = null!;
     private bool _settingOptions;
+    private bool _draggingSlider;
     private bool _canApplyPreview;
     private string? _previewError;
     private string? _numberError;
 
-    internal BevelOptions Options =>
+    private BevelOptions Options =>
         new((int)_steps.Value, (float)_shape.Value, (float)_width.Value);
 
     internal bool CanApply => !_apply.Disabled;
@@ -70,6 +72,8 @@ public partial class BevelSettings : VBoxContainer
         _width.Slider.MaxValue = widthLimit;
         _width.SetValue(options.Width);
         _settingOptions = false;
+        _numberError = null;
+        RefreshStatus();
     }
 
     internal void SetStatus(bool editable, bool canApply, string? message)
@@ -127,6 +131,13 @@ public partial class BevelSettings : VBoxContainer
         OptionRow row = new(slider, number, preserveTypedValue);
         container.AddChild(slider);
         container.AddChild(number);
+        slider.DragStarted += () => _draggingSlider = true;
+        slider.DragEnded += _ =>
+        {
+            _draggingSlider = false;
+            // The numeric width can differ from the slider's snapped value.
+            OptionsEdited?.Invoke(Options);
+        };
         slider.ValueChanged += value =>
         {
             if (_settingOptions)
@@ -145,6 +156,10 @@ public partial class BevelSettings : VBoxContainer
             row.SetValue(value);
             _numberError = null;
             PreviewChanged?.Invoke(Options);
+            if (!_draggingSlider)
+            {
+                OptionsEdited?.Invoke(Options);
+            }
             RefreshStatus();
         };
         number.TextSubmitted += input => SubmitNumber(label, row, input);
@@ -219,6 +234,7 @@ public partial class BevelSettings : VBoxContainer
         _numberError = null;
         row.Number.ReleaseFocus();
         PreviewChanged?.Invoke(Options);
+        OptionsEdited?.Invoke(Options);
         RefreshStatus();
     }
 

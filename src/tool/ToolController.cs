@@ -19,6 +19,9 @@ internal sealed class ToolController : IDisposable
     public SelectionState Selection => _session.Selection;
     public bool HasActivePreview => ActivePreview is not null;
     private InteractivePreviewTool? ActivePreview => _activeTool as InteractivePreviewTool;
+    internal InteractivePreviewSession? ActivePreviewSession => ActivePreview?.PreviewSession;
+    internal string? NextPreviewUndoName => ActivePreview?.NextUndoName;
+    internal string? NextPreviewRedoName => ActivePreview?.NextRedoName;
 
     public event Action? PreviewModeChanged;
 

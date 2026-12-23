@@ -268,8 +268,8 @@ public partial class App : Node
     private void UpdateEditMenu()
     {
         _editMenuController.SetHistory(
-            CurrentSession.Commands.NextUndo?.Name,
-            CurrentSession.Commands.NextRedo?.Name
+            CurrentSession.Commands.NextUndoName,
+            CurrentSession.Commands.NextRedoName
         );
     }
 

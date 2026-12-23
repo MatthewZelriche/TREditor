@@ -13,5 +13,11 @@ internal sealed class ChangeToolCommand(
 
     public override void Undo() => tools.SetActiveTool(before);
 
+    public override void Redo()
+    {
+        _after.PreviewSession?.MoveToHistoryStart();
+        Execute();
+    }
+
     internal override bool HandlesActivePreview(InteractivePreviewSession session) => true;
 }

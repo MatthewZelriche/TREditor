@@ -9,6 +9,7 @@ internal sealed class BevelEdgesCommand(
 ) : Command
 {
     private readonly BevelOptions _options = visit.Options;
+    private readonly int _appliedHistoryPosition = visit.HistoryPosition;
     private MeshPatch[]? _patches;
 
     public override string Name => "Bevel Edges";
@@ -31,7 +32,7 @@ internal sealed class BevelEdgesCommand(
         }
         _patches = null;
 
-        visit.Options = _options;
+        visit.RestoreHistoryPosition(_appliedHistoryPosition);
         tools.SetActiveTool(new ToolActivation(typeof(BevelTool), visit));
     }
 

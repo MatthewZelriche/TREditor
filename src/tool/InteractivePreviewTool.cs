@@ -3,7 +3,14 @@ using Godot;
 
 // Acts as an opaque handle so that Interactive Preview tools can store whatever
 // session state necessary for restoring Tool sessions (like in Redo)
-internal abstract class InteractivePreviewSession;
+internal abstract class InteractivePreviewSession
+{
+    internal virtual int HistoryCount => 0;
+    internal virtual void MoveToHistoryStart() { }
+    internal virtual void DiscardRedo() { }
+    internal virtual bool TrimOldestUndo() => false;
+    internal virtual void ClearHistory() { }
+}
 
 internal abstract class InteractivePreviewTool(Session session, EditorVisualService visuals)
     : ToolBase
@@ -28,6 +35,10 @@ internal abstract class InteractivePreviewTool(Session session, EditorVisualServ
     protected abstract void RollbackPreview();
 
     protected void CancelPreview() => CancelRequested?.Invoke();
+
+    internal virtual string? NextUndoName => null;
+
+    internal virtual string? NextRedoName => null;
 
     internal virtual bool TryUndoPreview() => false;
 

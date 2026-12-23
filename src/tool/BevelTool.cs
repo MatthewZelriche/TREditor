@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using TREditor.Mesh;
 
@@ -14,11 +15,14 @@ internal sealed class BevelTool(
 
     public override string Name => "Bevel";
     public override SelectionMode SupportedModes => SelectionMode.Edge;
+    internal override string? NextUndoName => Visit.CanUndo ? "Bevel Settings" : null;
+    internal override string? NextRedoName => Visit.CanRedo ? "Bevel Settings" : null;
 
     public override Control CreateSettingsPanel()
     {
         _settings = new BevelSettings();
         _settings.PreviewChanged += UpdatePreview;
+        _settings.OptionsEdited += RecordOptions;
         _settings.ApplyRequested += ApplyPreview;
         return _settings;
     }
@@ -26,6 +30,7 @@ internal sealed class BevelTool(
     public override void DetachSettingsPanel(Control settingsPanel)
     {
         _settings.PreviewChanged -= UpdatePreview;
+        _settings.OptionsEdited -= RecordOptions;
         _settings.ApplyRequested -= ApplyPreview;
         _settings = null!;
     }
@@ -53,14 +58,39 @@ internal sealed class BevelTool(
             _settings.SetStatus(editable: false, canApply: false, error);
             return;
         }
-        RebuildPreview(_settings.Options);
+        RebuildPreview(visit.Options);
     }
 
     protected override void ApplyPreview()
     {
-        if (_settings.CanApply && Visit.Recording is not null)
+        if (_settings.CanApply && Visit.Recording is { } recording)
         {
+            RecordOptions(recording.Options);
             Session.Commands.Execute(new BevelEdgesCommand(Session.Document, tools, Visit));
+        }
+    }
+
+    internal override bool TryUndoPreview() => TryMoveHistory(-1);
+
+    internal override bool TryRedoPreview() => TryMoveHistory(1);
+
+    private bool TryMoveHistory(int offset)
+    {
+        BevelPreviewSession visit = Visit;
+        if (!visit.TryMoveHistory(offset))
+        {
+            return false;
+        }
+        _settings.SetOptions(visit.Options, visit.WidthLimit);
+        UpdatePreview(visit.Options);
+        return true;
+    }
+
+    private void RecordOptions(BevelOptions options)
+    {
+        if (Visit.RecordOptions(options))
+        {
+            Session.Commands.OnHistoryAdded();
         }
     }
 
@@ -87,7 +117,6 @@ internal sealed class BevelTool(
         }
 
         bool hadPreview = visit.RollbackRecording();
-        visit.Options = options;
         string? error = BevelRecording.TryBegin(visit.Targets, options, out BevelRecording? candidate);
         visit.Recording = candidate;
         if (candidate is not null)
@@ -140,11 +169,71 @@ internal sealed class BevelPreviewSession(
     string? selectionError
 ) : InteractivePreviewSession
 {
+    private readonly List<BevelOptions> _history =
+        [BevelOptions.Default with { Width = MathF.Min(BevelOptions.Default.Width, widthLimit) }];
+    private int _start;
+    private int _cursor;
+
     public BevelTarget[] Targets { get; } = targets;
     public float WidthLimit { get; } = widthLimit;
     public string? SelectionError { get; } = selectionError;
-    public BevelOptions Options { get; set; } = BevelOptions.Default;
+    public BevelOptions Options => _history[_cursor];
+    public int HistoryPosition => _start + _cursor;
+    public bool CanUndo => _cursor > 0;
+    public bool CanRedo => _cursor < _history.Count - 1;
     public BevelRecording? Recording { get; set; }
+
+    internal override int HistoryCount => _history.Count - 1;
+
+    public bool RecordOptions(BevelOptions options)
+    {
+        if (options == Options)
+        {
+            return false;
+        }
+        DiscardRedo();
+        _history.Add(options);
+        _cursor++;
+        return true;
+    }
+
+    public bool TryMoveHistory(int offset)
+    {
+        int next = _cursor + offset;
+        if (next < 0 || next >= _history.Count)
+        {
+            return false;
+        }
+        _cursor = next;
+        return true;
+    }
+
+    public void RestoreHistoryPosition(int historyPosition) => _cursor = historyPosition - _start;
+
+    internal override void MoveToHistoryStart() => _cursor = 0;
+
+    internal override void DiscardRedo() => _history.RemoveRange(_cursor + 1, _history.Count - _cursor - 1);
+
+    internal override bool TrimOldestUndo()
+    {
+        if (!CanUndo)
+        {
+            return false;
+        }
+        _history.RemoveAt(0);
+        _start++;
+        _cursor--;
+        return true;
+    }
+
+    internal override void ClearHistory()
+    {
+        BevelOptions options = Options;
+        _history.Clear();
+        _history.Add(options);
+        _start += _cursor;
+        _cursor = 0;
+    }
 
     public bool RollbackRecording()
     {

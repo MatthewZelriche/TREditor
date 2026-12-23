@@ -82,6 +82,27 @@ public sealed class CommandStackTest
     }
 
     [TestCase]
+    public void HistoryLimitKeepsTheNewestCommandsAcrossBothStacks()
+    {
+        CommandStack stack = new Session(new Document()).Commands;
+        TestCommand oldest = new();
+        stack.Execute(oldest);
+        for (int index = 0; index < CommandStack.HistoryLimit; index++)
+        {
+            stack.Execute(new TestCommand());
+        }
+        AssertThat(stack.RetainedCount).IsEqual(CommandStack.HistoryLimit);
+        for (int index = 0; index < CommandStack.HistoryLimit; index++)
+        {
+            AssertThat(stack.Undo()).IsTrue();
+            AssertThat(stack.RetainedCount).IsEqual(CommandStack.HistoryLimit);
+        }
+        AssertThat(stack.Undo()).IsFalse();
+        AssertThat(stack.RedoCount).IsEqual(CommandStack.HistoryLimit);
+        AssertThat(oldest.Value).IsEqual(1);
+    }
+
+    [TestCase]
     public void SessionsOwnIndependentCommandHistory()
     {
         Session firstSession = new(new Document());

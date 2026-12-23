@@ -420,21 +420,29 @@ public sealed class BevelTest
             settings.SetOptions(BevelOptions.Default, 1.93f);
             settings.SetStatus(editable: true, canApply: true, message: null);
             BevelOptions? preview = null;
+            List<BevelOptions> edits = [];
             int applyRequests = 0;
             settings.PreviewChanged += options => preview = options;
+            settings.OptionsEdited += edits.Add;
             settings.ApplyRequested += () => applyRequests++;
             HSlider slider = settings.GetNode<HSlider>("Width/Slider");
             LineEdit number = settings.GetNode<LineEdit>("Width/Value");
 
+            slider.EmitSignal(Slider.SignalName.DragStarted);
             slider.Value = 0.62;
             AssertThat(preview?.Width == 0.5f).IsTrue();
             slider.Value = slider.MaxValue;
             AssertThat(preview?.Width == 1.75f).IsTrue();
+            AssertThat(edits.Count).IsEqual(0);
             slider.EmitSignal(Slider.SignalName.DragEnded, true);
+            AssertThat(edits.Count).IsEqual(1);
+            AssertThat(edits[0].Width).IsEqual(1.75f);
             AssertThat(applyRequests).IsEqual(0);
 
             number.EmitSignal(LineEdit.SignalName.TextSubmitted, "1.92345");
             AssertThat(preview?.Width == 1.92345f).IsTrue();
+            AssertThat(edits.Count).IsEqual(2);
+            AssertThat(edits[1].Width).IsEqual(1.92345f);
             AssertThat(applyRequests).IsEqual(0);
             preview = null;
             GlobalSettings.GridSnapSize = 0.5f;
@@ -524,10 +532,18 @@ public sealed class BevelTest
             int beforeApply = commands.UndoCount;
             List<DocumentMeshChange> changes = [];
             app.CurrentDocument.MeshChanged += changes.Add;
+            steps.EmitSignal(Slider.SignalName.DragStarted);
             steps.Value = 2;
             steps.Value = 3;
+            AssertThat(commands.RetainedCount).IsEqual(beforeApply);
             steps.EmitSignal(Slider.SignalName.DragEnded, true);
             AssertThat(commands.UndoCount).IsEqual(beforeApply);
+            AssertThat(commands.RetainedCount).IsEqual(beforeApply + 1);
+            steps.EmitSignal(Slider.SignalName.DragStarted);
+            steps.Value = 2;
+            steps.Value = 3;
+            steps.EmitSignal(Slider.SignalName.DragEnded, false);
+            AssertThat(commands.RetainedCount).IsEqual(beforeApply + 1);
             AssertThat(first.FaceCount).IsEqual(firstFaceCount);
             AssertThat(second.FaceCount).IsEqual(12);
             AssertThat(changes.Count).IsEqual(0);
@@ -544,13 +560,13 @@ public sealed class BevelTest
             AssertThat(width.HasFocus()).IsTrue();
             AssertThat(apply.Disabled).IsTrue();
             AssertThat(settings.GetChildren().OfType<Label>().Last().Text).Contains("Enter a width");
-            AssertThat(commands.UndoCount).IsEqual(beforeApply);
+            AssertThat(commands.RetainedCount).IsEqual(beforeApply + 1);
             width.Text = "4.12345";
             PressKey(Key.Enter);
             AssertThat(width.HasFocus()).IsFalse();
             AssertThat(width.Text).IsEqual("4.12345");
             AssertThat(apply.Disabled).IsFalse();
-            AssertThat(commands.UndoCount).IsEqual(beforeApply);
+            AssertThat(commands.RetainedCount).IsEqual(beforeApply + 2);
             AssertThat(sidePanel.CurrentToolSettings == settings).IsTrue();
 
             var firstPreview = EdgeSignature(first);
@@ -600,7 +616,25 @@ public sealed class BevelTest
             menu.EmitSignal(PopupMenu.SignalName.IdPressed, menu.GetItemId(3));
             AssertThat(menu.GetNode<FileDialog>("SaveDocumentDialog").Visible).IsFalse();
 
-            reopened.GetNode<HSlider>("Shape/Slider").Value = 0.9;
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(reopened.GetNode<HSlider>("Steps/Slider").Value).IsEqual(3);
+            AssertThat(reopened.GetNode<LineEdit>("Width/Value").Text).IsEqual("0.1");
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(reopened.GetNode<HSlider>("Steps/Slider").Value).IsEqual(1);
+            EditMenuController editMenu = app.GetNode<EditMenuController>("UI/TitleBarArea/MenuBar/Edit");
+            AssertThat(editMenu.GetItemText(0)).IsEqual("Undo Switch to Bevel");
+            AssertThat(editMenu.GetItemText(1)).IsEqual("Redo Bevel Settings");
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(sidePanel.CurrentToolSettings is null).IsTrue();
+            AssertThat(first.Serialize().SequenceEqual(originalFirst)).IsTrue();
+            AssertThat(second.Serialize().SequenceEqual(originalSecond)).IsTrue();
+            AssertThat(commands.Redo()).IsTrue();
+            reopened = sidePanel.CurrentToolSettings!;
+            AssertThat(reopened.GetNode<HSlider>("Steps/Slider").Value).IsEqual(1);
+            AssertThat(commands.Redo()).IsTrue();
+            AssertThat(reopened.GetNode<HSlider>("Steps/Slider").Value).IsEqual(3);
+            AssertThat(commands.Redo()).IsTrue();
+            AssertThat(reopened.GetNode<LineEdit>("Width/Value").Text).IsEqual("4.12345");
             AssertThat(commands.Redo()).IsTrue();
             AssertThat(sidePanel.CurrentToolSettings is null).IsTrue();
             AssertThat(first.Serialize().SequenceEqual(firstApplied)).IsTrue();
@@ -617,12 +651,129 @@ public sealed class BevelTest
             AssertThat(commands.Undo()).IsTrue();
             AssertThat(sidePanel.CurrentToolSettings is BevelSettings).IsTrue();
             AssertThat(EdgeSignature(first).SequenceEqual(firstPreview)).IsTrue();
+
+            sidePanel.CurrentToolSettings!.GetNode<Button>("Apply").EmitSignal(Button.SignalName.Pressed);
+            app.SetSelectionMode(SelectionMode.Face);
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(commands.RedoCount).IsEqual(2);
+            AssertThat(editMenu.GetItemText(1)).IsEqual("Redo Bevel Settings");
+            sidePanel.CurrentToolSettings!.GetNode<HSlider>("Shape/Slider").Value = 0.9;
+            AssertThat(commands.RedoCount).IsEqual(0);
+            AssertThat(commands.CanRedo).IsFalse();
+            AssertThat(commands.Redo()).IsFalse();
+            AssertThat(editMenu.IsItemDisabled(1)).IsTrue();
+            AssertThat(sidePanel.CurrentToolSettings is BevelSettings).IsTrue();
         }
         finally
         {
             app.QueueFree();
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             File.Delete(savePath);
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task SharedHistoryLimitRetainsAReplayableTailAcrossBevelVisits()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        tree.Root.AddChild(app);
+        using HalfEdgeMesh mesh = CreateBox();
+        byte[] original = mesh.Serialize();
+        try
+        {
+            Session session = app.CurrentSession;
+            CommandStack commands = session.Commands;
+            Guid meshId = session.Document.AddMesh(mesh, Transform3D.Identity);
+            app.SetSelectionMode(SelectionMode.Edge);
+            commands.Execute(new SelectionChangedCommand(session.Selection, [new(meshId, [FindEdge(mesh, 0, 1).Id])]));
+            SidePanelController sidebar = app.GetNode<SidePanelController>("UI/MainArea/Viewport/SidePanel");
+            EditMenuController editMenu = app.GetNode<EditMenuController>("UI/TitleBarArea/MenuBar/Edit");
+            int secondSteps = CommandStack.HistoryLimit / 2;
+            int firstSteps = secondSteps + 5;
+            int retainedFirstSteps = CommandStack.HistoryLimit - secondSteps - 3;
+
+            void EditShape(float start, int count)
+            {
+                HSlider shape = sidebar.CurrentToolSettings!.GetNode<HSlider>("Shape/Slider");
+                for (int index = 1; index <= count; index++)
+                {
+                    shape.Value = start + index * 0.001;
+                    AssertThat(commands.RetainedCount <= CommandStack.HistoryLimit).IsTrue();
+                }
+            }
+
+            float ReadShape() => (float)sidebar.CurrentToolSettings!.GetNode<HSlider>("Shape/Slider").Value;
+
+            SelectTool(sidebar, "Bevel");
+            EditShape(0, firstSteps);
+            SelectTool(sidebar, "Transform");
+            SelectTool(sidebar, "Bevel");
+            EditShape(0.2f, secondSteps);
+            sidebar.CurrentToolSettings!.GetNode<Button>("Apply").EmitSignal(Button.SignalName.Pressed);
+            byte[] applied = mesh.Serialize();
+            AssertThat(commands.RetainedCount).IsEqual(CommandStack.HistoryLimit);
+
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(Mathf.IsEqualApprox(ReadShape(), 0.2f + secondSteps * 0.001f)).IsTrue();
+            for (int index = 0; index < secondSteps; index++)
+            {
+                AssertThat(commands.Undo()).IsTrue();
+            }
+            AssertThat(ReadShape()).IsEqual(BevelOptions.Default.Shape);
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
+            AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(Mathf.IsEqualApprox(ReadShape(), firstSteps * 0.001f)).IsTrue();
+            for (int index = 0; index < retainedFirstSteps; index++)
+            {
+                AssertThat(commands.Undo()).IsTrue();
+            }
+            AssertThat(Mathf.IsEqualApprox(ReadShape(), (firstSteps - retainedFirstSteps) * 0.001f)).IsTrue();
+            AssertThat(commands.CanUndo).IsFalse();
+            AssertThat(commands.Undo()).IsFalse();
+            AssertThat(commands.RetainedCount).IsEqual(CommandStack.HistoryLimit);
+            AssertThat(editMenu.GetItemText(1)).IsEqual("Redo Bevel Settings");
+
+            for (int index = 0; index < retainedFirstSteps; index++)
+            {
+                AssertThat(commands.Redo()).IsTrue();
+            }
+            AssertThat(Mathf.IsEqualApprox(ReadShape(), firstSteps * 0.001f)).IsTrue();
+            AssertThat(commands.Redo()).IsTrue();
+            AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
+            AssertThat(commands.Redo()).IsTrue();
+            AssertThat(ReadShape()).IsEqual(BevelOptions.Default.Shape);
+            for (int index = 0; index < secondSteps; index++)
+            {
+                AssertThat(commands.Redo()).IsTrue();
+            }
+            AssertThat(commands.Redo()).IsTrue();
+            AssertThat(commands.CanRedo).IsFalse();
+            AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
+            AssertThat(mesh.Serialize().SequenceEqual(applied)).IsTrue();
+            AssertThat(commands.RetainedCount).IsEqual(CommandStack.HistoryLimit);
+
+            AssertThat(commands.Undo()).IsTrue();
+            EditShape(0.4f, CommandStack.HistoryLimit + 1);
+            AssertThat(commands.UndoCount).IsEqual(0);
+            float latestShape = ReadShape();
+            sidebar.CurrentToolSettings!.GetNode<Button>("Apply").EmitSignal(Button.SignalName.Pressed);
+            byte[] latestApplied = mesh.Serialize();
+            AssertThat(commands.RetainedCount).IsEqual(CommandStack.HistoryLimit);
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(ReadShape()).IsEqual(latestShape);
+            AssertThat(commands.Redo()).IsTrue();
+            AssertThat(mesh.Serialize().SequenceEqual(latestApplied)).IsTrue();
+        }
+        finally
+        {
+            app.QueueFree();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         }
     }
 
