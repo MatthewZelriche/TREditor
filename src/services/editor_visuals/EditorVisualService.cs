@@ -253,16 +253,12 @@ class EditorVisualService : IDisposable
         ShowVertexHighlights(highlights);
     }
 
-    public void ShowMeshEdges(
-        Document document,
-        Func<Guid, ulong, bool>? isActive = null,
-        IReadOnlyDictionary<Guid, HalfEdgeMesh>? displayedMeshes = null
-    )
+    public void ShowMeshEdges(Document document, Func<Guid, ulong, bool>? isActive = null)
     {
         List<EdgeHighlightVisual> highlights = [];
         foreach ((Guid meshId, DocumentMesh documentMesh) in document.GetMeshes())
         {
-            HalfEdgeMesh mesh = displayedMeshes?.GetValueOrDefault(meshId) ?? documentMesh.Mesh;
+            HalfEdgeMesh mesh = documentMesh.Mesh;
             foreach (MeshEdge edge in mesh.Edges())
             {
                 (VertexID first, VertexID second) = mesh.GetVertices(edge);

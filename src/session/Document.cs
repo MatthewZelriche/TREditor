@@ -89,18 +89,6 @@ public partial class Document
         MeshChanged?.Invoke(new DocumentMeshChange(id, DocumentMeshChangeKind.Geometry));
     }
 
-    internal void ReplaceMeshGeometry(IReadOnlyDictionary<Guid, HalfEdgeMesh> replacements)
-    {
-        foreach ((Guid id, HalfEdgeMesh mesh) in replacements)
-        {
-            Meshes[id] = Meshes[id] with { Mesh = mesh };
-        }
-        foreach (Guid id in replacements.Keys)
-        {
-            MarkMeshGeometryDirty(id);
-        }
-    }
-
     internal DocumentMesh GetDocumentMesh(Guid id)
     {
         return Meshes[id];

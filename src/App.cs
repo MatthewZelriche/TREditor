@@ -223,7 +223,7 @@ public partial class App : Node
             return;
         }
 
-        CurrentDocument.Serialize(path);
+        _tools.WithCommittedGeometry(() => CurrentDocument.Serialize(path));
         CurrentDocumentPath = path;
         _fileMenuController.SetDocumentPath(CurrentDocumentPath);
     }

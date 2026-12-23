@@ -67,12 +67,27 @@ internal sealed class ToolController : IDisposable
 
     public void CancelTransform() => (_activeTool as TransformTool)?.CancelTransform();
 
+    internal void WithCommittedGeometry(Action action)
+    {
+        if (_activeTool is BevelTool bevel)
+        {
+            bevel.WithCommittedGeometry(action);
+        }
+        else
+        {
+            action();
+        }
+    }
+
     internal bool TryUndoPreview() => ActivePreview?.TryUndoPreview() == true;
 
     internal bool TryRedoPreview() => ActivePreview?.TryRedoPreview() == true;
 
     internal void PrepareCommand(Command command, bool recordPreviewExit)
     {
+        // Bevel still uses gesture commits until it adopts the interactive lifecycle.
+        // // TODO: Gross, must be remove when we move to InteractivePreviewTool
+        (_activeTool as BevelTool)?.RollbackPreview();
         if (ActivePreview is not { } preview || command.HandlesActivePreview(preview.PreviewSession))
         {
             return;

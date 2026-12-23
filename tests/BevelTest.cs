@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using GdUnit4;
@@ -52,12 +53,18 @@ public sealed class BevelTest
         using HalfEdgeMesh mesh = CreateBox();
         ulong[] opposite = [FindEdge(mesh, 0, 1).Id, FindEdge(mesh, 4, 5).Id];
         byte[] original = mesh.Serialize();
+        using HalfEdgeMesh unprobed = CreateBox();
         AssertThat(mesh.FindBevelWidthLimit(opposite, Basis.Identity, out float limit)).IsNull();
         AssertThat(limit is > 0.99f and < 1f).IsTrue();
         AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
         using (mesh.BeginRecording())
+        using (unprobed.BeginRecording())
         {
-            AssertThat(mesh.BevelEdges(opposite, Basis.Identity, new(2, 0.5f, limit))).IsNull();
+            BevelOptions options = new(2, 0.5f, limit);
+            AssertThat(mesh.BevelEdges(opposite, Basis.Identity, options)).IsNull();
+            AssertThat(unprobed.BevelEdges(opposite, Basis.Identity, options)).IsNull();
+            AssertThat(EdgeSignature(mesh).SequenceEqual(EdgeSignature(unprobed))).IsTrue();
+            AssertThat(Faces(mesh).SetEquals(Faces(unprobed))).IsTrue();
             AssertThat(mesh.FaceCount).IsEqual(14);
             AssertThat(mesh.FindTopologyError()).IsNull();
         }
@@ -465,7 +472,8 @@ public sealed class BevelTest
         tree.Root.AddChild(app);
         using HalfEdgeMesh first = CreateBox();
         using HalfEdgeMesh second = CreateBox();
-        HashSet<HalfEdgeMesh> revisions = [];
+        byte[] originalFirst = first.Serialize();
+        byte[] originalSecond = second.Serialize();
         try
         {
             Session session = app.CurrentSession;
@@ -520,38 +528,42 @@ public sealed class BevelTest
             AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges);
             AssertThat(widthSlider.MaxValue == mixedLimit).IsTrue();
             AssertThat(app.CurrentDocument.GetMesh(firstId) == first).IsTrue();
+            AssertThat(first.FaceCount).IsEqual(firstFaceCount);
+            AssertThat(second.FaceCount).IsEqual(12);
             AssertThat(rendered.Mesh != originalSurface).IsTrue();
             steps.EmitSignal(Slider.SignalName.DragEnded, true);
-            revisions.Add(app.CurrentDocument.GetMesh(firstId));
-            revisions.Add(app.CurrentDocument.GetMesh(secondId));
             AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 1);
-            AssertThat(app.CurrentDocument.GetMesh(firstId).FaceCount).IsEqual(firstFaceCount);
-            AssertThat(app.CurrentDocument.GetMesh(secondId).FaceCount).IsEqual(12);
+            AssertThat(app.CurrentDocument.GetMesh(firstId) == first).IsTrue();
+            AssertThat(app.CurrentDocument.GetMesh(secondId) == second).IsTrue();
+            byte[] firstApplied = first.Serialize();
+            byte[] secondApplied = second.Serialize();
 
             width.EmitSignal(LineEdit.SignalName.TextSubmitted, "11");
             AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 1);
             width.Text = "4.12345";
             AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 1);
             width.EmitSignal(LineEdit.SignalName.TextSubmitted, width.Text);
-            HalfEdgeMesh latest = app.CurrentDocument.GetMesh(firstId);
-            revisions.Add(latest);
-            revisions.Add(app.CurrentDocument.GetMesh(secondId));
+            byte[] latestFirst = first.Serialize();
+            byte[] latestSecond = second.Serialize();
             AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 2);
-            AssertThat(latest.FaceCount).IsEqual(firstFaceCount);
+            AssertThat(first.FaceCount).IsEqual(firstFaceCount);
             AssertThat(widthSlider.MaxValue == mixedLimit).IsTrue();
             AssertThat(((BevelEdgesCommand)session.Commands.NextUndo!).Options.Width == 4.12345f)
                 .IsTrue();
 
             shape.Value = 0.9;
             AssertThat(session.Commands.Undo()).IsTrue();
+            AssertThat(first.Serialize().SequenceEqual(firstApplied)).IsTrue();
+            AssertThat(second.Serialize().SequenceEqual(secondApplied)).IsTrue();
             AssertThat(settings.GetNode<LineEdit>("Width/Value").Text).IsEqual("0.1");
             AssertThat(widthSlider.MaxValue == mixedLimit).IsTrue();
             AssertThat(session.Commands.Undo()).IsTrue();
-            AssertThat(app.CurrentDocument.GetMesh(firstId) == first).IsTrue();
-            AssertThat(app.CurrentDocument.GetMesh(secondId) == second).IsTrue();
+            AssertThat(first.Serialize().SequenceEqual(originalFirst)).IsTrue();
+            AssertThat(second.Serialize().SequenceEqual(originalSecond)).IsTrue();
             AssertThat(session.Commands.Redo()).IsTrue();
             AssertThat(session.Commands.Redo()).IsTrue();
-            AssertThat(app.CurrentDocument.GetMesh(firstId) == latest).IsTrue();
+            AssertThat(first.Serialize().SequenceEqual(latestFirst)).IsTrue();
+            AssertThat(second.Serialize().SequenceEqual(latestSecond)).IsTrue();
             AssertThat(width.Text).IsEqual("4.12345");
             AssertThat(widthSlider.MaxValue == mixedLimit).IsTrue();
             AssertThat(
@@ -563,17 +575,103 @@ public sealed class BevelTest
 
             shape.Value = 0.2;
             app.SetSelectionMode(SelectionMode.Face);
-            AssertThat(app.CurrentDocument.GetMesh(firstId) == latest).IsTrue();
+            AssertThat(first.Serialize().SequenceEqual(latestFirst)).IsTrue();
+            AssertThat(second.Serialize().SequenceEqual(latestSecond)).IsTrue();
             AssertThat(session.Commands.UndoCount).IsEqual(selectionChanges + 3);
         }
         finally
         {
             app.QueueFree();
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-            foreach (HalfEdgeMesh mesh in revisions)
-            {
-                mesh.Dispose();
-            }
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task FailureOnLaterMeshRollsBackEveryPreviewTarget()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        tree.Root.AddChild(app);
+        using HalfEdgeMesh first = CreateBox();
+        using HalfEdgeMesh second = CreateBox();
+        byte[] originalFirst = first.Serialize();
+        byte[] originalSecond = second.Serialize();
+        float? previousSnap = GlobalSettings.GridSnapSize;
+        string savePath = Path.GetTempFileName();
+        try
+        {
+            GlobalSettings.GridSnapSize = null;
+            Document document = app.CurrentDocument;
+            CommandStack commands = app.CurrentSession.Commands;
+            Guid firstId = document.AddMesh(first, Transform3D.Identity);
+            Guid secondId = document.AddMesh(second, new Transform3D(Basis.Identity, Vector3.Up * 3));
+            app.SetSelectionMode(SelectionMode.Edge);
+            commands.Execute(new SelectionChangedCommand(app.CurrentSession.Selection,
+            [
+                new(firstId, [FindEdge(first, 0, 1).Id]),
+                new(secondId, [FindEdge(second, 0, 1).Id, FindEdge(second, 4, 5).Id]),
+            ]));
+            SidePanelController sidebar = app.GetNode<SidePanelController>(
+                "UI/MainArea/Viewport/SidePanel"
+            );
+            sidebar.GetNode("MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons")
+                .GetChildren().OfType<Button>().Single(button => button.Text == "Bevel")
+                .EmitSignal(BaseButton.SignalName.Pressed);
+
+            Control settings = sidebar.CurrentToolSettings!;
+            HSlider width = settings.GetNode<HSlider>("Width/Slider");
+            Label status = settings.GetChildren().OfType<Label>().Last();
+            MeshInstance3D rendered = app.GetNode<MeshInstance3D>($"%World/Mesh_{firstId:N}");
+            Godot.Mesh? originalSurface = rendered.Mesh;
+            int historyCount = commands.UndoCount;
+            List<DocumentMeshChange> changes = [];
+            document.MeshChanged += changes.Add;
+
+            // Allow a width that fits the first mesh but overlaps two cuts on the second.
+            width.MaxValue = 1.5;
+            width.Value = 1.25;
+            AssertThat(rendered.Mesh == originalSurface).IsTrue();
+            AssertThat(status.Text).Contains("Reduce Width");
+            AssertThat(first.Serialize().SequenceEqual(originalFirst)).IsTrue();
+            AssertThat(second.Serialize().SequenceEqual(originalSecond)).IsTrue();
+
+            width.Value = 0.25;
+            Godot.Mesh? previewSurface = rendered.Mesh;
+            AssertThat(previewSurface != originalSurface).IsTrue();
+            var firstEdges = EdgeSignature(first);
+            var secondEdges = EdgeSignature(second);
+            width.Value = 1.25;
+            width.EmitSignal(Slider.SignalName.DragEnded, true);
+            AssertThat(rendered.Mesh != previewSurface).IsTrue();
+            AssertThat(first.Serialize().SequenceEqual(originalFirst)).IsTrue();
+            AssertThat(second.Serialize().SequenceEqual(originalSecond)).IsTrue();
+            AssertThat(commands.UndoCount).IsEqual(historyCount);
+            AssertThat(changes.Count).IsEqual(0);
+
+            width.Value = 0.25;
+            AssertThat(EdgeSignature(first).SequenceEqual(firstEdges)).IsTrue();
+            AssertThat(EdgeSignature(second).SequenceEqual(secondEdges)).IsTrue();
+
+            app.SaveDocument(savePath);
+            Document saved = Document.Deserialize(savePath);
+            using HalfEdgeMesh savedFirst = saved.GetMesh(firstId);
+            using HalfEdgeMesh savedSecond = saved.GetMesh(secondId);
+            AssertThat(savedFirst.Serialize().SequenceEqual(originalFirst)).IsTrue();
+            AssertThat(savedSecond.Serialize().SequenceEqual(originalSecond)).IsTrue();
+            AssertThat(EdgeSignature(first).SequenceEqual(firstEdges)).IsTrue();
+            AssertThat(EdgeSignature(second).SequenceEqual(secondEdges)).IsTrue();
+
+            app.NewDocument();
+            AssertThat(first.Serialize().SequenceEqual(originalFirst)).IsTrue();
+            AssertThat(second.Serialize().SequenceEqual(originalSecond)).IsTrue();
+        }
+        finally
+        {
+            app.QueueFree();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            GlobalSettings.GridSnapSize = previousSnap;
+            File.Delete(savePath);
         }
     }
 

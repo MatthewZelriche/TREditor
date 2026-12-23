@@ -843,10 +843,7 @@ internal sealed class EdgeTransformBehavior : EdgeAlignedTransformBehavior
             : firstNormal;
     }
 
-    public override void RefreshVisuals() => RefreshVisuals(null);
-
-    internal void RefreshVisuals(IReadOnlyDictionary<Guid, HalfEdgeMesh>? previewMeshes) =>
-        EditorVisuals?.ShowMeshEdges(Document, IsActive, previewMeshes);
+    public override void RefreshVisuals() => EditorVisuals?.ShowMeshEdges(Document, IsActive);
 }
 
 internal sealed class FaceTransformBehavior : ComponentTransformBehavior

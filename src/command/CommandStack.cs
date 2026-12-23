@@ -72,7 +72,7 @@ public sealed class CommandStack
 
         Command command = _redoStack.Peek();
         Tools?.PrepareCommand(command, recordPreviewExit: false);
-        command.Execute();
+        command.Redo();
         _redoStack.Pop();
         _undoStack.Push(command);
         Changed?.Invoke();

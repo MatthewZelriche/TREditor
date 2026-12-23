@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Godot;
 using TREditor.Mesh;
 
@@ -9,12 +8,11 @@ internal sealed class BevelTool : ToolBase
     private readonly DocumentSceneSynchronizer _scene;
     private readonly EditorVisualService _visuals;
     private readonly EdgeTransformBehavior _selection;
-    private readonly Dictionary<Guid, PreviewMesh> _preview = [];
     private BevelSettings _settings = null!;
     private BevelTarget[]? _targets;
     private BevelOptions _options = BevelOptions.Default;
-    private BevelOptions? _applied;
-    private BevelOptions? _previewOptions;
+    private BevelEdgesCommand? _applied;
+    private BevelRecording? _preview;
     private float _widthLimit;
     private string? _selectionError;
     private bool _selectedMeshChanged;
@@ -74,7 +72,7 @@ internal sealed class BevelTool : ToolBase
 
     protected override void OnViewportInputReceived(ViewportInputEvent input)
     {
-        if (_preview.Count > 0)
+        if (_preview is not null)
         {
             if (
                 input.InputEvent
@@ -104,6 +102,7 @@ internal sealed class BevelTool : ToolBase
         {
             return;
         }
+        ClearPreview();
         _targets = null;
         _applied = null;
         _selectedMeshChanged = false;
@@ -122,9 +121,11 @@ internal sealed class BevelTool : ToolBase
 
     private void OnHistoryChanged()
     {
+        ClearPreview();
         if (_session.Commands.NextUndo is BevelEdgesCommand applied && applied.Targets == _targets)
         {
-            _applied = _options = applied.Options;
+            _applied = applied;
+            _options = applied.Options;
         }
         else
         {
@@ -158,13 +159,53 @@ internal sealed class BevelTool : ToolBase
 
     private void ClearPreview()
     {
-        foreach ((Guid id, PreviewMesh preview) in _preview)
+        if (_preview is null)
         {
-            _scene.ClearGeometryPreview(id);
-            preview.Dispose();
+            return;
         }
-        _preview.Clear();
-        _previewOptions = null;
+        _preview.Dispose();
+        _preview = null;
+        RestoreCommittedGeometry(refreshDisplay: true);
+    }
+
+    private void RestoreCommittedGeometry(bool refreshDisplay)
+    {
+        _applied?.RestoreGeometry();
+        if (!refreshDisplay)
+        {
+            return;
+        }
+        _scene.Picking.ComponentPickingEnabled = true;
+        foreach (BevelTarget target in _targets!)
+        {
+            _scene.ClearGeometryPreview(target.MeshId);
+        }
+    }
+
+    internal void RollbackPreview()
+    {
+        if (_preview is not null)
+        {
+            CancelPreview();
+        }
+    }
+
+    internal void WithCommittedGeometry(Action action)
+    {
+        BevelOptions? options = _preview?.Options;
+        RollbackPreview();
+        try
+        {
+            action();
+        }
+        finally
+        {
+            if (options is { } previewOptions)
+            {
+                _settings.SetOptions(previewOptions, _widthLimit);
+                UpdatePreview(previewOptions);
+            }
+        }
     }
 
     private void UpdatePreview(BevelOptions options)
@@ -173,7 +214,7 @@ internal sealed class BevelTool : ToolBase
         {
             return;
         }
-        if (options == _applied)
+        if (options == _applied?.Options)
         {
             ClearPreview();
             _selection.RefreshVisuals();
@@ -181,45 +222,46 @@ internal sealed class BevelTool : ToolBase
             return;
         }
 
-        Dictionary<Guid, PreviewMesh> candidates = [];
-        foreach (BevelTarget target in _targets!)
+        bool hadPreview = _preview is not null;
+        if (hadPreview)
         {
-            HalfEdgeMesh mesh = target.Original.Mesh.Copy();
-            MeshRecording recording = mesh.BeginRecording();
-            candidates.Add(target.Selection.MeshId, new PreviewMesh(mesh, recording));
-            string? error = mesh.BevelEdges(
-                target.Selection.ComponentIds.AsSpan(),
-                target.Original.Transform.Basis,
-                options
-            );
-            if (error is not null)
-            {
-                foreach (PreviewMesh candidate in candidates.Values)
-                {
-                    candidate.Dispose();
-                }
-                ClearPreview();
-                _selection.RefreshVisuals();
-                _settings.SetStatus(true, error);
-                return;
-            }
+            _preview!.Dispose();
+            _preview = null;
+        }
+        else
+        {
+            _applied?.RevertGeometry();
         }
 
-        foreach (PreviewMesh previous in _preview.Values)
+        string? error;
+        try
         {
-            previous.Dispose();
+            error = BevelRecording.TryBegin(_targets!, options, out _preview);
         }
-        _preview.Clear();
-        Dictionary<Guid, HalfEdgeMesh> displayedMeshes = [];
-        foreach ((Guid id, PreviewMesh candidate) in candidates)
+        finally
         {
-            _preview.Add(id, candidate);
-            displayedMeshes.Add(id, candidate.Mesh);
-            _scene.ShowGeometryPreview(id, candidate.Mesh);
+            if (_preview is null)
+            {
+                RestoreCommittedGeometry(refreshDisplay: hadPreview);
+                if (hadPreview)
+                {
+                    _selection.RefreshVisuals();
+                }
+            }
         }
-        _previewOptions = options;
+        if (error is not null)
+        {
+            _settings.SetStatus(true, error);
+            return;
+        }
+
+        _scene.Picking.ComponentPickingEnabled = false;
+        foreach (BevelTarget target in _targets!)
+        {
+            _scene.ShowGeometryPreview(target.MeshId, target.Mesh);
+        }
         _selection.ClearHover();
-        _selection.RefreshVisuals(displayedMeshes);
+        _visuals.ShowMeshEdges(_session.Document);
         _settings.SetStatus(true, null);
     }
 
@@ -230,10 +272,8 @@ internal sealed class BevelTool : ToolBase
         for (int index = 0; index < groups.Length; index++)
         {
             MeshSelectionGroup group = groups[index];
-            targets[index] = new BevelTarget(
-                group,
-                _session.Document.GetDocumentMesh(group.MeshId)
-            );
+            DocumentMesh mesh = _session.Document.GetDocumentMesh(group.MeshId);
+            targets[index] = new BevelTarget(group, mesh.Mesh, mesh.Transform.Basis);
         }
         return targets;
     }
@@ -249,11 +289,7 @@ internal sealed class BevelTool : ToolBase
         float smallestLimit = float.PositiveInfinity;
         foreach (BevelTarget target in targets)
         {
-            string? error = target.Original.Mesh.FindBevelWidthLimit(
-                target.Selection.ComponentIds.AsSpan(),
-                target.Original.Transform.Basis,
-                out float meshLimit
-            );
+            string? error = target.FindWidthLimit(out float meshLimit);
             if (error is not null)
             {
                 return error;
@@ -266,40 +302,24 @@ internal sealed class BevelTool : ToolBase
 
     private void Commit(BevelOptions options)
     {
-        if (options == _applied || _selectionError is not null)
+        if (options == _applied?.Options || _selectionError is not null)
         {
             return;
         }
-        if (_previewOptions != options)
+        if (_preview?.Options != options)
         {
             UpdatePreview(options);
         }
-        if (_previewOptions != options)
+        if (_preview?.Options != options)
         {
             return;
         }
 
-        Dictionary<Guid, HalfEdgeMesh> before = [];
-        Dictionary<Guid, HalfEdgeMesh> after = [];
-        foreach ((Guid id, PreviewMesh preview) in _preview)
-        {
-            before.Add(id, _session.Document.GetMesh(id));
-            preview.Recording.Commit();
-            after.Add(id, preview.Mesh);
-        }
-        _preview.Clear();
-        _previewOptions = null;
+        MeshPatch[] patches = _preview.Commit();
+        _preview = null;
+        _scene.Picking.ComponentPickingEnabled = true;
         _session.Commands.Execute(
-            new BevelEdgesCommand(_session.Document, _targets!, options, before, after)
+            new BevelEdgesCommand(_session.Document, _targets!, options, _applied, patches)
         );
-    }
-
-    private sealed record PreviewMesh(HalfEdgeMesh Mesh, MeshRecording Recording)
-    {
-        public void Dispose()
-        {
-            Recording.Dispose();
-            Mesh.Dispose();
-        }
     }
 }

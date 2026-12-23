@@ -53,6 +53,7 @@ internal sealed unsafe partial class HalfEdgeMesh
 
     internal string? FindBevelWidthLimit(ReadOnlySpan<ulong> edgeIds, Basis basis, out float limit)
     {
+        Debug.Assert(!_isRecording);
         Debug.Assert(!edgeIds.IsEmpty);
         limit = 0f;
         ulong[] edges = OrderedBevelEdges(edgeIds);
@@ -93,10 +94,8 @@ internal sealed unsafe partial class HalfEdgeMesh
         }
 
         // Separate bevels can still meet as they cut into a shared face or edge.
-        // Probe with one strip per side on a scratch mesh using the same cuts as the bevel.
-        // TODO: Performance: We don't want to make a fully copy of the mesh if we can avoid it.
-        using HalfEdgeMesh scratch = Copy();
-        limit = FindFittingWidth(limit, width => scratch.CanFitBevel(edges, basis, width));
+        // Each trial rolls back its cuts before the next width is tested.
+        limit = FindFittingWidth(limit, width => CanFitBevel(edges, basis, width));
         return limit >= BevelOptions.MinWidth ? null : noRoom;
     }
 
