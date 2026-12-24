@@ -779,6 +779,50 @@ public sealed class PickingServiceTest
         }
     }
 
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task PicksLooseComponentsAfterDeletingTheirFace()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        Node3D world = new();
+        tree.Root.AddChild(world);
+        Document document = new();
+        using HalfEdgeMesh mesh = new();
+        VertexID first = mesh.AddVertex(Vector3.Left);
+        VertexID second = mesh.AddVertex(Vector3.Right);
+        FaceID face = mesh.AddFace([first, second, mesh.AddVertex(Vector3.Up)]);
+        ulong edgeId = FindEdge(mesh, first.Value, second.Value).Id;
+        Guid meshId = document.AddMesh(mesh, Transform3D.Identity);
+        DocumentSceneSynchronizer synchronizer = new(world, document);
+        try
+        {
+            Session session = new(document);
+            session.Selection.Apply(new SelectionState.Snapshot(
+                SelectionMode.Face, new MeshSelectionGroup[] { new(meshId, [face.Value]) }
+            ));
+            session.Commands.Execute(new DeleteSelectionCommand(document, session.Selection));
+            await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+
+            Ray edgeRay = new(new Vector3(0f, 0f, 2f), Vector3.Forward);
+            Ray vertexRay = new(new Vector3(-1f, 0f, 2f), Vector3.Forward);
+            AssertThat(synchronizer.Picking.PickFace(edgeRay).HasValue).IsFalse();
+            AssertThat(synchronizer.Picking.PickEdge(CreatePickQuery(world, edgeRay))?.ComponentId)
+                .IsEqual(edgeId);
+            AssertThat(synchronizer.Picking.PickVertex(CreatePickQuery(world, vertexRay))?.ComponentId)
+                .IsEqual(first.Value);
+            AssertThat(session.Selection.IsEmpty).IsTrue();
+
+            AssertThat(session.Commands.Undo()).IsTrue();
+            AssertThat(mesh.FaceCount).IsEqual(1);
+            AssertThat(session.Selection.MeshSelections[0].ComponentIds[0]).IsEqual(face.Value);
+        }
+        finally
+        {
+            synchronizer.Dispose();
+            world.Free();
+        }
+    }
+
     private static MeshEdge FindEdge(HalfEdgeMesh mesh, ulong firstId, ulong secondId)
     {
         foreach (MeshEdge edge in mesh.Edges())

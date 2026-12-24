@@ -218,7 +218,6 @@ internal sealed unsafe partial class HalfEdgeMesh
                 Debug.Assert(
                     twin is not null && twin->Twin == existing && twin->Origin == destination
                 );
-                Debug.Assert(twin->Face.IsValid);
                 Debug.Assert(previous is not null && !previous->Face.IsValid);
                 Debug.Assert(next is not null && !next->Face.IsValid);
 
@@ -281,7 +280,6 @@ internal sealed unsafe partial class HalfEdgeMesh
                 {
                     HalfEdge* halfEdge = _mesh._halfEdges.GetMutable(faceEdge);
                     Debug.Assert(halfEdge is not null);
-                    halfEdge->Face = face;
                     halfEdge->UV = _cornerUVs[index];
                     continue;
                 }
@@ -319,11 +317,9 @@ internal sealed unsafe partial class HalfEdgeMesh
                 HalfEdge* outgoingData = _mesh._halfEdges.GetMutable(outgoing);
                 Debug.Assert(incomingData is not null && outgoingData is not null);
 
-                HalfEdge* incomingTwin = _mesh._halfEdges.Get(incomingData->Twin);
-                HalfEdge* outgoingTwin = _mesh._halfEdges.Get(outgoingData->Twin);
-                Debug.Assert(incomingTwin is not null && outgoingTwin is not null);
-                bool incomingReused = incomingTwin->Face.IsValid;
-                bool outgoingReused = outgoingTwin->Face.IsValid;
+                // Only newly constructed edges have been assigned to this face so far.
+                bool incomingReused = incomingData->Face != face;
+                bool outgoingReused = outgoingData->Face != face;
 
                 if (!incomingReused && !outgoingReused)
                 {

@@ -152,10 +152,10 @@ class PickingService : IDisposable
         }
         else
         {
-            // For selection of isolated vertices
+            // Vertices with no incident faces cannot be found through a surface hit.
             foreach ((Guid id, PickingEntry candidate) in _entries)
             {
-                foreach (VertexID vertex in candidate.IsolatedVertices)
+                foreach (VertexID vertex in candidate.LooseVertices)
                 {
                     ConsiderVertex(id, candidate, vertex, checkOcclusion: true);
                 }
@@ -191,20 +191,9 @@ class PickingService : IDisposable
             {
                 return;
             }
-            if (checkOcclusion)
+            if (checkOcclusion && IsOccluded(query.Camera, center))
             {
-                Ray visibilityRay = new(
-                    query.Camera.ProjectRayOrigin(screen),
-                    query.Camera.ProjectRayNormal(screen)
-                );
-                if (
-                    _apertureCast.CastRay(visibilityRay) is { } hit
-                    && hit.Distance < center.DistanceTo(visibilityRay.Origin)
-                    && !hit.Position.IsEqualApprox(center)
-                )
-                {
-                    return;
-                }
+                return;
             }
 
             Vector3 position = query.Ray.Origin + direction * distance;
@@ -229,26 +218,33 @@ class PickingService : IDisposable
         }
 
         float radiusPixels = ComponentSelectionMetrics.GetPickRadiusPixels(SelectionMode.Edge);
-
-        if (
-            PickComponentFace(query, radiusPixels, out Guid meshId, out FaceID face)
-            is not { } entry
-        )
-        {
-            return null;
-        }
-
         ComponentHitResult? closest = null;
         float closestScreenDistanceSquared = float.PositiveInfinity;
-        foreach (HalfEdgeID halfEdge in entry.Mesh.HalfEdges(face))
+        if (PickComponentFace(query, radiusPixels, out Guid meshId, out FaceID face) is { } entry)
         {
-            MeshEdge edge = entry.Mesh.GetEdge(halfEdge);
-            (VertexID firstVertex, VertexID secondVertex) = entry.Mesh.GetVertices(edge);
-            Vector3 first = entry.Transform * entry.Mesh.GetVertexPosition(firstVertex);
-            Vector3 second = entry.Transform * entry.Mesh.GetVertexPosition(secondVertex);
+            foreach (HalfEdgeID halfEdge in entry.Mesh.HalfEdges(face))
+            {
+                ConsiderEdge(meshId, entry, entry.Mesh.GetEdge(halfEdge), checkOcclusion: false);
+            }
+        }
+
+        foreach ((Guid id, PickingEntry candidate) in _entries)
+        {
+            foreach (MeshEdge edge in candidate.LooseEdges)
+            {
+                ConsiderEdge(id, candidate, edge, checkOcclusion: true);
+            }
+        }
+        return closest;
+
+        void ConsiderEdge(Guid id, PickingEntry candidate, MeshEdge edge, bool checkOcclusion)
+        {
+            (VertexID firstVertex, VertexID secondVertex) = candidate.Mesh.GetVertices(edge);
+            Vector3 first = candidate.Transform * candidate.Mesh.GetVertexPosition(firstVertex);
+            Vector3 second = candidate.Transform * candidate.Mesh.GetVertexPosition(secondVertex);
             if (query.Camera.IsPositionBehind(first) || query.Camera.IsPositionBehind(second))
             {
-                continue;
+                return;
             }
 
             Vector2 firstScreen = query.Camera.UnprojectPosition(first);
@@ -263,7 +259,7 @@ class PickingService : IDisposable
             );
             if (screenDistanceSquared > radiusPixels * radiusPixels)
             {
-                continue;
+                return;
             }
 
             RaySegmentClosestPoints? closestPointsResult = RayGeometry.ClosestRaySegment(
@@ -283,7 +279,11 @@ class PickingService : IDisposable
                 )
             )
             {
-                continue;
+                return;
+            }
+            if (checkOcclusion && IsOccluded(query.Camera, closestPoints.SegmentPoint))
+            {
+                return;
             }
 
             Vector3 normal = (closestPoints.RayPoint - closestPoints.SegmentPoint).Normalized();
@@ -292,7 +292,7 @@ class PickingService : IDisposable
                 normal = -direction;
             }
             closest = new ComponentHitResult(
-                meshId,
+                id,
                 edge.Id,
                 closestPoints.RayPoint,
                 normal,
@@ -300,8 +300,15 @@ class PickingService : IDisposable
             );
             closestScreenDistanceSquared = screenDistanceSquared;
         }
+    }
 
-        return closest;
+    private bool IsOccluded(Camera3D camera, Vector3 position)
+    {
+        Vector2 screen = camera.UnprojectPosition(position);
+        Ray visibilityRay = new(camera.ProjectRayOrigin(screen), camera.ProjectRayNormal(screen));
+        return _apertureCast.CastRay(visibilityRay) is { } hit
+            && hit.Distance < position.DistanceTo(visibilityRay.Origin)
+            && !hit.Position.IsEqualApprox(position);
     }
 
     public ComponentHitResult? PickFace(Ray ray)
@@ -382,7 +389,8 @@ class PickingService : IDisposable
         public Transform3D Transform => Body.GlobalTransform;
         public HalfEdgeMesh Mesh { get; private set; }
         public ulong[] FaceIds { get; private set; } = [];
-        public List<VertexID> IsolatedVertices { get; } = [];
+        public List<VertexID> LooseVertices { get; } = [];
+        public List<MeshEdge> LooseEdges { get; } = [];
 
         public PickingEntry(Guid id, Node3D pickingRoot, Transform3D transform, HalfEdgeMesh mesh)
         {
@@ -404,13 +412,31 @@ class PickingService : IDisposable
         {
             Mesh = mesh;
             FaceIds = triangulated.TriangleFaceIds;
-            IsolatedVertices.Clear();
+            LooseVertices.Clear();
             for (int index = 0; index < mesh.VertexCount; index++)
             {
                 VertexID vertex = mesh.GetVertexAt(index);
-                if (mesh.IsVertexIsolated(vertex))
+                bool hasFace = false;
+                foreach (HalfEdgeID edge in mesh.HalfEdges(vertex))
                 {
-                    IsolatedVertices.Add(vertex);
+                    if (mesh.GetFace(edge).IsValid)
+                    {
+                        hasFace = true;
+                        break;
+                    }
+                }
+                if (!hasFace)
+                {
+                    LooseVertices.Add(vertex);
+                }
+            }
+
+            LooseEdges.Clear();
+            foreach (MeshEdge edge in mesh.Edges())
+            {
+                if (!mesh.GetFace(edge.First).IsValid && !mesh.GetFace(edge.Second).IsValid)
+                {
+                    LooseEdges.Add(edge);
                 }
             }
         }

@@ -79,6 +79,7 @@ public partial class App : Node
     {
         _shortcuts.Register(AppActions.Undo, Undo, allowEcho: true);
         _shortcuts.Register(AppActions.Redo, Redo, allowEcho: true);
+        _shortcuts.Register(AppActions.Delete, DeleteSelection);
         _shortcuts.Register(
             AppActions.SelectionObject,
             () => SetSelectionMode(SelectionMode.Object)
@@ -289,6 +290,19 @@ public partial class App : Node
             _tools.CancelTransform();
         }
         CurrentSession.Commands.Redo();
+    }
+
+    private void DeleteSelection()
+    {
+        if (CurrentSession.Selection.IsEmpty)
+        {
+            return;
+        }
+
+        _tools.CancelTransform();
+        CurrentSession.Commands.Execute(
+            new DeleteSelectionCommand(CurrentDocument, CurrentSession.Selection)
+        );
     }
 
     private void OnQuitRequested()

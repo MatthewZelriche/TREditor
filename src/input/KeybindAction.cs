@@ -13,6 +13,7 @@ public static class AppActions
 {
     public static readonly StringName Undo = "edit_undo";
     public static readonly StringName Redo = "edit_redo";
+    public static readonly StringName Delete = "edit_delete";
     public static readonly StringName CameraForward = "camera_forward";
     public static readonly StringName CameraBack = "camera_back";
     public static readonly StringName CameraLeft = "camera_left";
@@ -29,6 +30,7 @@ public static class AppActions
     [
         new(Undo, "Undo", new InputEventKey { PhysicalKeycode = Key.Z, CtrlPressed = true }),
         new(Redo, "Redo", new InputEventKey { PhysicalKeycode = Key.Y, CtrlPressed = true }),
+        new(Delete, "Delete Selection", new InputEventKey { PhysicalKeycode = Key.Delete }),
         new(CameraForward, "Camera Forward", new InputEventKey { PhysicalKeycode = Key.W }),
         new(CameraBack, "Camera Back", new InputEventKey { PhysicalKeycode = Key.S }),
         new(CameraLeft, "Camera Left", new InputEventKey { PhysicalKeycode = Key.A }),
