@@ -5,8 +5,9 @@ using TREditor.Mesh;
 internal sealed class BevelEdgesCommand(
     Document document,
     ToolController tools,
+    BevelTool tool,
     BevelPreviewSession visit
-) : Command
+) : ApplyInteractivePreviewCommand(tools, tool, visit)
 {
     private readonly BevelOptions _options = visit.Options;
     private readonly int _appliedHistoryPosition = visit.HistoryPosition;
@@ -14,16 +15,9 @@ internal sealed class BevelEdgesCommand(
 
     public override string Name => "Bevel Edges";
 
-    internal override bool HandlesActivePreview(InteractivePreviewSession session) =>
-        ReferenceEquals(session, visit);
+    protected override void CommitPreviewGeometry() => _patches = visit.CommitRecording();
 
-    public override void Execute()
-    {
-        _patches = visit.CommitRecording();
-        FinishApply();
-    }
-
-    public override void Undo()
+    protected override void RevertAppliedGeometry()
     {
         Debug.Assert(_patches is not null);
         for (int index = 0; index < visit.Targets.Length; index++)
@@ -33,10 +27,9 @@ internal sealed class BevelEdgesCommand(
         _patches = null;
 
         visit.RestoreHistoryPosition(_appliedHistoryPosition);
-        tools.SetActiveTool(new ToolActivation(typeof(BevelTool), visit));
     }
 
-    public override void Redo()
+    protected override void ReplayAppliedGeometry()
     {
         visit.RollbackRecording();
         if (BevelRecording.TryBegin(visit.Targets, _options, out BevelRecording? recording) is { } error)
@@ -44,15 +37,13 @@ internal sealed class BevelEdgesCommand(
             throw new InvalidOperationException(error);
         }
         _patches = recording!.Commit();
-        FinishApply();
     }
 
-    private void FinishApply()
+    protected override void PublishCommittedGeometry()
     {
         foreach (BevelTarget target in visit.Targets)
         {
             document.MarkMeshGeometryDirty(target.MeshId);
         }
-        tools.SetActiveTool(new ToolActivation(typeof(TransformTool)));
     }
 }

@@ -66,9 +66,14 @@ internal sealed class BevelTool(
         if (_settings.CanApply && Visit.Recording is { } recording)
         {
             RecordOptions(recording.Options);
-            Session.Commands.Execute(new BevelEdgesCommand(Session.Document, tools, Visit));
+            Session.Commands.Execute(new BevelEdgesCommand(Session.Document, tools, this, Visit));
         }
     }
+
+    internal override SelectionState.Snapshot GetAppliedSelection(
+        InteractivePreviewSession visit,
+        SelectionState.Snapshot originalSelection
+    ) => originalSelection;
 
     internal override bool TryUndoPreview() => TryMoveHistory(-1);
 

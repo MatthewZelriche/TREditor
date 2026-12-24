@@ -31,6 +31,12 @@ internal abstract class InteractivePreviewTool(Session session, EditorVisualServ
 
     protected abstract void ApplyPreview();
 
+    // Called after committing or replaying Apply, with the result geometry in the document.
+    internal abstract SelectionState.Snapshot GetAppliedSelection(
+        InteractivePreviewSession visit,
+        SelectionState.Snapshot originalSelection
+    );
+
     // Releases any live recording and restores its displayed geometry.
     protected abstract void RollbackPreview();
 

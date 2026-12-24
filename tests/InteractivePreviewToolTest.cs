@@ -156,6 +156,43 @@ public sealed class InteractivePreviewToolTest
         AssertThat(fixture.Preview.HasRecording).IsFalse();
     }
 
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task ApplySelectsTheToolResultAndUndoRestoresTheInputSelection()
+    {
+        await using Fixture fixture = new();
+        CommandStack commands = fixture.App.CurrentSession.Commands;
+        SelectionState selection = fixture.App.CurrentSession.Selection;
+        SelectionState.Snapshot originalSelection = selection.Capture();
+        fixture.Preview.SelectNewVertex = true;
+        fixture.EnterPreview();
+        int beforeApply = commands.UndoCount;
+        fixture.App.CurrentDocument.MeshChanged += _ =>
+        {
+            AssertThat(selection.Mode).IsEqual(SelectionMode.Vertex);
+            AssertThat(selection.MeshSelections.Single().ComponentIds.Single())
+                .IsEqual(fixture.Preview.ResultVertex.Value);
+        };
+
+        using InputEventKey enter = new() { Keycode = Key.Enter, Pressed = true };
+        fixture.App._Input(enter);
+        AssertThat(commands.UndoCount).IsEqual(beforeApply + 1);
+        AssertThat(fixture.Preview.HasRecording).IsFalse();
+        AssertThat(selection.Mode).IsEqual(SelectionMode.Vertex);
+        AssertThat(fixture.ResultVertexPosition).IsEqual(Vector3.Up);
+
+        AssertThat(commands.Undo()).IsTrue();
+        AssertThat(fixture.Preview.HasRecording).IsTrue();
+        AssertThat(originalSelection.Matches(selection)).IsTrue();
+
+        AssertThat(commands.Redo()).IsTrue();
+        AssertThat(fixture.Preview.HasRecording).IsFalse();
+        AssertThat(fixture.Preview.AppliedSelectionRequests).IsEqual(2);
+        AssertThat(selection.Mode).IsEqual(SelectionMode.Vertex);
+        AssertThat(selection.MeshSelections.Single().ComponentIds.Single())
+            .IsEqual(fixture.Preview.ResultVertex.Value);
+    }
+
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly HalfEdgeMesh _mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
@@ -168,6 +205,7 @@ public sealed class InteractivePreviewToolTest
             GetField<DocumentSceneSynchronizer>(App, "_documentSceneSynchronizer");
         public Guid MeshId { get; private set; }
         public Vector3 Position => _mesh.GetVertexPosition(_vertex);
+        public Vector3 ResultVertexPosition => _mesh.GetVertexPosition(Preview.ResultVertex);
         public Vector3 OriginalPosition { get; }
 
         public Fixture()
@@ -183,7 +221,7 @@ public sealed class InteractivePreviewToolTest
             ToolController tools = GetField<ToolController>(App, "_tools");
             ToolRegistry registry = GetField<ToolRegistry>(tools, "_registry");
             MeshId = App.CurrentDocument.AddMesh(_mesh, Transform3D.Identity);
-            Preview = new TestPreview(App.CurrentSession, Scene, Visuals, _mesh, MeshId, _vertex);
+            Preview = new TestPreview(App.CurrentSession, Scene, Visuals, tools, _mesh, MeshId, _vertex);
             registry.Register(() => Preview);
             App.SetSelectionMode(SelectionMode.Edge);
             var edges = _mesh.Edges().GetEnumerator();
@@ -222,6 +260,7 @@ public sealed class InteractivePreviewToolTest
         Session session,
         DocumentSceneSynchronizer scene,
         EditorVisualService visuals,
+        ToolController tools,
         HalfEdgeMesh mesh,
         Guid meshId,
         VertexID vertex
@@ -235,6 +274,9 @@ public sealed class InteractivePreviewToolTest
         public override SelectionMode SupportedModes => SelectionMode.Edge;
         public bool HasRecording => _recording?.IsActive == true;
         public int ApplyRequests { get; private set; }
+        public bool SelectNewVertex { get; set; }
+        public VertexID ResultVertex { get; private set; }
+        public int AppliedSelectionRequests { get; private set; }
         public bool HasLocalUndo { get; set; }
         private bool _hasLocalRedo;
 
@@ -245,11 +287,55 @@ public sealed class InteractivePreviewToolTest
         protected override void OnPreviewActivated()
         {
             _recording = mesh.BeginRecording();
-            mesh.SetVertexPosition(vertex, mesh.GetVertexPosition(vertex) + Vector3.Up * 0.2f);
+            EditGeometry();
             scene.ShowGeometryPreview(meshId, mesh);
         }
 
-        protected override void ApplyPreview() => ApplyRequests++;
+        protected override void ApplyPreview()
+        {
+            ApplyRequests++;
+            if (SelectNewVertex)
+            {
+                Session.Commands.Execute(new TestApplyCommand(tools, this));
+            }
+        }
+
+        internal override SelectionState.Snapshot GetAppliedSelection(
+            InteractivePreviewSession visit,
+            SelectionState.Snapshot originalSelection
+        )
+        {
+            AppliedSelectionRequests++;
+            return new SelectionState.Snapshot(SelectionMode.Vertex, [new(meshId, [ResultVertex.Value])]);
+        }
+
+        private void EditGeometry()
+        {
+            mesh.SetVertexPosition(vertex, mesh.GetVertexPosition(vertex) + Vector3.Up * 0.2f);
+            if (SelectNewVertex)
+            {
+                ResultVertex = mesh.AddVertex(Vector3.Up);
+            }
+        }
+
+        private MeshPatch CommitGeometry()
+        {
+            MeshPatch patch = _recording!.Commit();
+            _recording = null;
+            return patch;
+        }
+
+        private void RevertGeometry(MeshPatch patch) => mesh.Revert(patch);
+
+        private MeshPatch ReplayGeometry()
+        {
+            _recording?.Rollback();
+            _recording = mesh.BeginRecording();
+            EditGeometry();
+            return CommitGeometry();
+        }
+
+        private void PublishGeometry() => Session.Document.MarkMeshGeometryDirty(meshId);
 
         protected override void RollbackPreview()
         {
@@ -270,6 +356,19 @@ public sealed class InteractivePreviewToolTest
             HasLocalUndo = _hasLocalRedo;
             _hasLocalRedo = false;
             return HasLocalUndo;
+        }
+
+        private sealed class TestApplyCommand(ToolController tools, TestPreview tool)
+            : ApplyInteractivePreviewCommand(tools, tool, tool.PreviewSession)
+        {
+            private MeshPatch? _patch;
+
+            public override string Name => "Apply Test Preview";
+
+            protected override void CommitPreviewGeometry() => _patch = tool.CommitGeometry();
+            protected override void RevertAppliedGeometry() => tool.RevertGeometry(_patch!);
+            protected override void ReplayAppliedGeometry() => _patch = tool.ReplayGeometry();
+            protected override void PublishCommittedGeometry() => tool.PublishGeometry();
         }
     }
 }
