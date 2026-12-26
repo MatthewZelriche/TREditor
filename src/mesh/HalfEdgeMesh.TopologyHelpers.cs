@@ -5,6 +5,22 @@ namespace TREditor.Mesh;
 
 internal sealed unsafe partial class HalfEdgeMesh
 {
+    public HalfEdgeID GetBoundaryHalfEdge(HalfEdgeID id)
+    {
+        HalfEdge* edge = _halfEdges.Get(id);
+        if (edge is null)
+        {
+            return default;
+        }
+
+        if (!edge->Face.IsValid)
+        {
+            return id;
+        }
+
+        return GetFace(edge->Twin).IsValid ? default : edge->Twin;
+    }
+
     private HalfEdgeID FindHalfEdge(VertexID origin, VertexID destination)
     {
         foreach (HalfEdgeID halfEdgeID in HalfEdges(origin))

@@ -197,6 +197,7 @@ internal sealed class ToolController : IDisposable
         registry.Register(() => new PrimitiveTool(session.Document, session.Commands, picking, visuals));
         registry.Register(() => new MergeVerticesTool(session, picking, visuals));
         registry.Register(() => new BevelTool(session, scene, visuals, this));
+        registry.Register(() => new FillFaceTool(session, picking, visuals));
         registry.Register(() => new FlipNormalsTool(session, picking));
         registry.Register(() => new TransformTool(
             session.Document, session.Commands, session.Selection, scene, visuals

@@ -7,22 +7,6 @@ namespace TREditor.Mesh;
 
 internal sealed unsafe partial class HalfEdgeMesh
 {
-    public HalfEdgeID GetBoundaryHalfEdge(HalfEdgeID id)
-    {
-        HalfEdge* edge = _halfEdges.Get(id);
-        if (edge is null)
-        {
-            return default;
-        }
-
-        if (!edge->Face.IsValid)
-        {
-            return id;
-        }
-
-        return GetFace(edge->Twin).IsValid ? default : edge->Twin;
-    }
-
     // The caller owns the recording so all selected meshes can be extruded together.
     internal bool TryExtrudeBoundaryEdges(
         ReadOnlySpan<ulong> edges,
