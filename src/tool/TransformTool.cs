@@ -122,6 +122,8 @@ class TransformTool : ToolBase
         _editorVisuals?.ClearComponentHighlights();
     }
 
+    protected override void OnCameraLookStarted() => _activeBehavior.ClearHover();
+
     protected override void OnViewportInputReceived(ViewportInputEvent @event)
     {
         if (TrySetMode(@event.InputEvent))

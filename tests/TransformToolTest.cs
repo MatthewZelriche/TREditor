@@ -659,6 +659,91 @@ public sealed partial class TransformToolTest
 
     [TestCase]
     [RequireGodotRuntime]
+    public async Task RightMouseCameraLookSuspendsHoverAndSelection()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        new Keybindings(AppActions.All);
+        Session session = new(new Document());
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
+        session.Document.AddMesh(mesh, Transform3D.Identity);
+        session.Selection.Apply(SelectionState.Snapshot.Empty(SelectionMode.Edge));
+
+        Node3D visualRoot = new();
+        MainViewportArea viewportArea = new();
+        tree.Root.AddChild(visualRoot);
+        tree.Root.AddChild(viewportArea);
+        EditorVisualService visuals = new(visualRoot, viewportArea);
+        DocumentSceneSynchronizer synchronizer = new(visualRoot, session.Document, visuals);
+        TestTransformTool tool = new(
+            session.Document, session.Commands, session.Selection, synchronizer.Picking, visuals
+        );
+        tool.Activate(viewportArea);
+
+        try
+        {
+            AppSubViewport viewport = viewportArea.Viewports.Single();
+            AppViewport container = viewport.GetParent<AppViewport>();
+            container.Stretch = false;
+            viewport.Size = new Vector2I(800, 600);
+            Camera3D camera = viewport.GetCamera3D();
+            camera.GlobalPosition = new Vector3(0f, 0.5f, 2f);
+            camera.Rotation = Vector3.Zero;
+            await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+
+            Vector2 edgePosition = camera.UnprojectPosition(new Vector3(0f, 0.5f, 0.5f));
+            using InputEventMouseMotion hover = new() { Position = edgePosition };
+            using InputEventMouseButton leftClick = new()
+            {
+                ButtonIndex = MouseButton.Left,
+                Position = edgePosition,
+                Pressed = true,
+            };
+            using InputEventMouseButton rightClick = new()
+            {
+                ButtonIndex = MouseButton.Right,
+                Position = edgePosition,
+                Pressed = true,
+            };
+
+            viewport.PushInput(hover, inLocalCoords: true);
+            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(1);
+
+            container.EmitSignal(Control.SignalName.GuiInput, rightClick);
+            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(0);
+
+            viewport.PushInput(hover, inLocalCoords: true);
+            viewport.PushInput(leftClick, inLocalCoords: true);
+            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(0);
+            AssertThat(session.Selection.IsEmpty).IsTrue();
+
+            rightClick.Pressed = false;
+            tree.Root.EmitSignal(Window.SignalName.WindowInput, rightClick);
+
+            viewport.PushInput(hover, inLocalCoords: true);
+            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(1);
+            viewport.PushInput(leftClick, inLocalCoords: true);
+            AssertThat(session.Selection.Count).IsEqual(1);
+
+            rightClick.Pressed = true;
+            container.EmitSignal(Control.SignalName.GuiInput, rightClick);
+            leftClick.Position = new Vector2(10f, 10f);
+            viewport.PushInput(leftClick, inLocalCoords: true);
+            AssertThat(session.Selection.Count).IsEqual(1);
+            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(1);
+        }
+        finally
+        {
+            tool.Deactivate(viewportArea);
+            synchronizer.Dispose();
+            visuals.Dispose();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            viewportArea.Free();
+            visualRoot.Free();
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public async Task VertexAndEdgePickingUseTheirComponentVisuals()
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();

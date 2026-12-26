@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 // While holding the right mouse button, move with the camera keybindings (WASD by default), look
@@ -22,6 +23,9 @@ public partial class FpsCameraController : Camera3D
     private Input.MouseModeEnum _previousMouseMode;
     private SubViewportContainer? _container;
     private Window? _window;
+
+    internal bool IsLooking => _looking;
+    internal event Action<FpsCameraController>? LookStarted;
 
     public override void _Ready()
     {
@@ -138,6 +142,7 @@ public partial class FpsCameraController : Camera3D
         _previousMouseMode = Input.MouseMode;
         Input.MouseMode = Input.MouseModeEnum.Captured;
         _container?.GrabFocus();
+        LookStarted?.Invoke(this);
     }
 
     private void EndLook()

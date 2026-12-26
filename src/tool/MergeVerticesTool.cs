@@ -54,6 +54,8 @@ internal sealed class MergeVerticesTool : ToolBase
         _visuals.ClearComponentHighlights();
     }
 
+    protected override void OnCameraLookStarted() => _vertexSelection.ClearHover();
+
     protected override void OnViewportInputReceived(ViewportInputEvent input) =>
         _vertexSelection.HandleSelectionInput(input);
 

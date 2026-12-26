@@ -11,17 +11,21 @@ public abstract class ToolBase
     {
         OnActivate();
         mainViewportArea.InputReceived += OnViewportInputReceived;
+        mainViewportArea.CameraLookStarted += OnCameraLookStarted;
     }
 
     internal void Deactivate(MainViewportArea mainViewportArea)
     {
         mainViewportArea.InputReceived -= OnViewportInputReceived;
+        mainViewportArea.CameraLookStarted -= OnCameraLookStarted;
         OnDeactivate();
     }
 
     protected virtual void OnActivate() { }
 
     protected virtual void OnDeactivate() { }
+
+    protected virtual void OnCameraLookStarted() { }
 
     protected abstract void OnViewportInputReceived(ViewportInputEvent @event);
 
