@@ -54,7 +54,7 @@ class EditorVisualService : IDisposable
 
     internal int ActiveComponentHighlightCount => _activeVertexCount + _activeEdgeCount;
 
-    public event Action<Transform3D>? TransformGizmoBegin
+    public event Action<Transform3D, bool>? TransformGizmoBegin
     {
         add => _transformGizmos.TransformBegin += value;
         remove => _transformGizmos.TransformBegin -= value;
@@ -66,7 +66,7 @@ class EditorVisualService : IDisposable
         remove => _transformGizmos.TransformChanged -= value;
     }
 
-    public event Action? TransformGizmoEnd
+    public event Action<bool>? TransformGizmoEnd
     {
         add => _transformGizmos.TransformEnd += value;
         remove => _transformGizmos.TransformEnd -= value;
@@ -159,6 +159,11 @@ class EditorVisualService : IDisposable
     public bool HandleTransformGizmoInput(SubViewport viewport, InputEvent @event)
     {
         return _transformGizmos.HandleInput(viewport, @event);
+    }
+
+    public void CancelTransformGizmoDrag()
+    {
+        _transformGizmos.CancelDrag();
     }
 
     public void CreateMeshGhost(HalfEdgeMesh source, Transform3D transform)

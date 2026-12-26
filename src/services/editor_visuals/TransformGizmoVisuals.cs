@@ -15,9 +15,9 @@ internal sealed class TransformGizmoVisuals : IDisposable
     private Transform3D _transform = Transform3D.Identity;
     private bool _disposed;
 
-    public event Action<Transform3D>? TransformBegin;
+    public event Action<Transform3D, bool>? TransformBegin;
     public event Action<Transform3D>? TransformChanged;
-    public event Action? TransformEnd;
+    public event Action<bool>? TransformEnd;
     public event Action? TransformCanceled;
 
     public TransformGizmoVisuals(ViewportVisualLayers viewportLayers)
@@ -75,6 +75,17 @@ internal sealed class TransformGizmoVisuals : IDisposable
         return gizmo.HandleInput(@event);
     }
 
+    public void CancelDrag()
+    {
+        if (_activeGizmo is not { } gizmo)
+        {
+            return;
+        }
+
+        _activeGizmo = null;
+        gizmo.EndDrag();
+    }
+
     private void AddViewport(ViewportVisualLayer layer)
     {
         if (_gizmos.ContainsKey(layer.Viewport))
@@ -115,11 +126,11 @@ internal sealed class TransformGizmoVisuals : IDisposable
         // Calling Free here races the pane's queued destruction.
     }
 
-    private void OnTransformBegin(ViewportGizmo gizmo)
+    private void OnTransformBegin(ViewportGizmo gizmo, bool shiftPressed)
     {
         _activeGizmo = gizmo;
         _transform = gizmo.Pivot.GlobalTransform;
-        TransformBegin?.Invoke(_transform);
+        TransformBegin?.Invoke(_transform, shiftPressed);
     }
 
     private void OnTransformChanged(ViewportGizmo gizmo)
@@ -140,7 +151,7 @@ internal sealed class TransformGizmoVisuals : IDisposable
         TransformChanged?.Invoke(_transform);
     }
 
-    private void OnTransformEnd(ViewportGizmo gizmo)
+    private void OnTransformEnd(ViewportGizmo gizmo, bool released)
     {
         if (!ReferenceEquals(_activeGizmo, gizmo))
         {
@@ -148,7 +159,7 @@ internal sealed class TransformGizmoVisuals : IDisposable
         }
 
         _activeGizmo = null;
-        TransformEnd?.Invoke();
+        TransformEnd?.Invoke(released);
     }
 
     public void Dispose()
@@ -176,11 +187,13 @@ internal sealed class TransformGizmoVisuals : IDisposable
         public Node3D Pivot { get; }
         public Gizmo3D Gizmo { get; }
 
-        public event Action<ViewportGizmo>? TransformBegan;
+        public event Action<ViewportGizmo, bool>? TransformBegan;
         public event Action<ViewportGizmo>? TransformChanged;
-        public event Action<ViewportGizmo>? TransformEnded;
+        public event Action<ViewportGizmo, bool>? TransformEnded;
 
         private bool _shown;
+        private bool _shiftPressed;
+        private bool _releasing;
 
         public ViewportGizmo(SubViewport viewport, uint layer, TransformMode mode)
         {
@@ -209,12 +222,22 @@ internal sealed class TransformGizmoVisuals : IDisposable
         public bool HandleInput(InputEvent @event)
         {
             bool wasEditing = Gizmo.Editing;
-            if (@event is InputEventMouse)
+            if (@event is InputEventMouse mouse)
             {
                 ApplySnapSettings();
+                _shiftPressed = mouse.ShiftPressed;
+                _releasing = mouse is InputEventMouseButton
+                    { ButtonIndex: MouseButton.Left, Pressed: false };
                 Gizmo._UnhandledInput(@event);
+                _releasing = false;
             }
             return wasEditing || Gizmo.Editing;
+        }
+
+        public void EndDrag()
+        {
+            using InputEventMouseButton release = new() { ButtonIndex = MouseButton.Left };
+            Gizmo._UnhandledInput(release);
         }
 
         private void ApplySnapSettings()
@@ -283,7 +306,7 @@ internal sealed class TransformGizmoVisuals : IDisposable
 
         private void OnTransformBegin(int mode)
         {
-            TransformBegan?.Invoke(this);
+            TransformBegan?.Invoke(this, _shiftPressed);
         }
 
         private void OnTransformChanged(int mode, Vector3 value)
@@ -293,7 +316,7 @@ internal sealed class TransformGizmoVisuals : IDisposable
 
         private void OnTransformEnd(int mode)
         {
-            TransformEnded?.Invoke(this);
+            TransformEnded?.Invoke(this, _releasing);
         }
 
         private static Gizmo3D.ToolMode ToGizmoMode(TransformMode mode)

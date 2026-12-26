@@ -233,7 +233,7 @@ public sealed partial class TransformToolTest
             session.Document,
             session.Commands,
             session.Selection,
-            synchronizer.Picking,
+            synchronizer,
             visuals
         );
         tool.Activate(viewportArea);
@@ -381,9 +381,12 @@ public sealed partial class TransformToolTest
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
 
-            DragGizmo(viewport, planeHandle, localBasis * new Vector3(0.35f, 0f, 0.67f));
+            DragGizmo(
+                viewport, planeHandle, localBasis * new Vector3(0.35f, 0f, 0.67f), shiftPressed: true
+            );
             Vector3 expected = before + localBasis * new Vector3(0.25f, 0f, 0.75f);
             AssertThat(mesh.GetVertexPosition(vertex).IsEqualApprox(expected)).IsTrue();
+            AssertThat(app.CurrentDocument.MeshCount).IsEqual(1);
 
             app.SetSelectionMode(SelectionMode.Object);
             commands.Execute(new SelectionChangedCommand(
@@ -402,6 +405,150 @@ public sealed partial class TransformToolTest
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             GlobalSettings.ComponentTransformSpace = previousSpace;
+            GlobalSettings.GridSnapSize = previousSnap;
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task ShiftDraggingObjectTranslationDuplicatesSelectionInOneHistoryStep()
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        float? previousSnap = GlobalSettings.GridSnapSize;
+        GlobalSettings.GridSnapSize = 0.25f;
+        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        tree.Root.AddChild(app);
+        using HalfEdgeMesh first = PrimitiveMeshFactory.CreateBox(new(Vector3.One));
+        using HalfEdgeMesh second = PrimitiveMeshFactory.CreateBox(new(new Vector3(2f, 1f, 1f)));
+        try
+        {
+            Document document = app.CurrentDocument;
+            SelectionState selection = app.CurrentSession.Selection;
+            CommandStack commands = app.CurrentSession.Commands;
+            Transform3D firstTransform = new(Basis.Identity, Vector3.Left * 2f);
+            Transform3D secondTransform = new(
+                Basis.FromScale(new Vector3(1f, 2f, 1f)), Vector3.Right * 2f
+            );
+            Guid firstId = document.AddMesh(first, firstTransform);
+            Guid secondId = document.AddMesh(second, secondTransform);
+            commands.Execute(new SelectionChangedCommand(selection, [new(firstId), new(secondId)]));
+            SelectionState.Snapshot before = selection.Capture();
+            int undoCount = commands.UndoCount;
+
+            AppSubViewport viewport = app.GetNode<MainViewportArea>(
+                "UI/MainArea/Viewport/Container"
+            ).Viewports.Single();
+            viewport.GetParent<AppViewport>().Stretch = false;
+            viewport.Size = new Vector2I(800, 600);
+            Node3D world = app.GetNode<Node3D>("%World");
+            Node3D pivot = viewport.GetNode<Node3D>("TransformPivot");
+            Gizmo3D gizmo = viewport.GetNode<Gizmo3D>("TransformGizmo");
+            Camera3D camera = viewport.GetCamera3D();
+            camera.Projection = Camera3D.ProjectionType.Orthogonal;
+            camera.Size = 10f;
+            camera.GlobalPosition = pivot.GlobalPosition + new Vector3(4f, 6f, 3f);
+            camera.LookAt(pivot.GlobalPosition);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+
+            Vector3 origin = pivot.GlobalPosition;
+            Vector3 handle = origin + Vector3.Right * (1.425f * GetGizmoScale(gizmo, camera, origin));
+            using InputEventMouseButton button = new()
+            {
+                ButtonIndex = MouseButton.Left,
+                ShiftPressed = true,
+            };
+            using InputEventMouseMotion motion = new() { ButtonMask = MouseButtonMask.Left };
+
+            void BeginDrag()
+            {
+                button.Position = camera.UnprojectPosition(handle);
+                button.Pressed = true;
+                viewport._UnhandledInput(button);
+                AssertThat(gizmo.Editing).IsTrue();
+            }
+
+            void MoveDrag(float offset)
+            {
+                motion.Position = camera.UnprojectPosition(handle + Vector3.Right * offset);
+                button.Position = motion.Position;
+                viewport._UnhandledInput(motion);
+            }
+
+            void ReleaseDrag()
+            {
+                button.Pressed = false;
+                viewport._UnhandledInput(button);
+            }
+
+            int RenderedMeshCount() => world.GetChildren().OfType<MeshInstance3D>()
+                .Count(node => node.Name.ToString().StartsWith("Mesh_", StringComparison.Ordinal));
+
+            BeginDrag();
+            MoveDrag(0.05f);
+            ReleaseDrag();
+            AssertThat(RenderedMeshCount()).IsEqual(2);
+            AssertThat(commands.UndoCount).IsEqual(undoCount);
+
+            BeginDrag();
+            MoveDrag(1.13f);
+            AssertThat(RenderedMeshCount()).IsEqual(4);
+            using InputEventKey escape = new() { Keycode = Key.Escape, Pressed = true };
+            app.GetViewport().PushInput(escape);
+            AssertThat(gizmo.Editing).IsFalse();
+            ReleaseDrag();
+            AssertThat(RenderedMeshCount()).IsEqual(2);
+            AssertThat(document.MeshCount).IsEqual(2);
+            AssertThat(commands.UndoCount).IsEqual(undoCount);
+            AssertThat(before.Matches(selection)).IsTrue();
+
+            BeginDrag();
+            MoveDrag(1.13f);
+            AssertThat(RenderedMeshCount()).IsEqual(4);
+            AssertThat(document.MeshCount).IsEqual(2);
+            AssertThat(before.Matches(selection)).IsTrue();
+            ReleaseDrag();
+
+            AssertThat(document.MeshCount).IsEqual(4);
+            AssertThat(RenderedMeshCount()).IsEqual(4);
+            AssertThat(commands.UndoCount).IsEqual(undoCount + 1);
+            AssertThat(commands.NextUndo?.Name).IsEqual("Duplicate Meshes");
+            AssertThat(selection.Count).IsEqual(2);
+            Guid firstCopyId = selection.MeshSelections[0].MeshId;
+            Guid secondCopyId = selection.MeshSelections[1].MeshId;
+            AssertThat(document.GetMesh(firstCopyId) == first).IsFalse();
+            AssertThat(document.GetMesh(secondCopyId) == second).IsFalse();
+            AssertThat(document.GetMesh(firstCopyId).Serialize().SequenceEqual(first.Serialize()))
+                .IsTrue();
+            AssertThat(document.GetMesh(secondCopyId).Serialize().SequenceEqual(second.Serialize()))
+                .IsTrue();
+            AssertThat(document.GetMeshTransform(firstId)).IsEqual(firstTransform);
+            AssertThat(document.GetMeshTransform(secondId)).IsEqual(secondTransform);
+            Vector3 delta = Vector3.Right * 1.25f;
+            Transform3D firstCopyTransform = firstTransform.Translated(delta);
+            Transform3D secondCopyTransform = secondTransform.Translated(delta);
+            AssertThat(document.GetMeshTransform(firstCopyId).IsEqualApprox(firstCopyTransform))
+                .IsTrue();
+            AssertThat(document.GetMeshTransform(secondCopyId).IsEqualApprox(secondCopyTransform))
+                .IsTrue();
+
+            SelectionState.Snapshot after = selection.Capture();
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(document.MeshCount).IsEqual(2);
+            AssertThat(before.Matches(selection)).IsTrue();
+            AssertThat(commands.Redo()).IsTrue();
+            AssertThat(document.MeshCount).IsEqual(4);
+            AssertThat(after.Matches(selection)).IsTrue();
+            AssertThat(document.GetMeshTransform(firstCopyId).IsEqualApprox(firstCopyTransform))
+                .IsTrue();
+            AssertThat(document.GetMeshTransform(secondCopyId).IsEqualApprox(secondCopyTransform))
+                .IsTrue();
+        }
+        finally
+        {
+            app.QueueFree();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             GlobalSettings.GridSnapSize = previousSnap;
         }
     }
@@ -633,7 +780,8 @@ public sealed partial class TransformToolTest
         AppSubViewport viewport,
         Vector3 handle,
         Vector3 delta,
-        Action? afterPress = null
+        Action? afterPress = null,
+        bool shiftPressed = false
     )
     {
         Camera3D camera = viewport.GetCamera3D();
@@ -641,6 +789,7 @@ public sealed partial class TransformToolTest
         {
             ButtonIndex = MouseButton.Left,
             Pressed = true,
+            ShiftPressed = shiftPressed,
             Position = camera.UnprojectPosition(handle),
         };
         viewport._UnhandledInput(button);
@@ -675,7 +824,7 @@ public sealed partial class TransformToolTest
         EditorVisualService visuals = new(visualRoot, viewportArea);
         DocumentSceneSynchronizer synchronizer = new(visualRoot, session.Document, visuals);
         TestTransformTool tool = new(
-            session.Document, session.Commands, session.Selection, synchronizer.Picking, visuals
+            session.Document, session.Commands, session.Selection, synchronizer, visuals
         );
         tool.Activate(viewportArea);
 
@@ -766,7 +915,7 @@ public sealed partial class TransformToolTest
             session.Document,
             session.Commands,
             session.Selection,
-            synchronizer.Picking,
+            synchronizer,
             visuals
         );
         tool.Activate(viewportArea);
@@ -925,10 +1074,10 @@ public sealed partial class TransformToolTest
             Document document,
             CommandStack commands,
             SelectionState selection,
-            PickingService picking,
+            DocumentSceneSynchronizer scene,
             EditorVisualService visuals
         )
-            : base(document, commands, selection, picking, visuals) { }
+            : base(document, commands, selection, scene, visuals) { }
 
         public void ReceiveInput(ViewportInputEvent @event)
         {

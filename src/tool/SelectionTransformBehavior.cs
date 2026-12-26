@@ -202,7 +202,9 @@ internal abstract class SelectionTransformBehavior
 internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
 {
     private readonly Dictionary<Guid, Transform3D> _transformsBeforeDrag = [];
+    private readonly Dictionary<Guid, MeshDuplication> _duplicates = [];
     private Transform3D _pivotBeforeDrag;
+    private DocumentSceneSynchronizer? _duplicateScene;
 
     public override SelectionMode SelectionMode => SelectionMode.Object;
     public override SupportedTransformModes SupportedModes =>
@@ -210,6 +212,7 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
         | SupportedTransformModes.Rotate
         | SupportedTransformModes.Scale;
     public override bool IsTransforming { get; protected set; }
+    public bool IsDuplicating => _duplicateScene is not null;
 
     public ObjectTransformBehavior(
         Document document,
@@ -265,6 +268,12 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
         IsTransforming = true;
     }
 
+    public void BeginDuplicate(Transform3D pivotTransform, DocumentSceneSynchronizer scene)
+    {
+        BeginTransform(pivotTransform, TransformSpace.World);
+        _duplicateScene = scene;
+    }
+
     public override void UpdateTransform(Transform3D pivotTransform)
     {
         if (!IsTransforming)
@@ -273,9 +282,34 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
         }
 
         Transform3D delta = pivotTransform * _pivotBeforeDrag.AffineInverse();
+        if (_duplicateScene is { } scene)
+        {
+            UpdateDuplicatePreviews(scene, delta);
+            return;
+        }
+
         foreach ((Guid meshId, Transform3D before) in _transformsBeforeDrag)
         {
             Document.SetMeshTransform(meshId, delta * before);
+        }
+    }
+
+    private void UpdateDuplicatePreviews(DocumentSceneSynchronizer scene, Transform3D delta)
+    {
+        if (delta.IsEqualApprox(Transform3D.Identity))
+        {
+            ClearDuplicatePreviews(scene);
+            return;
+        }
+
+        foreach ((Guid sourceId, Transform3D before) in _transformsBeforeDrag)
+        {
+            Guid copyId = _duplicates.TryGetValue(sourceId, out MeshDuplication copy)
+                ? copy.MeshId
+                : Guid.NewGuid();
+            Transform3D transform = delta * before;
+            scene.ShowMeshCopyPreview(copyId, sourceId, transform);
+            _duplicates[sourceId] = new MeshDuplication(sourceId, copyId, transform);
         }
     }
 
@@ -287,6 +321,21 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
         }
 
         IsTransforming = false;
+        if (_duplicateScene is { } scene)
+        {
+            DuplicateMeshCommand? command = _duplicates.Count == 0
+                ? null
+                : new DuplicateMeshCommand(Document, Selection, _duplicates.Values);
+            ClearDuplicatePreviews(scene);
+            _duplicateScene = null;
+            _transformsBeforeDrag.Clear();
+            if (command is not null)
+            {
+                Commands.Execute(command);
+            }
+            return;
+        }
+
         List<MeshTransformChange> changes = [];
         foreach ((Guid meshId, Transform3D before) in _transformsBeforeDrag)
         {
@@ -311,12 +360,29 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
             return;
         }
 
-        foreach ((Guid meshId, Transform3D transform) in _transformsBeforeDrag)
+        if (_duplicateScene is { } scene)
         {
-            Document.SetMeshTransform(meshId, transform);
+            ClearDuplicatePreviews(scene);
+            _duplicateScene = null;
+        }
+        else
+        {
+            foreach ((Guid meshId, Transform3D transform) in _transformsBeforeDrag)
+            {
+                Document.SetMeshTransform(meshId, transform);
+            }
         }
         _transformsBeforeDrag.Clear();
         IsTransforming = false;
+    }
+
+    private void ClearDuplicatePreviews(DocumentSceneSynchronizer scene)
+    {
+        foreach (MeshDuplication copy in _duplicates.Values)
+        {
+            scene.ClearMeshCopyPreview(copy.MeshId);
+        }
+        _duplicates.Clear();
     }
 }
 

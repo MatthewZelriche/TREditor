@@ -15,6 +15,18 @@ sealed class DocumentSceneSynchronizer : IDisposable
 
     public PickingService Picking => _picking;
 
+    public void ShowMeshCopyPreview(Guid id, Guid sourceId, Transform3D transform)
+    {
+        _renderer.ShowMeshCopyPreview(id, sourceId, transform);
+        _editorVisuals?.UpdateMeshEdges(id, _document.GetMesh(sourceId), transform);
+    }
+
+    public void ClearMeshCopyPreview(Guid id)
+    {
+        _renderer.RemoveMesh(id);
+        _editorVisuals?.RemoveMeshEdges(id);
+    }
+
     public void ShowGeometryPreview(Guid id, HalfEdgeMesh mesh)
     {
         _renderer.UpdateGeometry(id, mesh.Triangulate());
@@ -53,7 +65,7 @@ sealed class DocumentSceneSynchronizer : IDisposable
 
         _disposed = true;
         _document.MeshChanged -= OnMeshChanged;
-        foreach ((Guid id, _) in _document.GetMeshes())
+        foreach (Guid id in _renderer.RenderedMeshIds)
         {
             _editorVisuals?.RemoveMeshEdges(id);
         }

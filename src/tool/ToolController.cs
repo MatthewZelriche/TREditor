@@ -199,7 +199,7 @@ internal sealed class ToolController : IDisposable
         registry.Register(() => new BevelTool(session, scene, visuals, this));
         registry.Register(() => new FlipNormalsTool(session, picking));
         registry.Register(() => new TransformTool(
-            session.Document, session.Commands, session.Selection, picking, visuals
+            session.Document, session.Commands, session.Selection, scene, visuals
         ));
         return registry;
     }

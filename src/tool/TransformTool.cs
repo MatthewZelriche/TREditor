@@ -7,6 +7,7 @@ class TransformTool : ToolBase
     private readonly Document _document;
     private readonly SelectionState _selection;
     private readonly EditorVisualService? _editorVisuals;
+    private readonly DocumentSceneSynchronizer? _scene;
     private readonly Dictionary<SelectionMode, SelectionTransformBehavior> _behaviors;
     private SelectionTransformBehavior _activeBehavior;
 
@@ -21,14 +22,15 @@ class TransformTool : ToolBase
         Document document,
         CommandStack commands,
         SelectionState selection,
-        PickingService picking,
+        DocumentSceneSynchronizer scene,
         EditorVisualService editorVisuals
     )
     {
         _document = document;
         _selection = selection;
         _editorVisuals = editorVisuals;
-        _behaviors = CreateBehaviors(document, commands, selection, picking, editorVisuals);
+        _scene = scene;
+        _behaviors = CreateBehaviors(document, commands, selection, scene.Picking, editorVisuals);
         _activeBehavior = _behaviors[selection.Mode];
     }
 
@@ -116,13 +118,27 @@ class TransformTool : ToolBase
             _editorVisuals.TransformGizmoCanceled -= OnTransformCanceled;
         }
 
-        _activeBehavior.CancelTransform();
+        CancelTransform();
         _activeBehavior.ClearHover();
         _editorVisuals?.HideTransformGizmos();
         _editorVisuals?.ClearComponentHighlights();
     }
 
     protected override void OnCameraLookStarted() => _activeBehavior.ClearHover();
+
+    internal override bool TryHandleAppKeyInput(InputEventKey key, Control? focus)
+    {
+        if (
+            key is { Keycode: Key.Escape, Pressed: true, Echo: false }
+            && _activeBehavior is ObjectTransformBehavior { IsDuplicating: true }
+        )
+        {
+            CancelTransform();
+            RefreshVisuals();
+            return true;
+        }
+        return false;
+    }
 
     protected override void OnViewportInputReceived(ViewportInputEvent @event)
     {
@@ -186,7 +202,7 @@ class TransformTool : ToolBase
     {
         if (_activeBehavior.IsTransforming)
         {
-            _activeBehavior.CancelTransform();
+            CancelTransform();
         }
         _activeBehavior.ClearHover();
 
@@ -253,12 +269,31 @@ class TransformTool : ToolBase
         }
     }
 
-    internal void CancelTransform() => _activeBehavior.CancelTransform();
+    internal void CancelTransform()
+    {
+        if (_activeBehavior is ObjectTransformBehavior { IsDuplicating: true })
+        {
+            _editorVisuals?.CancelTransformGizmoDrag();
+        }
+        _activeBehavior.CancelTransform();
+    }
 
-    private void OnTransformBegin(Transform3D pivotTransform)
+    private void OnTransformBegin(Transform3D pivotTransform, bool shiftPressed)
     {
         _activeBehavior.ClearHover();
-        _activeBehavior.BeginTransform(pivotTransform, CurrentSpace);
+        if (
+            shiftPressed
+            && Mode == TransformMode.Translate
+            && _activeBehavior is ObjectTransformBehavior objects
+            && _scene is { } scene
+        )
+        {
+            objects.BeginDuplicate(pivotTransform, scene);
+        }
+        else
+        {
+            _activeBehavior.BeginTransform(pivotTransform, CurrentSpace);
+        }
     }
 
     private void OnTransformChanged(Transform3D pivotTransform)
@@ -266,9 +301,16 @@ class TransformTool : ToolBase
         _activeBehavior.UpdateTransform(pivotTransform);
     }
 
-    private void OnTransformEnd()
+    private void OnTransformEnd(bool released)
     {
-        _activeBehavior.EndTransform();
+        if (!released && _activeBehavior is ObjectTransformBehavior { IsDuplicating: true })
+        {
+            _activeBehavior.CancelTransform();
+        }
+        else
+        {
+            _activeBehavior.EndTransform();
+        }
         RefreshVisuals();
     }
 

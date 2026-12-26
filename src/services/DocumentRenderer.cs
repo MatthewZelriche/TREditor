@@ -12,6 +12,8 @@ class DocumentRenderer : IDisposable
     private readonly Dictionary<Guid, MeshInstance3D> _renderedMeshes = [];
     private bool _disposed;
 
+    public IEnumerable<Guid> RenderedMeshIds => _renderedMeshes.Keys;
+
     public DocumentRenderer(Node3D renderRoot)
     {
         _renderRoot = renderRoot;
@@ -32,10 +34,27 @@ class DocumentRenderer : IDisposable
 
     public void AddMesh(Guid id, Transform3D transform, TriangulatedMesh triangulated)
     {
+        AddMesh(id, transform, triangulated.ToArrayMesh());
+    }
+
+    public void ShowMeshCopyPreview(Guid id, Guid sourceId, Transform3D transform)
+    {
+        if (_renderedMeshes.TryGetValue(id, out MeshInstance3D? instance))
+        {
+            instance.Transform = transform;
+        }
+        else
+        {
+            AddMesh(id, transform, _renderedMeshes[sourceId].Mesh);
+        }
+    }
+
+    private void AddMesh(Guid id, Transform3D transform, Mesh? mesh)
+    {
         MeshInstance3D instance = new()
         {
             Name = $"Mesh_{id:N}",
-            Mesh = triangulated.ToArrayMesh(),
+            Mesh = mesh,
             MaterialOverride = _defaultSurfaceMaterial,
             Transform = transform,
         };
