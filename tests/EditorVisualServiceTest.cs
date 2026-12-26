@@ -74,30 +74,17 @@ public sealed partial class EditorVisualServiceTest
                 .IsFalse();
             AssertThat(vertices.ExtraCullMargin).IsEqual(1_000f);
 
-            visuals.ShowEdgeHighlights(
-                new[]
-                {
-                    new EdgeHighlightVisual(
-                        Guid.NewGuid(),
-                        1,
-                        Vector3.Zero,
-                        Vector3.One,
-                        false
-                    ),
-                    new EdgeHighlightVisual(
-                        Guid.NewGuid(),
-                        2,
-                        Vector3.Right,
-                        Vector3.One,
-                        true
-                    ),
-                }
-            );
+            Guid meshId = Guid.NewGuid();
+            visuals.UpdateMeshEdges(meshId, mesh, transform);
+            HalfEdgeMesh.EdgesView.Enumerator meshEdges = mesh.Edges().GetEnumerator();
+            AssertThat(meshEdges.MoveNext()).IsTrue();
+            ulong edgeId = meshEdges.Current.Id;
+            visuals.ShowEdgeHighlights((_, id) => id == edgeId);
             AssertThat(visualRoot.HasNode("VertexHighlights")).IsFalse();
             MultiMeshInstance3D edges = visualRoot.GetNode<MultiMeshInstance3D>(
-                "EdgeHighlights/EdgeHighlight"
+                $"MeshEdges_{meshId:N}"
             );
-            AssertThat(edges.Multimesh.InstanceCount).IsEqual(2);
+            AssertThat(edges.Multimesh.InstanceCount).IsEqual(12);
             AssertThat(edges.Multimesh.UseColors).IsTrue();
             AssertThat(edges.Multimesh.UseCustomData).IsTrue();
             AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(1);
@@ -106,6 +93,9 @@ public sealed partial class EditorVisualServiceTest
                 .IsTrue();
 
             visuals.ClearComponentHighlights();
+            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(0);
+            AssertThat(edges.IsInsideTree()).IsTrue();
+            visuals.RemoveMeshEdges(meshId);
             AssertThat(visualRoot.GetChildCount()).IsEqual(0);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         }

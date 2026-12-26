@@ -410,6 +410,7 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
         }
 
         EditorVisuals?.SetComponentHighlightActive(
+            SelectionMode,
             selected.MeshId,
             componentId,
             IsActive(selected.MeshId, componentId)
@@ -843,7 +844,7 @@ internal sealed class EdgeTransformBehavior : EdgeAlignedTransformBehavior
             : firstNormal;
     }
 
-    public override void RefreshVisuals() => EditorVisuals?.ShowMeshEdges(Document, IsActive);
+    public override void RefreshVisuals() => EditorVisuals?.ShowEdgeHighlights(IsActive);
 }
 
 internal sealed class FaceTransformBehavior : ComponentTransformBehavior

@@ -57,7 +57,9 @@ public partial class App : Node
         _editMenuController.RedoRequested += Redo;
         _world = GetNode<Node3D>("%World");
         _editorVisuals = new EditorVisualService(_world, GetMainViewportArea());
-        _documentSceneSynchronizer = new DocumentSceneSynchronizer(_world, CurrentDocument);
+        _documentSceneSynchronizer = new DocumentSceneSynchronizer(
+            _world, CurrentDocument, _editorVisuals
+        );
         CurrentSession.Selection.Changed += OnSelectionChanged;
 
         InitializeSelectionModeButtons();
@@ -204,7 +206,7 @@ public partial class App : Node
         CurrentSession.Commands.Changed -= UpdateEditMenu;
         _documentSceneSynchronizer.Dispose();
         CurrentSession = new Session(document);
-        _documentSceneSynchronizer = new DocumentSceneSynchronizer(_world, document);
+        _documentSceneSynchronizer = new DocumentSceneSynchronizer(_world, document, _editorVisuals);
         CurrentSession.Selection.Changed += OnSelectionChanged;
         CurrentSession.Commands.Changed += UpdateEditMenu;
         CurrentDocumentPath = path;

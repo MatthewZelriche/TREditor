@@ -666,14 +666,17 @@ public sealed partial class TransformToolTest
         using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
             new BoxDescription(Vector3.One)
         );
-        session.Document.AddMesh(mesh, Transform3D.Identity);
+        Guid meshId = session.Document.AddMesh(mesh, Transform3D.Identity);
+        using HalfEdgeMesh otherMesh = PrimitiveMeshFactory.CreateBox(
+            new BoxDescription(Vector3.One)
+        );
         session.Selection.Apply(SelectionState.Snapshot.Empty(SelectionMode.Vertex));
         Node3D visualRoot = new();
         TestMainViewportArea viewportArea = new();
         tree.Root.AddChild(visualRoot);
         tree.Root.AddChild(viewportArea);
-        DocumentSceneSynchronizer synchronizer = new(visualRoot, session.Document);
         EditorVisualService visuals = new(visualRoot, viewportArea);
+        DocumentSceneSynchronizer synchronizer = new(visualRoot, session.Document, visuals);
         TestTransformTool tool = new(
             session.Document,
             session.Commands,
@@ -686,6 +689,14 @@ public sealed partial class TransformToolTest
         try
         {
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+            Guid otherMeshId = session.Document.AddMesh(
+                otherMesh, new Transform3D(Basis.Identity, new Vector3(5f, 0f, 0f))
+            );
+            MultiMeshInstance3D firstEdges = visualRoot.GetNode<MultiMeshInstance3D>(
+                $"MeshEdges_{meshId:N}"
+            );
+            string otherEdgesPath = $"MeshEdges_{otherMeshId:N}";
+            AssertThat(visualRoot.HasNode(otherEdgesPath)).IsTrue();
             AssertThat(visualRoot.HasNode("VertexHighlights")).IsTrue();
             AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(0);
 
@@ -708,7 +719,7 @@ public sealed partial class TransformToolTest
 
             session.Selection.Apply(SelectionState.Snapshot.Empty(SelectionMode.Edge));
             AssertThat(visualRoot.HasNode("VertexHighlights")).IsFalse();
-            AssertThat(visualRoot.HasNode("EdgeHighlights")).IsTrue();
+            AssertThat(firstEdges.IsInsideTree()).IsTrue();
             AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(0);
 
             Ray edgeRay = new(new Vector3(0f, 0.5f, 2f), Vector3.Forward);
@@ -727,13 +738,28 @@ public sealed partial class TransformToolTest
 
             AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Edge);
             AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(1);
+
+            session.Selection.Apply(SelectionState.Snapshot.Empty(SelectionMode.Object));
+            Hover(tool, edgePick);
+            Click(tool, edgePick);
+            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(0);
+            AssertThat(session.Selection.MeshSelections[0].ComponentIds.Length).IsEqual(0);
+            AssertThat(firstEdges.IsInsideTree()).IsTrue();
+            AssertThat(visualRoot.HasNode(otherEdgesPath)).IsTrue();
+
+            session.Selection.Apply(SelectionState.Snapshot.Empty(SelectionMode.Face));
+            Hover(tool, edgePick);
+            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(0);
+            AssertThat(firstEdges.IsInsideTree()).IsTrue();
+            session.Document.RemoveMesh(otherMeshId);
+            AssertThat(visualRoot.HasNode(otherEdgesPath)).IsFalse();
         }
         finally
         {
             tool.Deactivate(viewportArea);
+            synchronizer.Dispose();
             visuals.Dispose();
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-            synchronizer.Dispose();
             viewportArea.Free();
             visualRoot.Free();
         }

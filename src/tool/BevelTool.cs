@@ -107,11 +107,7 @@ internal sealed class BevelTool(
         }
     }
 
-    private void UpdatePreview(BevelOptions options)
-    {
-        RebuildPreview(options);
-        RefreshPreviewOverlays();
-    }
+    private void UpdatePreview(BevelOptions options) => RebuildPreview(options);
 
     private void RebuildPreview(BevelOptions options)
     {

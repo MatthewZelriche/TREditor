@@ -53,7 +53,10 @@ internal abstract class InteractivePreviewTool(Session session, EditorVisualServ
     protected sealed override void OnActivate()
     {
         OnPreviewActivated();
-        RefreshPreviewOverlays();
+        if (Session.Selection.Mode == SelectionMode.Vertex)
+        {
+            visuals.ShowMeshVertices(Session.Document);
+        }
     }
 
     protected virtual void OnPreviewActivated() { }
@@ -62,19 +65,6 @@ internal abstract class InteractivePreviewTool(Session session, EditorVisualServ
     {
         RollbackPreview();
         visuals.ClearComponentHighlights();
-    }
-
-    protected void RefreshPreviewOverlays()
-    {
-        switch (Session.Selection.Mode)
-        {
-            case SelectionMode.Vertex:
-                visuals.ShowMeshVertices(Session.Document);
-                break;
-            case SelectionMode.Edge:
-                visuals.ShowMeshEdges(Session.Document);
-                break;
-        }
     }
 
     protected sealed override void OnViewportInputReceived(ViewportInputEvent @event) { }

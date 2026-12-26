@@ -10,12 +10,16 @@ sealed class DocumentSceneSynchronizer : IDisposable
     private readonly Document _document;
     private readonly DocumentRenderer _renderer;
     private readonly PickingService _picking;
+    private readonly EditorVisualService? _editorVisuals;
     private bool _disposed;
 
     public PickingService Picking => _picking;
 
-    public void ShowGeometryPreview(Guid id, HalfEdgeMesh mesh) =>
+    public void ShowGeometryPreview(Guid id, HalfEdgeMesh mesh)
+    {
         _renderer.UpdateGeometry(id, mesh.Triangulate());
+        _editorVisuals?.UpdateMeshEdges(id, mesh, _document.GetMeshTransform(id));
+    }
 
     public void ClearGeometryPreview(Guid id)
     {
@@ -25,12 +29,15 @@ sealed class DocumentSceneSynchronizer : IDisposable
         }
     }
 
-    public DocumentSceneSynchronizer(Node3D worldRoot, Document document)
+    public DocumentSceneSynchronizer(
+        Node3D worldRoot, Document document, EditorVisualService? editorVisuals = null
+    )
     {
         ArgumentNullException.ThrowIfNull(worldRoot);
         ArgumentNullException.ThrowIfNull(document);
 
         _document = document;
+        _editorVisuals = editorVisuals;
         _renderer = new DocumentRenderer(worldRoot);
         _picking = new PickingService(worldRoot);
         _document.MeshChanged += OnMeshChanged;
@@ -46,6 +53,10 @@ sealed class DocumentSceneSynchronizer : IDisposable
 
         _disposed = true;
         _document.MeshChanged -= OnMeshChanged;
+        foreach ((Guid id, _) in _document.GetMeshes())
+        {
+            _editorVisuals?.RemoveMeshEdges(id);
+        }
         _renderer.Dispose();
         _picking.Dispose();
     }
@@ -68,6 +79,7 @@ sealed class DocumentSceneSynchronizer : IDisposable
             case DocumentMeshChangeKind.Removed:
                 _renderer.RemoveMesh(change.MeshId);
                 _picking.RemoveMesh(change.MeshId);
+                _editorVisuals?.RemoveMeshEdges(change.MeshId);
                 break;
             case DocumentMeshChangeKind.Geometry:
                 UpdateGeometry(change.MeshId, _document.GetMesh(change.MeshId));
@@ -76,6 +88,9 @@ sealed class DocumentSceneSynchronizer : IDisposable
                 Transform3D transform = _document.GetMeshTransform(change.MeshId);
                 _renderer.UpdateTransform(change.MeshId, transform);
                 _picking.UpdateTransform(change.MeshId, transform);
+                _editorVisuals?.UpdateMeshEdges(
+                    change.MeshId, _document.GetMesh(change.MeshId), transform
+                );
                 break;
         }
     }
@@ -85,6 +100,7 @@ sealed class DocumentSceneSynchronizer : IDisposable
         TriangulatedMesh triangulated = mesh.Mesh.Triangulate();
         _renderer.AddMesh(id, mesh.Transform, triangulated);
         _picking.AddMesh(id, mesh.Transform, mesh.Mesh, triangulated);
+        _editorVisuals?.UpdateMeshEdges(id, mesh.Mesh, mesh.Transform);
     }
 
     private void UpdateGeometry(Guid id, HalfEdgeMesh mesh)
@@ -92,5 +108,6 @@ sealed class DocumentSceneSynchronizer : IDisposable
         TriangulatedMesh triangulated = mesh.Triangulate();
         _renderer.UpdateGeometry(id, triangulated);
         _picking.UpdateGeometry(id, mesh, triangulated);
+        _editorVisuals?.UpdateMeshEdges(id, mesh, _document.GetMeshTransform(id));
     }
 }

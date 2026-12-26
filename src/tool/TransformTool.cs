@@ -207,14 +207,13 @@ class TransformTool : ToolBase
     private void OnMeshChanged(DocumentMeshChange change)
     {
         bool selected = _activeBehavior.IsSelected(change.MeshId);
-        bool showsAllComponents = _activeBehavior.SelectionMode is
-            SelectionMode.Vertex or SelectionMode.Edge;
-        if (!selected && !showsAllComponents)
+        if (
+            _activeBehavior.SelectionMode == SelectionMode.Vertex
+            || (selected && _activeBehavior.SelectionMode != SelectionMode.Edge)
+        )
         {
-            return;
+            _activeBehavior.RefreshVisuals();
         }
-
-        _activeBehavior.RefreshVisuals();
         if (selected && !_activeBehavior.IsTransforming)
         {
             RefreshGizmo();

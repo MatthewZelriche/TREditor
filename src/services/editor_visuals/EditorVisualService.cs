@@ -16,20 +16,13 @@ internal readonly record struct VertexHighlightVisual(
     bool Active
 );
 
-internal readonly record struct EdgeHighlightVisual(
-    Guid MeshId,
-    ulong ComponentId,
-    Vector3 First,
-    Vector3 Second,
-    bool Active
-);
-
 class EditorVisualService : IDisposable
 {
-    private enum ComponentHighlightShape
+    private sealed class MeshEdgeVisuals(MultiMeshInstance3D instance)
     {
-        Vertex,
-        Edge,
+        public MultiMeshInstance3D Instance { get; } = instance;
+        public Dictionary<ulong, int> Indices { get; } = [];
+        public HashSet<ulong> ActiveEdges { get; } = [];
     }
 
     private readonly record struct ComponentHighlightKey(Guid MeshId, ulong ComponentId);
@@ -48,14 +41,18 @@ class EditorVisualService : IDisposable
     private readonly TransformGizmoVisuals _transformGizmos;
     private Node3D? _meshGhost;
     private Node3D? _componentHighlights;
-    private MultiMesh? _componentHighlightMultiMesh;
-    private ComponentHighlightShape _componentHighlightShape;
+    private MultiMesh? _vertexHighlightMultiMesh;
     private readonly Dictionary<
         ComponentHighlightKey,
         ComponentHighlightEntry
     > _componentHighlightEntries = [];
 
-    internal int ActiveComponentHighlightCount { get; private set; }
+    private readonly Dictionary<Guid, MeshEdgeVisuals> _meshEdges = [];
+    private Func<Guid, ulong, bool>? _isEdgeActive;
+    private int _activeVertexCount;
+    private int _activeEdgeCount;
+
+    internal int ActiveComponentHighlightCount => _activeVertexCount + _activeEdgeCount;
 
     public event Action<Transform3D>? TransformGizmoBegin
     {
@@ -253,27 +250,83 @@ class EditorVisualService : IDisposable
         ShowVertexHighlights(highlights);
     }
 
-    public void ShowMeshEdges(Document document, Func<Guid, ulong, bool>? isActive = null)
+    public void UpdateMeshEdges(Guid meshId, HalfEdgeMesh mesh, Transform3D transform)
     {
-        List<EdgeHighlightVisual> highlights = [];
-        foreach ((Guid meshId, DocumentMesh documentMesh) in document.GetMeshes())
+        if (mesh.EdgeCount == 0)
         {
-            HalfEdgeMesh mesh = documentMesh.Mesh;
-            foreach (MeshEdge edge in mesh.Edges())
+            RemoveMeshEdges(meshId);
+            return;
+        }
+
+        if (!_meshEdges.TryGetValue(meshId, out MeshEdgeVisuals? visuals))
+        {
+            visuals = new(
+                CreateMultiMeshInstance(
+                    $"MeshEdges_{meshId:N}",
+                    CreateMultiMesh(_edgeHighlightMesh, mesh.EdgeCount),
+                    _edgeHighlightMaterial
+                )
+            );
+            _visualRoot.AddChild(visuals.Instance);
+            _meshEdges.Add(meshId, visuals);
+        }
+        else
+        {
+            _activeEdgeCount -= visuals.ActiveEdges.Count;
+            visuals.ActiveEdges.Clear();
+            visuals.Indices.Clear();
+        }
+
+        MultiMesh multiMesh = visuals.Instance.Multimesh;
+        if (multiMesh.InstanceCount != mesh.EdgeCount)
+        {
+            multiMesh.InstanceCount = mesh.EdgeCount;
+        }
+
+        int index = 0;
+        foreach (MeshEdge edge in mesh.Edges())
+        {
+            (VertexID first, VertexID second) = mesh.GetVertices(edge);
+            multiMesh.SetInstanceTransform(
+                index,
+                CreateEdgeTransform(
+                    transform * mesh.GetVertexPosition(first),
+                    transform * mesh.GetVertexPosition(second)
+                )
+            );
+            visuals.Indices.Add(edge.Id, index);
+            bool active = _isEdgeActive?.Invoke(meshId, edge.Id) == true;
+            if (active)
             {
-                (VertexID first, VertexID second) = mesh.GetVertices(edge);
-                highlights.Add(
-                    new EdgeHighlightVisual(
-                        meshId,
-                        edge.Id,
-                        documentMesh.Transform * mesh.GetVertexPosition(first),
-                        documentMesh.Transform * mesh.GetVertexPosition(second),
-                        isActive?.Invoke(meshId, edge.Id) == true
-                    )
-                );
+                visuals.ActiveEdges.Add(edge.Id);
+                _activeEdgeCount++;
+            }
+            SetEdgeHighlightVisual(multiMesh, index, active);
+            index++;
+        }
+    }
+
+    public void RemoveMeshEdges(Guid meshId)
+    {
+        if (_meshEdges.Remove(meshId, out MeshEdgeVisuals? visuals))
+        {
+            _activeEdgeCount -= visuals.ActiveEdges.Count;
+            _visualRoot.RemoveChild(visuals.Instance);
+            visuals.Instance.QueueFree();
+        }
+    }
+
+    public void ShowEdgeHighlights(Func<Guid, ulong, bool> isActive)
+    {
+        ClearVertexAndFaceHighlights();
+        _isEdgeActive = isActive;
+        foreach ((Guid meshId, MeshEdgeVisuals visuals) in _meshEdges)
+        {
+            foreach (ulong edgeId in visuals.Indices.Keys)
+            {
+                SetEdgeHighlightActive(visuals, edgeId, isActive(meshId, edgeId));
             }
         }
-        ShowEdgeHighlights(highlights);
     }
 
     public void ShowVertexHighlights(IEnumerable<VertexHighlightVisual> highlights)
@@ -292,54 +345,38 @@ class EditorVisualService : IDisposable
         );
         _visualRoot.AddChild(root);
         _componentHighlights = root;
-        _componentHighlightMultiMesh = multiMesh;
-        _componentHighlightShape = ComponentHighlightShape.Vertex;
+        _vertexHighlightMultiMesh = multiMesh;
 
         for (int index = 0; index < visuals.Count; index++)
         {
             VertexHighlightVisual visual = visuals[index];
-            AddComponentHighlight(
+            _componentHighlightEntries.Add(
                 new ComponentHighlightKey(visual.MeshId, visual.ComponentId),
-                index,
-                CreateVertexTransform(visual.Position),
-                visual.Active
+                new ComponentHighlightEntry(index, visual.Active)
             );
+            multiMesh.SetInstanceTransform(index, CreateVertexTransform(visual.Position));
+            SetVertexHighlightVisual(multiMesh, index, visual.Active);
+            _activeVertexCount += visual.Active ? 1 : 0;
         }
     }
 
-    public void ShowEdgeHighlights(IEnumerable<EdgeHighlightVisual> highlights)
+    public void SetComponentHighlightActive(
+        SelectionMode mode, Guid meshId, ulong componentId, bool active
+    )
     {
-        ClearComponentHighlights();
-        List<EdgeHighlightVisual> visuals = [.. highlights];
-        if (visuals.Count == 0)
+        if (mode == SelectionMode.Edge)
         {
+            if (
+                _isEdgeActive is not null
+                && _meshEdges.TryGetValue(meshId, out MeshEdgeVisuals? visuals)
+                && visuals.Indices.ContainsKey(componentId)
+            )
+            {
+                SetEdgeHighlightActive(visuals, componentId, active);
+            }
             return;
         }
 
-        MultiMesh multiMesh = CreateMultiMesh(_edgeHighlightMesh, visuals.Count);
-        Node3D root = new() { Name = "EdgeHighlights" };
-        root.AddChild(
-            CreateMultiMeshInstance("EdgeHighlight", multiMesh, _edgeHighlightMaterial)
-        );
-        _visualRoot.AddChild(root);
-        _componentHighlights = root;
-        _componentHighlightMultiMesh = multiMesh;
-        _componentHighlightShape = ComponentHighlightShape.Edge;
-
-        for (int index = 0; index < visuals.Count; index++)
-        {
-            EdgeHighlightVisual visual = visuals[index];
-            AddComponentHighlight(
-                new ComponentHighlightKey(visual.MeshId, visual.ComponentId),
-                index,
-                CreateEdgeTransform(visual.First, visual.Second),
-                visual.Active
-            );
-        }
-    }
-
-    public void SetComponentHighlightActive(Guid meshId, ulong componentId, bool active)
-    {
         ComponentHighlightKey key = new(meshId, componentId);
         if (
             !_componentHighlightEntries.TryGetValue(key, out ComponentHighlightEntry entry)
@@ -349,46 +386,51 @@ class EditorVisualService : IDisposable
             return;
         }
 
-        SetComponentHighlightVisual(entry, active);
+        SetVertexHighlightVisual(_vertexHighlightMultiMesh!, entry.Index, active);
         _componentHighlightEntries[key] = entry with { Active = active };
-        ActiveComponentHighlightCount += active ? 1 : -1;
+        _activeVertexCount += active ? 1 : -1;
     }
 
-    private void AddComponentHighlight(
-        ComponentHighlightKey key,
-        int index,
-        Transform3D transform,
-        bool active
-    )
+    private void SetEdgeHighlightActive(MeshEdgeVisuals visuals, ulong edgeId, bool active)
     {
-        ComponentHighlightEntry entry = new(index, active);
-        _componentHighlightEntries.Add(key, entry);
-        _componentHighlightMultiMesh!.SetInstanceTransform(index, transform);
-        SetComponentHighlightVisual(entry, active);
-        ActiveComponentHighlightCount += active ? 1 : 0;
+        bool changed = active ? visuals.ActiveEdges.Add(edgeId) : visuals.ActiveEdges.Remove(edgeId);
+        if (!changed)
+        {
+            return;
+        }
+
+        SetEdgeHighlightVisual(visuals.Instance.Multimesh, visuals.Indices[edgeId], active);
+        _activeEdgeCount += active ? 1 : -1;
     }
 
-    private void SetComponentHighlightVisual(ComponentHighlightEntry entry, bool active)
+    private static void SetVertexHighlightVisual(MultiMesh multiMesh, int index, bool active)
     {
-        _componentHighlightMultiMesh!.SetInstanceCustomData(
-            entry.Index,
-            new Color(GetComponentHighlightRadiusPixels(active), 0f, 0f, 0f)
-        );
-        _componentHighlightMultiMesh.SetInstanceColor(
-            entry.Index,
-            active ? ActiveComponentColor : MutedComponentColor
-        );
-    }
-
-    private float GetComponentHighlightRadiusPixels(bool active)
-    {
-        return _componentHighlightShape == ComponentHighlightShape.Vertex
-            ? active
+        SetHighlightVisual(
+            multiMesh,
+            index,
+            active,
+            active
                 ? ComponentSelectionMetrics.ActiveVertexRadiusPixels
                 : ComponentSelectionMetrics.MutedVertexRadiusPixels
-            : active
+        );
+    }
+
+    private static void SetEdgeHighlightVisual(MultiMesh multiMesh, int index, bool active)
+    {
+        SetHighlightVisual(
+            multiMesh,
+            index,
+            active,
+            active
                 ? ComponentSelectionMetrics.ActiveEdgeRadiusPixels
-                : ComponentSelectionMetrics.MutedEdgeRadiusPixels;
+                : ComponentSelectionMetrics.MutedEdgeRadiusPixels
+        );
+    }
+
+    private static void SetHighlightVisual(MultiMesh multiMesh, int index, bool active, float radius)
+    {
+        multiMesh.SetInstanceCustomData(index, new Color(radius, 0f, 0f, 0f));
+        multiMesh.SetInstanceColor(index, active ? ActiveComponentColor : MutedComponentColor);
     }
 
     private static Transform3D CreateVertexTransform(Vector3 position)
@@ -459,9 +501,27 @@ class EditorVisualService : IDisposable
 
     public void ClearComponentHighlights()
     {
+        ClearVertexAndFaceHighlights();
+        if (_isEdgeActive is not null)
+        {
+            foreach (MeshEdgeVisuals visuals in _meshEdges.Values)
+            {
+                foreach (ulong edgeId in visuals.ActiveEdges)
+                {
+                    SetEdgeHighlightVisual(visuals.Instance.Multimesh, visuals.Indices[edgeId], false);
+                }
+                visuals.ActiveEdges.Clear();
+            }
+            _activeEdgeCount = 0;
+            _isEdgeActive = null;
+        }
+    }
+
+    private void ClearVertexAndFaceHighlights()
+    {
         _componentHighlightEntries.Clear();
-        _componentHighlightMultiMesh = null;
-        ActiveComponentHighlightCount = 0;
+        _vertexHighlightMultiMesh = null;
+        _activeVertexCount = 0;
         if (_componentHighlights is null)
         {
             return;
@@ -541,6 +601,10 @@ class EditorVisualService : IDisposable
     public void Dispose()
     {
         ClearComponentHighlights();
+        foreach (Guid meshId in _meshEdges.Keys)
+        {
+            RemoveMeshEdges(meshId);
+        }
         ClearMeshGhost();
         _transformGizmos.Dispose();
         _viewportLayers.Dispose();

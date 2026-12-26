@@ -497,6 +497,10 @@ public sealed class BevelTest
                 second,
                 new Transform3D(Basis.FromScale(new Vector3(1, 5, 5)), Vector3.Up * 30)
             );
+            var firstEdges = app.GetNode<MultiMeshInstance3D>($"%World/MeshEdges_{firstId:N}");
+            var secondEdges = app.GetNode<MultiMeshInstance3D>($"%World/MeshEdges_{secondId:N}");
+            AssertThat(firstEdges.Multimesh.InstanceCount).IsEqual(12);
+            AssertThat(secondEdges.Multimesh.InstanceCount).IsEqual(12);
             ulong selected = FindEdge(first, 0, 1).Id;
             ulong neighbor = FindEdge(first, 0, 4).Id;
             ulong[] firstSelection = junctions ? EdgeIds(first) : [selected, neighbor];
@@ -546,6 +550,8 @@ public sealed class BevelTest
             AssertThat(commands.RetainedCount).IsEqual(beforeApply + 1);
             AssertThat(first.FaceCount).IsEqual(firstFaceCount);
             AssertThat(second.FaceCount).IsEqual(12);
+            AssertThat(firstEdges.Multimesh.InstanceCount).IsEqual(EdgeIds(first).Length);
+            AssertThat(secondEdges.Multimesh.InstanceCount).IsEqual(EdgeIds(second).Length);
             AssertThat(changes.Count).IsEqual(0);
 
             void PressKey(Key keycode)
@@ -628,6 +634,8 @@ public sealed class BevelTest
             AssertThat(sidePanel.CurrentToolSettings is null).IsTrue();
             AssertThat(first.Serialize().SequenceEqual(originalFirst)).IsTrue();
             AssertThat(second.Serialize().SequenceEqual(originalSecond)).IsTrue();
+            AssertThat(firstEdges.Multimesh.InstanceCount).IsEqual(12);
+            AssertThat(secondEdges.Multimesh.InstanceCount).IsEqual(12);
             AssertThat(commands.Redo()).IsTrue();
             reopened = sidePanel.CurrentToolSettings!;
             AssertThat(reopened.GetNode<HSlider>("Steps/Slider").Value).IsEqual(1);
