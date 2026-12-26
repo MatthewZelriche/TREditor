@@ -17,6 +17,56 @@ public sealed unsafe class HalfEdgeMeshTest
     private static readonly FieldInfo FacesField = GetMapField("_faces");
 
     [TestCase]
+    public void ExtrudingABoundaryLoopSharesCopiesAtAdjacentEdges()
+    {
+        using HalfEdgeMesh mesh = new();
+        VertexID[] vertices =
+        [
+            mesh.AddVertex(Vector3.Zero),
+            mesh.AddVertex(Vector3.Right),
+            mesh.AddVertex(Vector3.Right + Vector3.Up),
+            mesh.AddVertex(Vector3.Up),
+        ];
+        FaceID face = mesh.AddFace(vertices);
+        AssertThat(face.IsValid).IsTrue();
+        List<ulong> edges = [];
+        foreach (HalfEdgeID halfEdge in mesh.HalfEdges(face))
+        {
+            edges.Add(mesh.GetEdge(halfEdge).Id);
+        }
+        Dictionary<VertexID, Vector3> positions = [];
+        foreach (VertexID vertex in vertices)
+        {
+            positions.Add(vertex, mesh.GetVertexPosition(vertex) + Vector3.Back);
+        }
+
+        using MeshRecording recording = mesh.BeginRecording();
+        ulong[] outer = new ulong[edges.Count];
+        AssertThat(mesh.TryExtrudeBoundaryEdges(
+            [edges[2], edges[0], edges[3], edges[1]], positions, outer
+        )).IsTrue();
+        AssertThat(mesh.VertexCount).IsEqual(8);
+        AssertThat(mesh.EdgeCount).IsEqual(12);
+        AssertThat(mesh.FaceCount).IsEqual(5);
+        AssertThat(mesh.FindTopologyError()).IsNull();
+        foreach (ulong edge in edges)
+        {
+            AssertThat(mesh.GetBoundaryHalfEdge(new HalfEdgeID(edge)).IsValid).IsFalse();
+        }
+        foreach (ulong edge in outer)
+        {
+            HalfEdgeID boundary = mesh.GetBoundaryHalfEdge(new HalfEdgeID(edge));
+            AssertThat(boundary.IsValid).IsTrue();
+            AssertThat(mesh.GetVertexPosition(mesh.GetOrigin(boundary)).Z).IsEqual(1f);
+        }
+
+        mesh.Revert(recording.Commit());
+        AssertThat(mesh.VertexCount).IsEqual(4);
+        AssertThat(mesh.FaceCount).IsEqual(1);
+        AssertThat(mesh.FindTopologyError()).IsNull();
+    }
+
+    [TestCase]
     public void AddVertexStoresPosition()
     {
         using HalfEdgeMesh mesh = new();

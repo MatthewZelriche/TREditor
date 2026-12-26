@@ -5,15 +5,19 @@ using Godot;
 class TransformTool : ToolBase
 {
     private readonly Document _document;
+    private readonly CommandStack _commands;
     private readonly SelectionState _selection;
     private readonly EditorVisualService? _editorVisuals;
     private readonly DocumentSceneSynchronizer? _scene;
     private readonly Dictionary<SelectionMode, SelectionTransformBehavior> _behaviors;
     private SelectionTransformBehavior _activeBehavior;
+    private EdgeExtrusionPreview? _edgeExtrusion;
 
     public override string Name => "Transform";
     public override SelectionMode SupportedModes => AllSelectionModes;
     public TransformMode Mode { get; private set; } = TransformMode.Translate;
+    private bool IsTransforming => _edgeExtrusion is not null || _activeBehavior.IsTransforming;
+    private bool IsShiftDrag => _edgeExtrusion is not null || _activeBehavior.IsShiftDrag;
     private TransformSpace CurrentSpace => _activeBehavior.SelectionMode == SelectionMode.Object
         ? TransformSpace.World
         : GlobalSettings.ComponentTransformSpace;
@@ -27,6 +31,7 @@ class TransformTool : ToolBase
     )
     {
         _document = document;
+        _commands = commands;
         _selection = selection;
         _editorVisuals = editorVisuals;
         _scene = scene;
@@ -42,6 +47,7 @@ class TransformTool : ToolBase
     )
     {
         _document = document;
+        _commands = commands;
         _selection = selection;
         _editorVisuals = null;
         _behaviors = CreateBehaviors(document, commands, selection, picking, null);
@@ -130,7 +136,7 @@ class TransformTool : ToolBase
     {
         if (
             key is { Keycode: Key.Escape, Pressed: true, Echo: false }
-            && _activeBehavior is ObjectTransformBehavior { IsDuplicating: true }
+            && IsShiftDrag
         )
         {
             CancelTransform();
@@ -186,7 +192,7 @@ class TransformTool : ToolBase
     public void SetMode(TransformMode mode)
     {
         if (
-            _activeBehavior.IsTransforming
+            IsTransforming
             || Mode == mode
             || !_activeBehavior.Supports(mode)
         )
@@ -200,7 +206,7 @@ class TransformTool : ToolBase
 
     private void OnSelectionChanged()
     {
-        if (_activeBehavior.IsTransforming)
+        if (IsTransforming)
         {
             CancelTransform();
         }
@@ -232,7 +238,7 @@ class TransformTool : ToolBase
         {
             _activeBehavior.RefreshVisuals();
         }
-        if (selected && !_activeBehavior.IsTransforming)
+        if (selected && !IsTransforming)
         {
             RefreshGizmo();
         }
@@ -263,7 +269,7 @@ class TransformTool : ToolBase
 
     public void RefreshTransformSpace()
     {
-        if (_activeBehavior.SelectionMode != SelectionMode.Object && !_activeBehavior.IsTransforming)
+        if (_activeBehavior.SelectionMode != SelectionMode.Object && !IsTransforming)
         {
             RefreshGizmo();
         }
@@ -271,39 +277,63 @@ class TransformTool : ToolBase
 
     internal void CancelTransform()
     {
-        if (_activeBehavior is ObjectTransformBehavior { IsDuplicating: true })
+        if (IsShiftDrag)
         {
             _editorVisuals?.CancelTransformGizmoDrag();
         }
+        _edgeExtrusion?.Dispose();
+        _edgeExtrusion = null;
         _activeBehavior.CancelTransform();
     }
 
     private void OnTransformBegin(Transform3D pivotTransform, bool shiftPressed)
     {
         _activeBehavior.ClearHover();
-        if (
-            shiftPressed
-            && Mode == TransformMode.Translate
-            && _activeBehavior is ObjectTransformBehavior objects
-            && _scene is { } scene
-        )
+        if (shiftPressed && Mode == TransformMode.Translate && _scene is { } scene)
         {
-            objects.BeginDuplicate(pivotTransform, scene);
+            switch (_activeBehavior)
+            {
+                case ObjectTransformBehavior objects:
+                    objects.BeginDuplicate(pivotTransform, scene);
+                    return;
+                case EdgeTransformBehavior edges:
+                    _edgeExtrusion = new EdgeExtrusionPreview(
+                        _document,
+                        scene,
+                        _selection.MeshSelections,
+                        edges.CaptureTranslation(pivotTransform, CurrentSpace)
+                    );
+                    return;
+            }
         }
-        else
-        {
-            _activeBehavior.BeginTransform(pivotTransform, CurrentSpace);
-        }
+        _activeBehavior.BeginTransform(pivotTransform, CurrentSpace);
     }
 
     private void OnTransformChanged(Transform3D pivotTransform)
     {
-        _activeBehavior.UpdateTransform(pivotTransform);
+        if (_edgeExtrusion is { } extrusion)
+        {
+            extrusion.Update(pivotTransform);
+        }
+        else
+        {
+            _activeBehavior.UpdateTransform(pivotTransform);
+        }
     }
 
     private void OnTransformEnd(bool released)
     {
-        if (!released && _activeBehavior is ObjectTransformBehavior { IsDuplicating: true })
+        if (_edgeExtrusion is { } extrusion)
+        {
+            Command? command = released ? extrusion.CreateCommand(_selection) : null;
+            _edgeExtrusion = null;
+            extrusion.Dispose();
+            if (command is not null)
+            {
+                _commands.Execute(command);
+            }
+        }
+        else if (!released && IsShiftDrag)
         {
             _activeBehavior.CancelTransform();
         }
@@ -316,7 +346,7 @@ class TransformTool : ToolBase
 
     private void OnTransformCanceled()
     {
-        _activeBehavior.CancelTransform();
+        CancelTransform();
         RefreshVisuals();
     }
 }

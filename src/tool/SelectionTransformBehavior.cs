@@ -32,6 +32,7 @@ internal abstract class SelectionTransformBehavior
     public abstract SelectionMode SelectionMode { get; }
     public abstract SupportedTransformModes SupportedModes { get; }
     public abstract bool IsTransforming { get; protected set; }
+    public virtual bool IsShiftDrag => false;
 
     protected SelectionTransformBehavior(
         Document document,
@@ -212,7 +213,7 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
         | SupportedTransformModes.Rotate
         | SupportedTransformModes.Scale;
     public override bool IsTransforming { get; protected set; }
-    public bool IsDuplicating => _duplicateScene is not null;
+    public override bool IsShiftDrag => _duplicateScene is not null;
 
     public ObjectTransformBehavior(
         Document document,
@@ -388,12 +389,46 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
 
 internal readonly record struct VertexPositionBefore(VertexID Vertex, Vector3 Position);
 
+internal sealed class ComponentTranslation(
+    Transform3D startPivot,
+    IReadOnlyDictionary<Guid, List<VertexPositionBefore>> vertices,
+    Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)>? vertexBases
+)
+{
+    public readonly record struct MeshTranslation(
+        Basis WorldToMesh, Vector3 MeshOffset, Vector3 GizmoOffset
+    );
+
+    public IReadOnlyDictionary<Guid, List<VertexPositionBefore>> Vertices { get; } = vertices;
+
+    public Vector3 GetWorldOffset(Transform3D pivot) => pivot.Origin - startPivot.Origin;
+
+    public MeshTranslation GetMeshTranslation(Transform3D meshTransform, Transform3D pivot)
+    {
+        Vector3 worldOffset = GetWorldOffset(pivot);
+        Basis worldToMesh = meshTransform.Basis.Inverse();
+        Vector3 gizmoOffset = vertexBases is null
+            ? Vector3.Zero
+            : startPivot.Basis.Transposed() * worldOffset;
+        return new MeshTranslation(worldToMesh, worldToMesh * worldOffset, gizmoOffset);
+    }
+
+    public Vector3 GetTranslatedPosition(
+        Guid meshId, VertexPositionBefore vertex, MeshTranslation translation
+    )
+    {
+        Vector3 offset = translation.MeshOffset;
+        if (vertexBases?.TryGetValue((meshId, vertex.Vertex), out var basis) == true)
+        {
+            offset = translation.WorldToMesh * (basis.Sum * translation.GizmoOffset / basis.Count);
+        }
+        return vertex.Position + offset;
+    }
+}
+
 internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
 {
-    private readonly Dictionary<Guid, List<VertexPositionBefore>> _verticesBeforeDrag = [];
-    private Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)>?
-        _vertexTranslationBases;
-    private Transform3D _pivotBeforeDrag;
+    private ComponentTranslation? _translation;
     private SelectionPick? _hovered;
 
     public override SupportedTransformModes SupportedModes => SupportedTransformModes.Translate;
@@ -525,7 +560,13 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
 
     public override void BeginTransform(Transform3D pivotTransform, TransformSpace space)
     {
-        _verticesBeforeDrag.Clear();
+        _translation = CaptureTranslation(pivotTransform, space);
+        IsTransforming = true;
+    }
+
+    public ComponentTranslation CaptureTranslation(Transform3D pivotTransform, TransformSpace space)
+    {
+        Dictionary<Guid, List<VertexPositionBefore>> verticesBeforeDrag = [];
         foreach ((Guid meshId, HashSet<VertexID> vertices) in ResolveSelectedVertices())
         {
             HalfEdgeMesh mesh = Document.GetMesh(meshId);
@@ -534,14 +575,14 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
             {
                 positions.Add(new VertexPositionBefore(vertex, mesh.GetVertexPosition(vertex)));
             }
-            _verticesBeforeDrag.Add(meshId, positions);
+            verticesBeforeDrag.Add(meshId, positions);
         }
 
-        _vertexTranslationBases = space == TransformSpace.Local && Selection.Count > 1
-            ? GetGroupTranslationBases()
-            : null;
-        _pivotBeforeDrag = pivotTransform;
-        IsTransforming = true;
+        return new ComponentTranslation(
+            pivotTransform,
+            verticesBeforeDrag,
+            space == TransformSpace.Local && Selection.Count > 1 ? GetGroupTranslationBases() : null
+        );
     }
 
     protected abstract Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)>?
@@ -549,32 +590,22 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
 
     public override void UpdateTransform(Transform3D pivotTransform)
     {
-        if (!IsTransforming)
+        if (_translation is not { } translation)
         {
             return;
         }
 
-        Vector3 translation = pivotTransform.Origin - _pivotBeforeDrag.Origin;
-        Vector3 gizmoTranslation = _vertexTranslationBases is null
-            ? Vector3.Zero
-            : _pivotBeforeDrag.Basis.Transposed() * translation;
-        foreach ((Guid meshId, List<VertexPositionBefore> positions) in _verticesBeforeDrag)
+        foreach ((Guid meshId, List<VertexPositionBefore> positions) in translation.Vertices)
         {
             HalfEdgeMesh mesh = Document.GetMesh(meshId);
-            Basis worldToMesh = Document.GetMeshTransform(meshId).Basis.Inverse();
-            Vector3 meshTranslation = worldToMesh * translation;
+            ComponentTranslation.MeshTranslation meshTranslation = translation.GetMeshTranslation(
+                Document.GetMeshTransform(meshId), pivotTransform
+            );
             foreach (VertexPositionBefore vertex in positions)
             {
-                Vector3 offset = meshTranslation;
-                if (
-                    _vertexTranslationBases?.TryGetValue((meshId, vertex.Vertex), out var basis)
-                    == true
-                )
-                {
-                    offset = worldToMesh * (basis.Sum * gizmoTranslation / basis.Count);
-                }
-
-                mesh.SetVertexPositionPreview(vertex.Vertex, vertex.Position + offset);
+                mesh.SetVertexPositionPreview(
+                    vertex.Vertex, translation.GetTranslatedPosition(meshId, vertex, meshTranslation)
+                );
             }
             Document.MarkMeshGeometryDirty(meshId);
         }
@@ -582,14 +613,15 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
 
     public override void EndTransform()
     {
-        if (!IsTransforming)
+        if (_translation is not { } translation)
         {
             return;
         }
 
+        _translation = null;
         IsTransforming = false;
         List<ComponentVertexChange> changes = [];
-        foreach ((Guid meshId, List<VertexPositionBefore> positions) in _verticesBeforeDrag)
+        foreach ((Guid meshId, List<VertexPositionBefore> positions) in translation.Vertices)
         {
             HalfEdgeMesh mesh = Document.GetMesh(meshId);
             int changeCountBefore = changes.Count;
@@ -608,8 +640,6 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
             }
         }
 
-        _verticesBeforeDrag.Clear();
-        _vertexTranslationBases = null;
         if (changes.Count > 0)
         {
             Commands.Execute(new TransformComponentsCommand(Document, changes));
@@ -618,12 +648,12 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
 
     public override void CancelTransform()
     {
-        if (!IsTransforming)
+        if (_translation is not { } translation)
         {
             return;
         }
 
-        foreach ((Guid meshId, List<VertexPositionBefore> positions) in _verticesBeforeDrag)
+        foreach ((Guid meshId, List<VertexPositionBefore> positions) in translation.Vertices)
         {
             HalfEdgeMesh mesh = Document.GetMesh(meshId);
             foreach (VertexPositionBefore vertex in positions)
@@ -632,8 +662,7 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
             }
             Document.MarkMeshGeometryDirty(meshId);
         }
-        _verticesBeforeDrag.Clear();
-        _vertexTranslationBases = null;
+        _translation = null;
         IsTransforming = false;
     }
 
