@@ -233,6 +233,25 @@ class EditorVisualService : IDisposable
         _componentHighlights = root;
     }
 
+    public void ShowMeshFaces(
+        Document document,
+        IEnumerable<MeshSelectionGroup> groups,
+        IReadOnlyDictionary<Guid, HalfEdgeMesh>? previews = null
+    )
+    {
+        List<FaceHighlightVisual> highlights = [];
+        foreach (MeshSelectionGroup group in groups)
+        {
+            DocumentMesh mesh = document.GetDocumentMesh(group.MeshId);
+            HalfEdgeMesh geometry = previews?.GetValueOrDefault(group.MeshId) ?? mesh.Mesh;
+            foreach (ulong faceId in group.ComponentIds)
+            {
+                highlights.Add(new FaceHighlightVisual(geometry, new FaceID(faceId), mesh.Transform));
+            }
+        }
+        ShowFaceHighlights(highlights);
+    }
+
     public void ShowMeshVertices(Document document, Func<Guid, ulong, bool>? isActive = null)
     {
         List<VertexHighlightVisual> highlights = [];

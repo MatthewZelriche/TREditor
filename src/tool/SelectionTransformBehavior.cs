@@ -1073,23 +1073,6 @@ internal sealed class FaceTransformBehavior : ComponentTransformBehavior
         }
     }
 
-    public override void RefreshVisuals()
-    {
-        if (EditorVisuals is null)
-        {
-            return;
-        }
-
-        List<FaceHighlightVisual> highlights = [];
-        foreach (MeshSelectionGroup selected in Selection.MeshSelections)
-        {
-            HalfEdgeMesh mesh = Document.GetMesh(selected.MeshId);
-            Transform3D transform = Document.GetMeshTransform(selected.MeshId);
-            foreach (ulong componentId in selected.ComponentIds)
-            {
-                highlights.Add(new FaceHighlightVisual(mesh, new FaceID(componentId), transform));
-            }
-        }
-        EditorVisuals.ShowFaceHighlights(highlights);
-    }
+    public override void RefreshVisuals() =>
+        EditorVisuals?.ShowMeshFaces(Document, Selection.MeshSelections);
 }

@@ -4,19 +4,22 @@ using System.Collections.Immutable;
 using Godot;
 using TREditor.Mesh;
 
-internal sealed class EdgeExtrusionPreview(
+internal sealed class ExtrusionPreview(
     Document document,
     DocumentSceneSynchronizer scene,
+    EditorVisualService? visuals,
+    SelectionMode mode,
     ImmutableArray<MeshSelectionGroup> groups,
     ComponentTranslation translation
 ) : IDisposable
 {
     private readonly Dictionary<Guid, HalfEdgeMesh> _meshes = [];
-    private readonly bool _canExtrude = CanExtrude(document, groups);
-    private EdgeExtrusion[]? _extrusions;
+    private readonly bool _canExtrude = !groups.IsEmpty
+        && (mode != SelectionMode.Edge || HasOnlyBoundaryEdges(document, groups));
+    private ComponentExtrusion[]? _extrusions;
 
     public Command? CreateCommand(SelectionState selection) => _extrusions is { } extrusions
-        ? new ExtrudeEdgesCommand(document, selection, extrusions)
+        ? new ExtrudeComponentsCommand(document, selection, extrusions)
         : null;
 
     public void Update(Transform3D pivot)
@@ -32,7 +35,7 @@ internal sealed class EdgeExtrusionPreview(
             return;
         }
 
-        EdgeExtrusion[] extrusions = new EdgeExtrusion[groups.Length];
+        ComponentExtrusion[] extrusions = new ComponentExtrusion[groups.Length];
         for (int index = 0; index < extrusions.Length; index++)
         {
             MeshSelectionGroup group = groups[index];
@@ -44,22 +47,23 @@ internal sealed class EdgeExtrusionPreview(
             foreach (VertexPositionBefore vertex in vertices)
             {
                 positions.Add(
-                    vertex.Vertex, translation.GetTranslatedPosition(group.MeshId, vertex, meshTranslation)
+                    vertex.Vertex,
+                    translation.GetTranslatedPosition(group.MeshId, vertex, meshTranslation)
                 );
             }
-            extrusions[index] = new EdgeExtrusion(group, positions);
+            extrusions[index] = new ComponentExtrusion(group, positions);
         }
         Show(extrusions);
     }
 
-    private void Show(EdgeExtrusion[] extrusions)
+    private void Show(ComponentExtrusion[] extrusions)
     {
         MeshRecording[] recordings = new MeshRecording[extrusions.Length];
         try
         {
             for (int index = 0; index < extrusions.Length; index++)
             {
-                EdgeExtrusion extrusion = extrusions[index];
+                ComponentExtrusion extrusion = extrusions[index];
                 if (!_meshes.TryGetValue(extrusion.MeshId, out HalfEdgeMesh? mesh))
                 {
                     mesh = document.GetMesh(extrusion.MeshId).Copy();
@@ -67,16 +71,20 @@ internal sealed class EdgeExtrusionPreview(
                 }
 
                 recordings[index] = mesh.BeginRecording();
-                if (!extrusion.TryApply(mesh))
+                if (!extrusion.TryApply(mesh, mode))
                 {
                     Clear();
                     return;
                 }
             }
 
-            foreach (EdgeExtrusion extrusion in extrusions)
+            foreach (ComponentExtrusion extrusion in extrusions)
             {
                 scene.ShowGeometryPreview(extrusion.MeshId, _meshes[extrusion.MeshId]);
+            }
+            if (mode == SelectionMode.Face)
+            {
+                visuals?.ShowMeshFaces(document, groups, _meshes);
             }
             _extrusions = extrusions;
         }
@@ -93,9 +101,13 @@ internal sealed class EdgeExtrusionPreview(
     {
         if (_extrusions is { } extrusions)
         {
-            foreach (EdgeExtrusion extrusion in extrusions)
+            foreach (ComponentExtrusion extrusion in extrusions)
             {
                 scene.ClearGeometryPreview(extrusion.MeshId);
+            }
+            if (mode == SelectionMode.Face)
+            {
+                visuals?.ShowMeshFaces(document, groups);
             }
             _extrusions = null;
         }
@@ -111,7 +123,9 @@ internal sealed class EdgeExtrusionPreview(
         _meshes.Clear();
     }
 
-    private static bool CanExtrude(Document document, ImmutableArray<MeshSelectionGroup> groups)
+    private static bool HasOnlyBoundaryEdges(
+        Document document, ImmutableArray<MeshSelectionGroup> groups
+    )
     {
         foreach (MeshSelectionGroup group in groups)
         {
@@ -124,6 +138,6 @@ internal sealed class EdgeExtrusionPreview(
                 }
             }
         }
-        return !groups.IsEmpty;
+        return true;
     }
 }

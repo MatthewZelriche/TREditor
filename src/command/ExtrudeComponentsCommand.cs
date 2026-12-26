@@ -4,50 +4,65 @@ using System.Diagnostics;
 using Godot;
 using TREditor.Mesh;
 
-internal readonly record struct EdgeExtrusion(
+internal readonly record struct ComponentExtrusion(
     MeshSelectionGroup Selection,
     IReadOnlyDictionary<VertexID, Vector3> Positions
 )
 {
     public Guid MeshId => Selection.MeshId;
 
-    public bool TryApply(HalfEdgeMesh mesh, Span<ulong> resultEdges = default) =>
-        mesh.TryExtrudeBoundaryEdges(Selection.ComponentIds.AsSpan(), Positions, resultEdges);
+    public bool TryApply(HalfEdgeMesh mesh, SelectionMode mode, Span<ulong> result = default) =>
+        mode switch
+        {
+            SelectionMode.Edge => mesh.TryExtrudeBoundaryEdges(
+                Selection.ComponentIds.AsSpan(), Positions, result
+            ),
+            SelectionMode.Face => mesh.TryExtrudeFaces(
+                Selection.ComponentIds.AsSpan(), Positions, result
+            ),
+            _ => throw new UnreachableException(),
+        };
 }
 
-internal sealed class ExtrudeEdgesCommand(
+internal sealed class ExtrudeComponentsCommand(
     Document document,
     SelectionState selection,
-    EdgeExtrusion[] extrusions
+    ComponentExtrusion[] extrusions
 ) : Command
 {
     private readonly SelectionState.Snapshot _before = selection.Capture();
     private MeshPatch[]? _patches;
 
-    public override string Name =>
-        _before.MeshSelections.Length == 1 && _before.MeshSelections[0].Count == 1
-            ? "Extrude Edge"
-            : "Extrude Edges";
+    public override string Name
+    {
+        get
+        {
+            string component = _before.Mode == SelectionMode.Edge ? "Edge" : "Face";
+            return _before.MeshSelections is [{ Count: 1 }]
+                ? $"Extrude {component}"
+                : $"Extrude {component}s";
+        }
+    }
 
     public override void Execute()
     {
         MeshRecording[] recordings = new MeshRecording[extrusions.Length];
-        MeshSelectionGroup[] outerEdges = new MeshSelectionGroup[extrusions.Length];
+        MeshSelectionGroup[] resultSelection = new MeshSelectionGroup[extrusions.Length];
         try
         {
             for (int index = 0; index < extrusions.Length; index++)
             {
-                EdgeExtrusion extrusion = extrusions[index];
+                ComponentExtrusion extrusion = extrusions[index];
                 HalfEdgeMesh mesh = document.GetMesh(extrusion.MeshId);
                 recordings[index] = mesh.BeginRecording();
-                ulong[] edges = new ulong[extrusion.Selection.Count];
-                if (!extrusion.TryApply(mesh, edges))
+                ulong[] result = new ulong[extrusion.Selection.Count];
+                if (!extrusion.TryApply(mesh, _before.Mode, result))
                 {
                     throw new InvalidOperationException(
-                        "The selected edges cannot be extruded to those positions."
+                        "The selection cannot be extruded to those positions."
                     );
                 }
-                outerEdges[index] = new MeshSelectionGroup(extrusion.MeshId, edges);
+                resultSelection[index] = new MeshSelectionGroup(extrusion.MeshId, result);
             }
 
             _patches = new MeshPatch[recordings.Length];
@@ -64,7 +79,7 @@ internal sealed class ExtrudeEdgesCommand(
             }
         }
 
-        selection.Apply(new SelectionState.Snapshot(SelectionMode.Edge, outerEdges));
+        selection.Apply(new SelectionState.Snapshot(_before.Mode, resultSelection));
         NotifyGeometryChanged();
     }
 
@@ -82,7 +97,7 @@ internal sealed class ExtrudeEdgesCommand(
 
     private void NotifyGeometryChanged()
     {
-        foreach (EdgeExtrusion extrusion in extrusions)
+        foreach (ComponentExtrusion extrusion in extrusions)
         {
             document.MarkMeshGeometryDirty(extrusion.MeshId);
         }

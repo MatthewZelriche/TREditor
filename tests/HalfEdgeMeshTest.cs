@@ -66,6 +66,90 @@ public sealed unsafe class HalfEdgeMeshTest
         AssertThat(mesh.FindTopologyError()).IsNull();
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ExtrudingAdjacentFacesOfAClosedMeshAddsWallsOnlyAtThePerimeter(bool hasInterior)
+    {
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
+        FaceID[] faces = hasInterior
+            ? [new(0), new(1), new(2), new(4), new(5)]
+            : [new(0), new(2)];
+        Vector3 offset = hasInterior ? Vector3.Forward : new Vector3(0f, -1f, -1f);
+        ulong[] faceIds = new ulong[faces.Length];
+        Dictionary<VertexID, Vector3> positions = [];
+        Dictionary<HalfEdgeID, Vector2> originalUVs = [];
+        for (int index = 0; index < faces.Length; index++)
+        {
+            FaceID face = faces[index];
+            faceIds[index] = face.Value;
+            foreach (HalfEdgeID edge in mesh.HalfEdges(face))
+            {
+                VertexID vertex = mesh.GetOrigin(edge);
+                positions[vertex] = mesh.GetVertexPosition(vertex) + offset;
+                originalUVs.Add(edge, GetHalfEdges(mesh).Get(edge)->UV);
+            }
+        }
+
+        using MeshRecording recording = mesh.BeginRecording();
+        ulong[] caps = new ulong[faces.Length];
+        AssertThat(mesh.TryExtrudeFaces(faceIds, positions, caps)).IsTrue();
+        AssertThat(caps.AsSpan().SequenceEqual(faceIds)).IsTrue();
+        int perimeterSize = hasInterior ? 4 : 6;
+        AssertThat(mesh.VertexCount).IsEqual(8 + perimeterSize);
+        AssertThat(mesh.EdgeCount).IsEqual(12 + 2 * perimeterSize);
+        AssertThat(mesh.FaceCount).IsEqual(6 + perimeterSize);
+        AssertThat(mesh.FindTopologyError()).IsNull();
+        foreach (MeshEdge edge in mesh.Edges())
+        {
+            AssertThat(mesh.GetBoundaryHalfEdge(edge.First).IsValid).IsFalse();
+        }
+        foreach ((HalfEdgeID edge, Vector2 uv) in originalUVs)
+        {
+            AssertThat(GetHalfEdges(mesh).Get(edge)->UV).IsEqual(uv);
+        }
+        foreach ((VertexID vertex, Vector3 position) in positions)
+        {
+            Vector3 original = position - offset;
+            Vector3 expected = hasInterior && original.Z < 0f ? position : original;
+            AssertThat(mesh.GetVertexPosition(vertex)).IsEqual(expected);
+        }
+    }
+
+    [TestCase]
+    public void ExtrudingRegionsThatMeetAtAVertexKeepsTheirCapsTopologicallySeparate()
+    {
+        using HalfEdgeMesh mesh = new();
+        VertexID center = mesh.AddVertex(Vector3.Zero);
+        VertexID right = mesh.AddVertex(Vector3.Right);
+        VertexID up = mesh.AddVertex(Vector3.Up);
+        VertexID left = mesh.AddVertex(Vector3.Left);
+        VertexID down = mesh.AddVertex(Vector3.Down);
+        FaceID first = mesh.AddFace([center, right, up]);
+        AssertThat(mesh.AddFace([center, up, left]).IsValid).IsTrue();
+        FaceID second = mesh.AddFace([center, left, down]);
+        AssertThat(mesh.AddFace([center, down, right]).IsValid).IsTrue();
+        Dictionary<VertexID, Vector3> positions = [];
+        foreach (VertexID vertex in new[] { center, right, up, left, down })
+        {
+            positions.Add(vertex, mesh.GetVertexPosition(vertex) + Vector3.Back);
+        }
+
+        using MeshRecording recording = mesh.BeginRecording();
+        AssertThat(mesh.TryExtrudeFaces([first.Value, second.Value], positions, [])).IsTrue();
+        AssertThat(mesh.VertexCount).IsEqual(11);
+        AssertThat(mesh.FaceCount).IsEqual(10);
+        AssertThat(mesh.FindTopologyError()).IsNull();
+        List<VertexID> firstCap = [];
+        foreach (HalfEdgeID edge in mesh.HalfEdges(first))
+        {
+            firstCap.Add(mesh.GetOrigin(edge));
+        }
+        foreach (HalfEdgeID edge in mesh.HalfEdges(second))
+        {
+            AssertThat(firstCap.Contains(mesh.GetOrigin(edge))).IsFalse();
+        }
+    }
+
     [TestCase]
     public void AddVertexStoresPosition()
     {

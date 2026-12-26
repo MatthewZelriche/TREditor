@@ -161,10 +161,7 @@ internal sealed unsafe partial class HalfEdgeMesh
             FaceID face = _mesh._faces.Add();
             ConstructEdges(face);
             ConnectTopology(face);
-
-            Face* faceData = _mesh._faces.GetMutable(face);
-            Debug.Assert(faceData is not null);
-            faceData->Boundary = _faceEdges[0];
+            _mesh.SetFaceLoop(face, _faceEdges);
             return face;
         }
 
@@ -337,17 +334,6 @@ internal sealed unsafe partial class HalfEdgeMesh
                 Vertex* vertex = _mesh._vertices.GetMutable(_vertices[index]);
                 Debug.Assert(vertex is not null);
                 vertex->Outgoing = outgoing;
-            }
-
-            for (int index = 0; index < _faceEdges.Length; index++)
-            {
-                int previousIndex = (index + _faceEdges.Length - 1) % _faceEdges.Length;
-                int nextIndex = (index + 1) % _faceEdges.Length;
-                HalfEdge* halfEdge = _mesh._halfEdges.GetMutable(_faceEdges[index]);
-                Debug.Assert(halfEdge is not null);
-                halfEdge->Previous = _faceEdges[previousIndex];
-                halfEdge->Next = _faceEdges[nextIndex];
-                halfEdge->Face = face;
             }
         }
     }

@@ -11,13 +11,13 @@ class TransformTool : ToolBase
     private readonly DocumentSceneSynchronizer? _scene;
     private readonly Dictionary<SelectionMode, SelectionTransformBehavior> _behaviors;
     private SelectionTransformBehavior _activeBehavior;
-    private EdgeExtrusionPreview? _edgeExtrusion;
+    private ExtrusionPreview? _extrusion;
 
     public override string Name => "Transform";
     public override SelectionMode SupportedModes => AllSelectionModes;
     public TransformMode Mode { get; private set; } = TransformMode.Translate;
-    private bool IsTransforming => _edgeExtrusion is not null || _activeBehavior.IsTransforming;
-    private bool IsShiftDrag => _edgeExtrusion is not null || _activeBehavior.IsShiftDrag;
+    private bool IsTransforming => _extrusion is not null || _activeBehavior.IsTransforming;
+    private bool IsShiftDrag => _extrusion is not null || _activeBehavior.IsShiftDrag;
     private TransformSpace CurrentSpace => _activeBehavior.SelectionMode == SelectionMode.Object
         ? TransformSpace.World
         : GlobalSettings.ComponentTransformSpace;
@@ -281,8 +281,8 @@ class TransformTool : ToolBase
         {
             _editorVisuals?.CancelTransformGizmoDrag();
         }
-        _edgeExtrusion?.Dispose();
-        _edgeExtrusion = null;
+        _extrusion?.Dispose();
+        _extrusion = null;
         _activeBehavior.CancelTransform();
     }
 
@@ -296,12 +296,15 @@ class TransformTool : ToolBase
                 case ObjectTransformBehavior objects:
                     objects.BeginDuplicate(pivotTransform, scene);
                     return;
-                case EdgeTransformBehavior edges:
-                    _edgeExtrusion = new EdgeExtrusionPreview(
+                case ComponentTransformBehavior components when
+                    components.SelectionMode is SelectionMode.Edge or SelectionMode.Face:
+                    _extrusion = new ExtrusionPreview(
                         _document,
                         scene,
+                        _editorVisuals,
+                        components.SelectionMode,
                         _selection.MeshSelections,
-                        edges.CaptureTranslation(pivotTransform, CurrentSpace)
+                        components.CaptureTranslation(pivotTransform, CurrentSpace)
                     );
                     return;
             }
@@ -311,7 +314,7 @@ class TransformTool : ToolBase
 
     private void OnTransformChanged(Transform3D pivotTransform)
     {
-        if (_edgeExtrusion is { } extrusion)
+        if (_extrusion is { } extrusion)
         {
             extrusion.Update(pivotTransform);
         }
@@ -323,10 +326,10 @@ class TransformTool : ToolBase
 
     private void OnTransformEnd(bool released)
     {
-        if (_edgeExtrusion is { } extrusion)
+        if (_extrusion is { } extrusion)
         {
             Command? command = released ? extrusion.CreateCommand(_selection) : null;
-            _edgeExtrusion = null;
+            _extrusion = null;
             extrusion.Dispose();
             if (command is not null)
             {

@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 
 namespace TREditor.Mesh;
@@ -29,6 +30,23 @@ internal sealed unsafe partial class HalfEdgeMesh
         Debug.Assert(previousData is not null && nextData is not null);
         previousData->Next = next;
         nextData->Previous = previous;
+    }
+
+    private void SetFaceLoop(FaceID face, ReadOnlySpan<HalfEdgeID> edges)
+    {
+        Debug.Assert(edges.Length >= 3);
+        for (int index = 0; index < edges.Length; index++)
+        {
+            HalfEdge* edge = _halfEdges.GetMutable(edges[index]);
+            Debug.Assert(edge is not null);
+            edge->Previous = edges[(index + edges.Length - 1) % edges.Length];
+            edge->Next = edges[(index + 1) % edges.Length];
+            edge->Face = face;
+        }
+
+        Face* faceData = _faces.GetMutable(face);
+        Debug.Assert(faceData is not null);
+        faceData->Boundary = edges[0];
     }
 
     // Splits face into two, returning the newly created half-edge from the

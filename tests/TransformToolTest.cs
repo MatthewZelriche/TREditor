@@ -381,9 +381,7 @@ public sealed partial class TransformToolTest
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
 
-            DragGizmo(
-                viewport, planeHandle, localBasis * new Vector3(0.35f, 0f, 0.67f), shiftPressed: true
-            );
+            DragGizmo(viewport, planeHandle, localBasis * new Vector3(0.35f, 0f, 0.67f));
             Vector3 expected = before + localBasis * new Vector3(0.25f, 0f, 0.75f);
             AssertThat(mesh.GetVertexPosition(vertex).IsEqualApprox(expected)).IsTrue();
             AssertThat(app.CurrentDocument.MeshCount).IsEqual(1);
@@ -659,6 +657,107 @@ public sealed partial class TransformToolTest
             DragGizmo(viewport, rejectedHandle, rejectedAxis * 0.5f, shiftPressed: true);
             AssertThat(commands.UndoCount).IsEqual(beforeRejectedDrag);
             AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
+        }
+        finally
+        {
+            app.QueueFree();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            GlobalSettings.ComponentTransformSpace = previousSpace;
+            GlobalSettings.GridSnapSize = previousSnap;
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    [RequireGodotRuntime]
+    public async Task ShiftDraggingAdjacentFacesExtrudesOneSnappedRegion(bool local)
+    {
+        SceneTree tree = (SceneTree)Engine.GetMainLoop();
+        TransformSpace previousSpace = GlobalSettings.ComponentTransformSpace;
+        float? previousSnap = GlobalSettings.GridSnapSize;
+        GlobalSettings.ComponentTransformSpace = local ? TransformSpace.Local : TransformSpace.World;
+        GlobalSettings.GridSnapSize = 0.25f;
+        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        tree.Root.AddChild(app);
+        using HalfEdgeMesh mesh = new();
+        try
+        {
+            VertexID a = mesh.AddVertex(Vector3.Zero);
+            VertexID b = mesh.AddVertex(Vector3.Right);
+            VertexID c = mesh.AddVertex(Vector3.Right + Vector3.Up);
+            VertexID d = mesh.AddVertex(Vector3.Up);
+            FaceID first = mesh.AddFace([a, b, c]);
+            FaceID second = mesh.AddFace([a, c, d]);
+            Basis rotation = new(Vector3.Right, Mathf.Pi / 6f);
+            Transform3D transform = new(
+                rotation * Basis.FromScale(new Vector3(1.5f, 2f, 1f)), new Vector3(4f, 5f, 2f)
+            );
+            Guid meshId = app.CurrentDocument.AddMesh(mesh, transform);
+            app.SetSelectionMode(SelectionMode.Face);
+            SelectionState selection = app.CurrentSession.Selection;
+            CommandStack commands = app.CurrentSession.Commands;
+            commands.Execute(new SelectionChangedCommand(
+                selection, [new(meshId, [first.Value, second.Value])]
+            ));
+            SelectionState.Snapshot before = selection.Capture();
+            byte[] original = mesh.Serialize();
+            int undoCount = commands.UndoCount;
+
+            AppSubViewport viewport = app.GetNode<MainViewportArea>(
+                "UI/MainArea/Viewport/Container"
+            ).Viewports.Single();
+            viewport.GetParent<AppViewport>().Stretch = false;
+            viewport.Size = new Vector2I(800, 600);
+            Node3D pivot = viewport.GetNode<Node3D>("TransformPivot");
+            Gizmo3D gizmo = viewport.GetNode<Gizmo3D>("TransformGizmo");
+            Camera3D camera = viewport.GetCamera3D();
+            camera.Projection = Camera3D.ProjectionType.Orthogonal;
+            camera.Size = 10f;
+            camera.GlobalPosition = pivot.GlobalPosition + new Vector3(4f, 6f, 3f);
+            camera.LookAt(pivot.GlobalPosition);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+
+            Vector3 axis = local ? pivot.GlobalBasis.Y : Vector3.Back;
+            Vector3 origin = pivot.GlobalPosition;
+            Vector3 handle = origin + axis * (1.425f * GetGizmoScale(gizmo, camera, origin));
+            MeshInstance3D surface = app.GetNode<MeshInstance3D>($"%World/Mesh_{meshId:N}");
+            Vector3 ReadHighlightedCorner() => transform * app.GetNode<MeshInstance3D>(
+                "%World/FaceHighlights/FaceHighlight0"
+            ).Mesh.GetFaces()[0];
+            Vector3 originalCorner = ReadHighlightedCorner();
+            Vector3 targetCorner = originalCorner + axis * 0.5f;
+
+            DragGizmo(viewport, handle, axis * 0.38f, shiftPressed: true, afterMove: () =>
+            {
+                AssertThat(mesh.FaceCount).IsEqual(2);
+                AssertThat(surface.Mesh.GetFaces().Length).IsEqual(30);
+                AssertThat(pivot.GlobalPosition.IsEqualApprox(origin + axis * 0.5f)).IsTrue();
+                AssertThat(ReadHighlightedCorner().DistanceTo(targetCorner)).IsLess(0.0001f);
+                using InputEventKey escape = new() { Keycode = Key.Escape, Pressed = true };
+                app.GetViewport().PushInput(escape);
+            });
+            AssertThat(surface.Mesh.GetFaces().Length).IsEqual(6);
+            AssertThat(ReadHighlightedCorner().IsEqualApprox(originalCorner)).IsTrue();
+            AssertThat(commands.UndoCount).IsEqual(undoCount);
+
+            DragGizmo(viewport, handle, axis * 0.38f, shiftPressed: true);
+            AssertThat(commands.NextUndo?.Name).IsEqual("Extrude Faces");
+            AssertThat(commands.UndoCount).IsEqual(undoCount + 1);
+            AssertThat(mesh.FaceCount).IsEqual(6);
+            AssertThat(mesh.VertexCount).IsEqual(8);
+            AssertThat(mesh.EdgeCount).IsEqual(13);
+            AssertThat(mesh.FindTopologyError()).IsNull();
+            AssertThat(before.Matches(selection)).IsTrue();
+            AssertThat(ReadHighlightedCorner().DistanceTo(targetCorner)).IsLess(0.0001f);
+            byte[] after = mesh.Serialize();
+            AssertThat(commands.Undo()).IsTrue();
+            AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
+            AssertThat(ReadHighlightedCorner().IsEqualApprox(originalCorner)).IsTrue();
+            AssertThat(commands.Redo()).IsTrue();
+            AssertThat(mesh.Serialize().SequenceEqual(after)).IsTrue();
+            AssertThat(ReadHighlightedCorner().DistanceTo(targetCorner)).IsLess(0.0001f);
         }
         finally
         {
