@@ -121,7 +121,10 @@ public partial class FpsCameraController : Camera3D
 
         if (button.Pressed)
         {
-            BeginLook();
+            if ((_container as AppViewport)?.TryRightMouseShortcut?.Invoke(button) != true)
+            {
+                BeginLook();
+            }
         }
         else
         {
@@ -160,19 +163,19 @@ public partial class FpsCameraController : Camera3D
     {
         Basis basis = GlobalBasis;
         Vector3 direction = Vector3.Zero;
-        if (Input.IsActionPressed(AppActions.CameraForward))
+        if (Input.IsActionPressed(AppActions.CameraForward.Id))
         {
             direction -= basis.Z;
         }
-        if (Input.IsActionPressed(AppActions.CameraBack))
+        if (Input.IsActionPressed(AppActions.CameraBack.Id))
         {
             direction += basis.Z;
         }
-        if (Input.IsActionPressed(AppActions.CameraRight))
+        if (Input.IsActionPressed(AppActions.CameraRight.Id))
         {
             direction += basis.X;
         }
-        if (Input.IsActionPressed(AppActions.CameraLeft))
+        if (Input.IsActionPressed(AppActions.CameraLeft.Id))
         {
             direction -= basis.X;
         }

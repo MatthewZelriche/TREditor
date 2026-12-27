@@ -72,11 +72,7 @@ public sealed class FlipNormalsTest
                 "UI/MainArea/Viewport/SidePanel"
             );
             Node tools = sidebar.GetNode("MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons");
-            Button tool = tools.GetChildren().OfType<Button>()
-                .Single(button => button.Text == "Flip Normals");
-            tool.EmitSignal(BaseButton.SignalName.Pressed);
-            Button apply = (Button)sidebar.CurrentToolSettings!;
-            AssertThat(apply.Disabled).IsTrue();
+            Button apply = tools.GetNode<Button>("FlipNormalsTool/Actions/Run");
             int undoCount = session.Commands.UndoCount;
             apply.EmitSignal(BaseButton.SignalName.Pressed);
             AssertThat(session.Commands.UndoCount).IsEqual(undoCount);
@@ -85,8 +81,8 @@ public sealed class FlipNormalsTest
             session.Commands.Execute(
                 new SelectionChangedCommand(session.Selection, selection)
             );
-            AssertThat(apply.Disabled).IsFalse();
             apply.EmitSignal(BaseButton.SignalName.Pressed);
+            AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
 
             AssertThat(first.GetFaceAreaNormal(face)).IsEqual(-normal);
             AssertThat(second.GetFaceAreaNormal(face)).IsEqual(-normal);
@@ -110,8 +106,7 @@ public sealed class FlipNormalsTest
             AssertThat(second.GetFaceAreaNormal(face)).IsEqual(-normal);
 
             app.SetSelectionMode(SelectionMode.Face);
-            AssertThat(tools.GetChildren().OfType<Button>()
-                .Any(button => button.Text == "Flip Normals")).IsFalse();
+            AssertThat(tools.HasNode("FlipNormalsTool")).IsFalse();
         }
         finally
         {

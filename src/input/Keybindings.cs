@@ -113,17 +113,23 @@ public sealed class Keybindings
     // Binds actionId to binding, or leaves it unbound when binding is null.
     public void SetBinding(StringName actionId, InputEventWithModifiers? binding)
     {
-        Debug.Assert(_bindings.ContainsKey(actionId));
+        if (binding is not null)
+        {
+            KeybindAction action = _actions.First(action => action.Id == actionId);
+            foreach (KeybindAction conflict in FindConflicts(action, binding))
+            {
+                Apply(conflict.Id, null);
+            }
+        }
         Apply(actionId, binding);
         Changed?.Invoke();
     }
 
-    public KeybindAction? FindActionBoundTo(InputEventWithModifiers binding)
-    {
-        return _actions.FirstOrDefault(action =>
-            _bindings[action.Id]?.IsMatch(binding, exactMatch: true) == true
-        );
-    }
+    public KeybindAction[] FindConflicts(KeybindAction action, InputEventWithModifiers binding) =>
+        [.. _actions.Where(other =>
+            other.Id != action.Id && (other.Modes & action.Modes) != 0
+            && _bindings[other.Id]?.IsMatch(binding, exactMatch: true) == true
+        )];
 
     public void ResetToDefaults()
     {
@@ -146,8 +152,7 @@ public sealed class Keybindings
         return config.Save(path);
     }
 
-    // Loads bindings saved by Save. Actions missing from the file or saved with an invalid binding
-    // keep their default binding.
+    // Apply saved bindings before filling in defaults so newly added actions respect overrides.
     public Error Load(string path)
     {
         ConfigFile config = new();
@@ -157,18 +162,40 @@ public sealed class Keybindings
             return error;
         }
 
+        List<KeybindAction> useDefault = [];
         foreach (KeybindAction action in _actions)
         {
-            if (config.HasSectionKey(Section, action.Id))
+            Apply(action.Id, null);
+        }
+
+        foreach (KeybindAction action in _actions)
+        {
+            if (!config.HasSectionKey(Section, action.Id))
             {
-                Variant value = config.GetValue(Section, action.Id);
-                InputEventWithModifiers? binding = value.VariantType switch
+                useDefault.Add(action);
+                continue;
+            }
+            Variant value = config.GetValue(Section, action.Id);
+            if (value.VariantType == Variant.Type.String)
+            {
+                continue;
+            }
+            if (value.Obj is InputEventWithModifiers saved && IsValidBinding(saved))
+            {
+                if (FindConflicts(action, saved).Length == 0)
                 {
-                    Variant.Type.String => null,
-                    _ when value.Obj is InputEventWithModifiers saved && IsValidBinding(saved) =>
-                        saved,
-                    _ => action.DefaultBinding,
-                };
+                    Apply(action.Id, saved);
+                }
+            }
+            else
+            {
+                useDefault.Add(action);
+            }
+        }
+        foreach (KeybindAction action in useDefault)
+        {
+            if (action.DefaultBinding is { } binding && FindConflicts(action, binding).Length == 0)
+            {
                 Apply(action.Id, binding);
             }
         }

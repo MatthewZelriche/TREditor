@@ -110,18 +110,16 @@ public sealed class FillFaceTest
                 "UI/MainArea/Viewport/SidePanel"
             );
             Node tools = sidebar.GetNode("MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons");
-            AssertThat(tools.GetChildren().OfType<Button>().Any(button => button.Text == "Fill Face"))
-                .IsFalse();
+            AssertThat(tools.HasNode("FillFaceTool")).IsFalse();
 
             app.SetSelectionMode(SelectionMode.Edge);
-            tools.GetChildren().OfType<Button>().Single(button => button.Text == "Fill Face")
-                .EmitSignal(BaseButton.SignalName.Pressed);
-            Button fill = (Button)sidebar.CurrentToolSettings!;
-            AssertThat(fill.Disabled).IsTrue();
+            Button fill = tools.GetNode<Button>("FillFaceTool/Actions/Run");
             session.Commands.Execute(new SelectionChangedCommand(
                 session.Selection, [new(meshId, [interior])]
             ));
-            AssertThat(fill.Disabled).IsTrue();
+            int invalidUndoCount = session.Commands.UndoCount;
+            fill.EmitSignal(BaseButton.SignalName.Pressed);
+            AssertThat(session.Commands.UndoCount).IsEqual(invalidUndoCount);
 
             AppSubViewport viewport = app.GetNode<MainViewportArea>(
                 "UI/MainArea/Viewport/Container"
@@ -142,7 +140,6 @@ public sealed class FillFaceTest
             viewport._UnhandledInput(click);
             AssertThat(session.Selection.MeshSelections.Single().ComponentIds.Single())
                 .IsEqual(upperFront);
-            AssertThat(fill.Disabled).IsFalse();
 
             session.Commands.Execute(new SelectionChangedCommand(
                 session.Selection, [new(meshId, [upperFront, upperOther])]
@@ -156,7 +153,7 @@ public sealed class FillFaceTest
             AssertThat(mesh.GetBoundaryHalfEdge(new HalfEdgeID(upperFront)).IsValid).IsFalse();
             AssertThat(mesh.GetBoundaryHalfEdge(new HalfEdgeID(lower)).IsValid).IsTrue();
             AssertThat(selection.Matches(session.Selection)).IsTrue();
-            AssertThat(fill.Disabled).IsTrue();
+            AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
             AssertThat(session.Commands.NextUndo?.Name).IsEqual("Fill Face");
             AssertThat(session.Commands.UndoCount).IsEqual(undoCount + 1);
             fill.EmitSignal(BaseButton.SignalName.Pressed);
@@ -165,19 +162,17 @@ public sealed class FillFaceTest
             byte[] after = mesh.Serialize();
             AssertThat(session.Commands.Undo()).IsTrue();
             AssertThat(mesh.Serialize().SequenceEqual(before)).IsTrue();
-            AssertThat(fill.Disabled).IsFalse();
             AssertThat(session.Commands.Redo()).IsTrue();
             AssertThat(mesh.Serialize().SequenceEqual(after)).IsTrue();
-            AssertThat(fill.Disabled).IsTrue();
 
             AssertThat(session.Commands.Undo()).IsTrue();
             session.Commands.Execute(new SelectionChangedCommand(
                 session.Selection, [new(meshId, [upperFront, upperOther, lower])]
             ));
-            fill.EmitSignal(BaseButton.SignalName.Pressed);
+            using InputEventKey fillKey = new() { PhysicalKeycode = Key.F, Pressed = true };
+            app._Input(fillKey);
             AssertThat(mesh.FaceCount).IsEqual(6);
             AssertThat(mesh.FindTopologyError()).IsNull();
-            AssertThat(fill.Disabled).IsTrue();
             AssertThat(session.Commands.Undo()).IsTrue();
             AssertThat(mesh.Serialize().SequenceEqual(before)).IsTrue();
         }

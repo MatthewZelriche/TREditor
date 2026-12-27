@@ -37,8 +37,10 @@ class PrimitiveTool : ToolBase
     private bool _hasValidBase;
     private bool _hasValidHeight;
 
-    public override string Name => "Create Primitive";
-    public override SelectionMode SupportedModes => SelectionMode.Object;
+    public override string Name => AppActions.CreatePrimitive.DisplayName;
+    public override SelectionMode SupportedModes => AppActions.CreatePrimitive.Modes;
+    internal override KeybindAction Shortcut => AppActions.CreatePrimitive;
+    internal override bool HasLiveEdit => _state != CreationState.Ready;
 
     public PrimitiveTool(
         Document document,
@@ -79,17 +81,22 @@ class PrimitiveTool : ToolBase
         ResetCreation();
     }
 
+    internal override bool TryHandleAppKeyInput(InputEventKey key, Control? focus)
+    {
+        if (HasLiveEdit && key is { Keycode: Key.Escape, Pressed: true, Echo: false })
+        {
+            ResetCreation();
+            return true;
+        }
+        return false;
+    }
+
     protected override void OnViewportInputReceived(ViewportInputEvent @event)
     {
-        if (@event.InputEvent is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
+        if (@event.InputEvent is InputEventKey key && TryHandleAppKeyInput(key, null))
         {
-            if (_state != CreationState.Ready)
-            {
-                ResetCreation();
-            }
             return;
         }
-
         if (@event.Ray is not { } ray)
         {
             return;

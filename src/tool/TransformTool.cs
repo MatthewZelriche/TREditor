@@ -13,10 +13,11 @@ class TransformTool : ToolBase
     private SelectionTransformBehavior _activeBehavior;
     private ExtrusionPreview? _extrusion;
 
-    public override string Name => "Transform";
-    public override SelectionMode SupportedModes => AllSelectionModes;
+    public override string Name => AppActions.Transform.DisplayName;
+    public override SelectionMode SupportedModes => AppActions.Transform.Modes;
+    internal override KeybindAction Shortcut => AppActions.Transform;
     public TransformMode Mode { get; private set; } = TransformMode.Translate;
-    private bool IsTransforming => _extrusion is not null || _activeBehavior.IsTransforming;
+    internal override bool HasLiveEdit => _extrusion is not null || _activeBehavior.IsTransforming;
     private bool IsShiftDrag => _extrusion is not null || _activeBehavior.IsShiftDrag;
     private TransformSpace CurrentSpace => _activeBehavior.SelectionMode == SelectionMode.Object
         ? TransformSpace.World
@@ -168,19 +169,19 @@ class TransformTool : ToolBase
 
     private bool TrySetMode(InputEvent @event)
     {
-        if (@event.IsActionPressed(AppActions.TransformRotate, exactMatch: true))
+        if (@event.IsActionPressed(AppActions.TransformRotate.Id, exactMatch: true))
         {
             SetMode(TransformMode.Rotate);
             return true;
         }
 
-        if (@event.IsActionPressed(AppActions.TransformTranslate, exactMatch: true))
+        if (@event.IsActionPressed(AppActions.TransformTranslate.Id, exactMatch: true))
         {
             SetMode(TransformMode.Translate);
             return true;
         }
 
-        if (@event.IsActionPressed(AppActions.TransformScale, exactMatch: true))
+        if (@event.IsActionPressed(AppActions.TransformScale.Id, exactMatch: true))
         {
             SetMode(TransformMode.Scale);
             return true;
@@ -192,7 +193,7 @@ class TransformTool : ToolBase
     public void SetMode(TransformMode mode)
     {
         if (
-            IsTransforming
+            HasLiveEdit
             || Mode == mode
             || !_activeBehavior.Supports(mode)
         )
@@ -206,7 +207,7 @@ class TransformTool : ToolBase
 
     private void OnSelectionChanged()
     {
-        if (IsTransforming)
+        if (HasLiveEdit)
         {
             CancelTransform();
         }
@@ -238,7 +239,7 @@ class TransformTool : ToolBase
         {
             _activeBehavior.RefreshVisuals();
         }
-        if (selected && !IsTransforming)
+        if (selected && !HasLiveEdit)
         {
             RefreshGizmo();
         }
@@ -269,7 +270,7 @@ class TransformTool : ToolBase
 
     public void RefreshTransformSpace()
     {
-        if (_activeBehavior.SelectionMode != SelectionMode.Object && !IsTransforming)
+        if (_activeBehavior.SelectionMode != SelectionMode.Object && !HasLiveEdit)
         {
             RefreshGizmo();
         }

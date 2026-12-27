@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 
 internal readonly record struct ToolActivation(
@@ -13,6 +14,9 @@ internal sealed class ToolController : IDisposable
     private readonly SidePanelController _sidePanel;
     private readonly ToolRegistry _registry;
     private readonly PickingService _picking;
+    private readonly Keybindings _bindings;
+    private EditorTool[] _modeTools = [];
+    private SelectionMode? _listedMode;
     private ToolBase? _activeTool;
     private bool _disposed;
 
@@ -30,18 +34,23 @@ internal sealed class ToolController : IDisposable
         DocumentSceneSynchronizer scene,
         EditorVisualService visuals,
         MainViewportArea viewport,
-        SidePanelController sidePanel
+        SidePanelController sidePanel,
+        Keybindings bindings,
+        ToolPreferences preferences
     )
     {
         _session = session;
         _viewport = viewport;
         _sidePanel = sidePanel;
         _picking = scene.Picking;
-        _registry = CreateRegistry(session, scene, visuals);
+        _bindings = bindings;
+        _registry = CreateRegistry(session, scene, visuals, preferences);
 
         _session.Commands.Tools = this;
         Selection.Changed += RefreshToolList;
-        _sidePanel.ToolSelected += OnToolSelected;
+        _sidePanel.ToolInvoked += OnToolInvoked;
+        _bindings.Changed += _sidePanel.RefreshBindings;
+        _viewport.ToolMouseShortcut = TryDispatchToolShortcut;
         RefreshToolList();
 
         SetActiveTool(new ToolActivation(typeof(TransformTool)));
@@ -65,6 +74,19 @@ internal sealed class ToolController : IDisposable
 
     public bool TryHandleKeyInput(InputEventKey key, Control? focus) =>
         _activeTool?.TryHandleAppKeyInput(key, focus) == true;
+
+    internal bool TryDispatchToolShortcut(InputEvent input)
+    {
+        foreach (EditorTool tool in _modeTools)
+        {
+            if (tool.Shortcut is { } action && input.IsActionPressed(action.Id, exactMatch: true))
+            {
+                InvokeTool(tool);
+                return true;
+            }
+        }
+        return false;
+    }
 
     public void RefreshTransformSpace() => (_activeTool as TransformTool)?.RefreshTransformSpace();
 
@@ -100,7 +122,9 @@ internal sealed class ToolController : IDisposable
 
         _disposed = true;
         _session.Commands.Tools = null;
-        _sidePanel.ToolSelected -= OnToolSelected;
+        _sidePanel.ToolInvoked -= OnToolInvoked;
+        _bindings.Changed -= _sidePanel.RefreshBindings;
+        _viewport.ToolMouseShortcut = null;
         Selection.Changed -= RefreshToolList;
         PreviewModeChanged = null;
         DeactivateActiveTool();
@@ -112,7 +136,7 @@ internal sealed class ToolController : IDisposable
     )
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ToolBase next = _registry.GetTool(activation.ToolType);
+        ToolBase next = (ToolBase)_registry.GetTool(activation.ToolType);
         bool hadPreview = HasActivePreview;
         bool changingTool =
             !ReferenceEquals(_activeTool, next)
@@ -174,31 +198,60 @@ internal sealed class ToolController : IDisposable
     private ToolActivation CaptureActivation() =>
         new(_activeTool!.GetType(), ActivePreview?.PreviewSession);
 
-    private void ExitPreview() => OnToolSelected(typeof(TransformTool));
+    private void ExitPreview() => OnToolInvoked(typeof(TransformTool));
 
-    private void OnToolSelected(Type toolType)
+    private void OnToolInvoked(Type toolType) => InvokeTool(_registry.GetTool(toolType));
+
+    private void InvokeTool(EditorTool tool)
     {
-        ToolActivation before = CaptureActivation();
-        if (toolType != before.ToolType)
+        if (!tool.Supports(Selection.Mode))
         {
-            ToolBase nextTool = _registry.GetTool(toolType);
-            _session.Commands.Execute(new ChangeToolCommand(this, before, nextTool));
+            return;
+        }
+
+        if (tool is OneShotTool oneShot)
+        {
+            string? failure = _activeTool!.HasLiveEdit
+                ? "Finish or cancel the current edit first."
+                : oneShot.Execute();
+            if (failure is not null)
+            {
+                _viewport.ShowToolFailure(failure);
+            }
+            else
+            {
+                _viewport.ClearToolFailure();
+            }
+        }
+        else if (!ReferenceEquals(_activeTool, tool))
+        {
+            _session.Commands.Execute(new ChangeToolCommand(this, CaptureActivation(), (ToolBase)tool));
         }
     }
 
-    private void RefreshToolList() => _sidePanel.SetTools(_registry.GetToolsForMode(Selection.Mode));
+    private void RefreshToolList()
+    {
+        if (_listedMode == Selection.Mode)
+        {
+            return;
+        }
+        _listedMode = Selection.Mode;
+        _modeTools = _registry.GetToolsForMode(Selection.Mode).ToArray();
+        _sidePanel.SetTools(_modeTools, _bindings);
+    }
 
     private ToolRegistry CreateRegistry(
-        Session session, DocumentSceneSynchronizer scene, EditorVisualService visuals
+        Session session, DocumentSceneSynchronizer scene, EditorVisualService visuals,
+        ToolPreferences preferences
     )
     {
         PickingService picking = scene.Picking;
         ToolRegistry registry = new();
         registry.Register(() => new PrimitiveTool(session.Document, session.Commands, picking, visuals));
-        registry.Register(() => new MergeVerticesTool(session, picking, visuals));
+        registry.Register(() => new MergeVerticesTool(session, preferences));
         registry.Register(() => new BevelTool(session, scene, visuals, this));
-        registry.Register(() => new FillFaceTool(session, picking, visuals));
-        registry.Register(() => new FlipNormalsTool(session, picking));
+        registry.Register(() => new FillFaceTool(session));
+        registry.Register(() => new FlipNormalsTool(session));
         registry.Register(() => new TransformTool(
             session.Document, session.Commands, session.Selection, scene, visuals
         ));

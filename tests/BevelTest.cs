@@ -522,7 +522,8 @@ public sealed class BevelTest
             SidePanelController sidePanel = app.GetNode<SidePanelController>(
                 "UI/MainArea/Viewport/SidePanel"
             );
-            SelectTool(sidePanel, "Bevel");
+            using InputEventKey bevelKey = new() { PhysicalKeycode = Key.B, Pressed = true };
+            app._Input(bevelKey);
             Control settings = sidePanel.CurrentToolSettings!;
             HSlider steps = settings.GetNode<HSlider>("Steps/Slider");
             HSlider widthSlider = settings.GetNode<HSlider>("Width/Slider");
@@ -543,6 +544,13 @@ public sealed class BevelTest
             steps.EmitSignal(Slider.SignalName.DragEnded, true);
             AssertThat(commands.UndoCount).IsEqual(beforeApply);
             AssertThat(commands.RetainedCount).IsEqual(beforeApply + 1);
+            app._Input(bevelKey);
+            using InputEventKey fillKey = new() { PhysicalKeycode = Key.F, Pressed = true };
+            app._Input(fillKey);
+            AssertThat(sidePanel.CurrentToolSettings == settings).IsTrue();
+            AssertThat(commands.RetainedCount).IsEqual(beforeApply + 1);
+            AssertThat(app.GetNode<Label>("UI/MainArea/Viewport/Container/ToolFailureToast/Panel/Message").Text)
+                .IsEqual("Finish or cancel the current edit first.");
             steps.EmitSignal(Slider.SignalName.DragStarted);
             steps.Value = 2;
             steps.Value = 3;
@@ -716,10 +724,10 @@ public sealed class BevelTest
 
             float ReadShape() => (float)sidebar.CurrentToolSettings!.GetNode<HSlider>("Shape/Slider").Value;
 
-            SelectTool(sidebar, "Bevel");
+            SelectTool<BevelTool>(sidebar);
             EditShape(0, firstSteps);
-            SelectTool(sidebar, "Transform");
-            SelectTool(sidebar, "Bevel");
+            SelectTool<TransformTool>(sidebar);
+            SelectTool<BevelTool>(sidebar);
             EditShape(0.2f, secondSteps);
             sidebar.CurrentToolSettings!.GetNode<Button>("Apply").EmitSignal(Button.SignalName.Pressed);
             byte[] applied = mesh.Serialize();
@@ -813,7 +821,7 @@ public sealed class BevelTest
             SidePanelController sidebar = app.GetNode<SidePanelController>(
                 "UI/MainArea/Viewport/SidePanel"
             );
-            SelectTool(sidebar, "Bevel");
+            SelectTool<BevelTool>(sidebar);
 
             Control settings = sidebar.CurrentToolSettings!;
             HSlider width = settings.GetNode<HSlider>("Width/Slider");
@@ -894,20 +902,20 @@ public sealed class BevelTest
             );
             EditMenuController editMenu = app.GetNode<EditMenuController>("UI/TitleBarArea/MenuBar/Edit");
             int selectionHistoryCount = commands.UndoCount;
-            SelectTool(sidebar, "Bevel");
+            SelectTool<BevelTool>(sidebar);
             AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount + 1);
             AssertThat(sidebar.CurrentToolSettings is BevelSettings).IsTrue();
             AssertThat(editMenu.GetItemText(0)).IsEqual("Undo Switch to Bevel");
 
             Control? settings = sidebar.CurrentToolSettings;
-            SelectTool(sidebar, "Bevel");
+            SelectTool<BevelTool>(sidebar);
             AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount + 1);
             AssertThat(sidebar.CurrentToolSettings == settings).IsTrue();
 
             AssertThat(commands.Undo()).IsTrue();
             AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
             AssertThat(editMenu.GetItemText(1)).IsEqual("Redo Switch to Bevel");
-            SelectTool(sidebar, "Transform");
+            SelectTool<TransformTool>(sidebar);
             AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount);
             AssertThat(commands.Redo()).IsTrue();
             AssertThat(sidebar.CurrentToolSettings is BevelSettings).IsTrue();
@@ -944,10 +952,9 @@ public sealed class BevelTest
             AssertThat(app.CurrentSession.Commands.CanUndo).IsFalse();
             AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
 
-            SelectTool(sidebar, "Flip Normals");
-            Control? newSettings = sidebar.CurrentToolSettings;
-            AssertThat(newSettings is Button).IsTrue();
-            AssertThat(app.CurrentSession.Commands.UndoCount).IsEqual(1);
+            SelectTool<FlipNormalsTool>(sidebar);
+            AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
+            AssertThat(app.CurrentSession.Commands.UndoCount).IsEqual(0);
 
             bool rejected = false;
             try
@@ -960,7 +967,7 @@ public sealed class BevelTest
             }
             AssertThat(rejected).IsTrue();
             AssertThat(app.CurrentSelectionMode).IsEqual(SelectionMode.Object);
-            AssertThat(sidebar.CurrentToolSettings == newSettings).IsTrue();
+            AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
         }
         finally
         {
@@ -969,9 +976,9 @@ public sealed class BevelTest
         }
     }
 
-    private static void SelectTool(SidePanelController sidebar, string name) => sidebar
+    private static void SelectTool<TTool>(SidePanelController sidebar) where TTool : EditorTool => sidebar
         .GetNode("MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons")
-        .GetChildren().OfType<Button>().Single(button => button.Text == name)
+        .GetNode<Button>($"{typeof(TTool).Name}/Actions/Run")
         .EmitSignal(BaseButton.SignalName.Pressed);
 
     private static HalfEdgeMesh CreateBox() => PrimitiveMeshFactory.CreateBox(new(Vector3.One * 2));

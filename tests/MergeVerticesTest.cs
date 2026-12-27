@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using GdUnit4;
@@ -104,29 +105,58 @@ public sealed class MergeVerticesTest
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        string optionsPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        app.ToolPreferences = new ToolPreferences(optionsPath);
         tree.Root.AddChild(app);
         using HalfEdgeMesh mesh = CreateQuad(out VertexID[] vertices);
         try
         {
             Session session = app.CurrentSession;
             Guid id = app.CurrentDocument.AddMesh(mesh, Transform3D.Identity);
+            using InputEventKey mergeKey = new() { PhysicalKeycode = Key.M, Pressed = true };
+            Label toast = app.GetNode<Label>("UI/MainArea/Viewport/Container/ToolFailureToast/Panel/Message");
+            app._Input(mergeKey);
+            AssertThat(toast.IsVisibleInTree()).IsFalse();
             app.SetSelectionMode(SelectionMode.Vertex);
             SidePanelController sidePanel = app.GetNode<SidePanelController>(
                 "UI/MainArea/Viewport/SidePanel"
             );
-            Button tool = sidePanel
-                .GetNode("MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons")
-                .GetChildren().OfType<Button>().Single(button => button.Text == "Merge Vertices");
-            tool.EmitSignal(BaseButton.SignalName.Pressed);
-            Control settings = sidePanel.CurrentToolSettings!;
-            Button merge = settings.GetNode<Button>("Actions/Merge");
+            Node row = sidePanel.GetNode(
+                "MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons/MergeVerticesTool"
+            );
+            Button merge = row.GetNode<Button>("Actions/Run");
+            AssertThat(merge.Text).IsEqual("Merge Vertices [M]");
+            Button toggle = row.GetNode<Button>("Actions/Options");
+            Control settings = row.GetNode<Control>("MergeVerticesSettings");
             OptionButton position = settings.GetNode<OptionButton>("Position");
-            AssertThat(position.GetItemText(position.Selected)).IsEqual("Last");
-            AssertThat(merge.Disabled).IsTrue();
+            Control nextRow = row.GetParent().GetNode<Control>("TransformTool");
+            AssertThat(position.GetItemText(position.Selected)).IsEqual("Last Selected");
+            AssertThat(settings.Visible).IsFalse();
+            using InputEventKey shiftM = new() { PhysicalKeycode = Key.M, ShiftPressed = true, Pressed = true };
+            app._Input(shiftM);
+            AssertThat(settings.Visible).IsFalse();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            float collapsedRowY = nextRow.Position.Y;
+            toggle.ButtonPressed = true;
+            AssertThat(settings.Visible).IsTrue();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            AssertThat(nextRow.Position.Y > collapsedRowY).IsTrue();
+            toggle.ButtonPressed = false;
+            AssertThat(settings.Visible).IsFalse();
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            AssertThat(nextRow.Position.Y).IsEqual(collapsedRowY);
+            toggle.ButtonPressed = true;
 
-            using InputEventKey enter = new() { Keycode = Key.Enter, Pressed = true };
-            app._Input(enter);
-            AssertThat(settings.GetNode<Label>("Warning").Visible).IsTrue();
+            session.Commands.Execute(new SelectionChangedCommand(
+                session.Selection, [new MeshSelectionGroup(id, [vertices[0].Value])]
+            ));
+            int invalidUndoCount = session.Commands.UndoCount;
+            merge.EmitSignal(BaseButton.SignalName.Pressed);
+            AssertThat(toast.IsVisibleInTree()).IsTrue();
+            AssertThat(toast.Text).IsEqual("Select at least one more vertex from the same mesh.");
+            app._Input(mergeKey);
+            AssertThat(toast.IsVisibleInTree()).IsTrue();
+            AssertThat(session.Commands.UndoCount).IsEqual(invalidUndoCount);
 
             VertexID first = vertices[1];
             VertexID last = vertices[0];
@@ -136,8 +166,12 @@ public sealed class MergeVerticesTest
             session.Commands.Execute(new SelectionChangedCommand(
                 session.Selection, [new MeshSelectionGroup(id, ordered)]
             ));
-            AssertThat(merge.Disabled).IsFalse();
+            AssertThat(settings.Visible).IsTrue();
+            int undoCount = session.Commands.UndoCount;
             merge.EmitSignal(BaseButton.SignalName.Pressed);
+            AssertThat(session.Commands.UndoCount).IsEqual(undoCount + 1);
+            AssertThat(sidePanel.CurrentToolSettings is null).IsTrue();
+            AssertThat(toast.IsVisibleInTree()).IsFalse();
             AssertThat(mesh.ContainsVertex(first)).IsFalse();
             AssertThat(mesh.GetVertexPosition(last)).IsEqual(lastPosition);
             AssertThat(session.Selection.MeshSelections[0].ComponentIds.Single()).IsEqual(last.Value);
@@ -157,11 +191,15 @@ public sealed class MergeVerticesTest
             session.Commands.Undo();
 
             position.EmitSignal(OptionButton.SignalName.ItemSelected, 2L);
-            app._Input(enter);
+            AssertThat(new ToolPreferences(optionsPath).MergePosition == VertexMergePosition.Centroid).IsTrue();
+            app._Input(mergeKey);
             AssertThat(mesh.GetVertexPosition(last)).IsEqual((firstPosition + lastPosition) / 2f);
             session.Commands.Undo();
 
             position.EmitSignal(OptionButton.SignalName.ItemSelected, 0L);
+            AssertThat(session.Commands.Redo()).IsTrue();
+            AssertThat(mesh.GetVertexPosition(last)).IsEqual((firstPosition + lastPosition) / 2f);
+            AssertThat(session.Commands.Undo()).IsTrue();
             merge.EmitSignal(BaseButton.SignalName.Pressed);
             AssertThat(mesh.ContainsVertex(last)).IsFalse();
             AssertThat(mesh.GetVertexPosition(first)).IsEqual(firstPosition);
@@ -196,6 +234,7 @@ public sealed class MergeVerticesTest
         }
         finally
         {
+            File.Delete(optionsPath);
             app.QueueFree();
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);

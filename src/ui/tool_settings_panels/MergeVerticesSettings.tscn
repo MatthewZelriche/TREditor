@@ -11,27 +11,3 @@ text = "Merge at"
 
 [node name="Position" type="OptionButton" parent="."]
 layout_mode = 2
-
-[node name="Actions" type="HBoxContainer" parent="."]
-layout_mode = 2
-
-[node name="Merge" type="Button" parent="Actions"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Merge Selected"
-
-[node name="Unavailable" type="Label" parent="Actions"]
-layout_mode = 2
-mouse_filter = 0
-theme_override_colors/font_color = Color(0.9, 0.73, 0.29, 1)
-text = "⚠"
-
-[node name="Warning" type="Label" parent="."]
-visible = false
-layout_mode = 2
-theme_override_colors/font_color = Color(0.9, 0.73, 0.29, 1)
-autowrap_mode = 3
-
-[node name="WarningTimer" type="Timer" parent="."]
-wait_time = 4.0
-one_shot = true

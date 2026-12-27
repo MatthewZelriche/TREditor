@@ -5,58 +5,132 @@ using Godot;
 public sealed record KeybindAction(
     StringName Id,
     string DisplayName,
-    InputEventWithModifiers? DefaultBinding
+    InputEventWithModifiers? DefaultBinding,
+    SelectionMode Modes = EditorTool.AllSelectionModes
 );
 
 // The rebindable actions of the application.
 public static class AppActions
 {
-    public static readonly StringName Undo = "edit_undo";
-    public static readonly StringName Redo = "edit_redo";
-    public static readonly StringName Delete = "edit_delete";
-    public static readonly StringName CameraForward = "camera_forward";
-    public static readonly StringName CameraBack = "camera_back";
-    public static readonly StringName CameraLeft = "camera_left";
-    public static readonly StringName CameraRight = "camera_right";
-    public static readonly StringName TransformRotate = "transform_rotate";
-    public static readonly StringName TransformTranslate = "transform_translate";
-    public static readonly StringName TransformScale = "transform_scale";
-    public static readonly StringName SelectionObject = "selection_object";
-    public static readonly StringName SelectionVertex = "selection_vertex";
-    public static readonly StringName SelectionEdge = "selection_edge";
-    public static readonly StringName SelectionFace = "selection_face";
+    public static readonly KeybindAction Undo = Keyboard("edit_undo", "Undo", Key.Z, ctrl: true);
+    public static readonly KeybindAction Redo = Keyboard("edit_redo", "Redo", Key.Y, ctrl: true);
+    public static readonly KeybindAction Delete = Keyboard(
+        "edit_delete",
+        "Delete Selection",
+        Key.Delete
+    );
+
+    public static readonly KeybindAction CameraForward = Keyboard(
+        "camera_forward",
+        "Camera Forward",
+        Key.W
+    );
+    public static readonly KeybindAction CameraBack = Keyboard("camera_back", "Camera Back", Key.S);
+    public static readonly KeybindAction CameraLeft = Keyboard("camera_left", "Camera Left", Key.A);
+    public static readonly KeybindAction CameraRight = Keyboard(
+        "camera_right",
+        "Camera Right",
+        Key.D
+    );
+
+    public static readonly KeybindAction TransformRotate = Keyboard(
+        "transform_rotate",
+        "Rotate Gizmo",
+        Key.R
+    );
+    public static readonly KeybindAction TransformTranslate = Keyboard(
+        "transform_translate",
+        "Translate Gizmo",
+        Key.T
+    );
+    public static readonly KeybindAction TransformScale = Keyboard(
+        "transform_scale",
+        "Scale Gizmo",
+        Key.Y
+    );
+
+    public static readonly KeybindAction SelectionObject = Keyboard(
+        "selection_object",
+        "Object Selection Mode",
+        Key.Key1
+    );
+    public static readonly KeybindAction SelectionVertex = Keyboard(
+        "selection_vertex",
+        "Vertex Selection Mode",
+        Key.Key2
+    );
+    public static readonly KeybindAction SelectionEdge = Keyboard(
+        "selection_edge",
+        "Edge Selection Mode",
+        Key.Key3
+    );
+    public static readonly KeybindAction SelectionFace = Keyboard(
+        "selection_face",
+        "Face Selection Mode",
+        Key.Key4
+    );
+
+    public static readonly KeybindAction MergeVertices = Keyboard(
+        "tool_merge_vertices",
+        "Merge Vertices",
+        Key.M,
+        SelectionMode.Vertex
+    );
+    public static readonly KeybindAction FlipNormals = Keyboard(
+        "tool_flip_normals",
+        "Flip Normals",
+        Key.N,
+        SelectionMode.Object
+    );
+    public static readonly KeybindAction FillFace = Keyboard(
+        "tool_fill_face",
+        "Fill Face",
+        Key.F,
+        SelectionMode.Edge
+    );
+    public static readonly KeybindAction Bevel = Keyboard(
+        "tool_bevel",
+        "Bevel",
+        Key.B,
+        SelectionMode.Edge
+    );
+    public static readonly KeybindAction CreatePrimitive = Keyboard(
+        "tool_create_primitive",
+        "Create Primitive",
+        Key.P,
+        SelectionMode.Object
+    );
+    public static readonly KeybindAction Transform = Keyboard("tool_transform", "Transform", Key.G);
 
     public static IReadOnlyList<KeybindAction> All { get; } =
     [
-        new(Undo, "Undo", new InputEventKey { PhysicalKeycode = Key.Z, CtrlPressed = true }),
-        new(Redo, "Redo", new InputEventKey { PhysicalKeycode = Key.Y, CtrlPressed = true }),
-        new(Delete, "Delete Selection", new InputEventKey { PhysicalKeycode = Key.Delete }),
-        new(CameraForward, "Camera Forward", new InputEventKey { PhysicalKeycode = Key.W }),
-        new(CameraBack, "Camera Back", new InputEventKey { PhysicalKeycode = Key.S }),
-        new(CameraLeft, "Camera Left", new InputEventKey { PhysicalKeycode = Key.A }),
-        new(CameraRight, "Camera Right", new InputEventKey { PhysicalKeycode = Key.D }),
-        new(TransformRotate, "Rotate Gizmo", new InputEventKey { PhysicalKeycode = Key.R }),
-        new(TransformTranslate, "Translate Gizmo", new InputEventKey { PhysicalKeycode = Key.T }),
-        new(TransformScale, "Scale Gizmo", new InputEventKey { PhysicalKeycode = Key.Y }),
-        new(
-            SelectionObject,
-            "Object Selection Mode",
-            new InputEventKey { PhysicalKeycode = Key.Key1 }
-        ),
-        new(
-            SelectionVertex,
-            "Vertex Selection Mode",
-            new InputEventKey { PhysicalKeycode = Key.Key2 }
-        ),
-        new(
-            SelectionEdge,
-            "Edge Selection Mode",
-            new InputEventKey { PhysicalKeycode = Key.Key3 }
-        ),
-        new(
-            SelectionFace,
-            "Face Selection Mode",
-            new InputEventKey { PhysicalKeycode = Key.Key4 }
-        ),
+        Undo,
+        Redo,
+        Delete,
+        CameraForward,
+        CameraBack,
+        CameraLeft,
+        CameraRight,
+        TransformRotate,
+        TransformTranslate,
+        TransformScale,
+        SelectionObject,
+        SelectionVertex,
+        SelectionEdge,
+        SelectionFace,
+        MergeVertices,
+        FlipNormals,
+        FillFace,
+        Bevel,
+        CreatePrimitive,
+        Transform,
     ];
+
+    private static KeybindAction Keyboard(
+        string id,
+        string name,
+        Key key,
+        SelectionMode modes = EditorTool.AllSelectionModes,
+        bool ctrl = false
+    ) => new(id, name, new InputEventKey { PhysicalKeycode = key, CtrlPressed = ctrl }, modes);
 }

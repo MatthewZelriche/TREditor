@@ -7,7 +7,7 @@ public sealed class ToolRegistry
     private readonly Dictionary<Type, Registration> _registrations = [];
 
     public void Register<TTool>(Func<TTool> factory)
-        where TTool : ToolBase
+        where TTool : EditorTool
     {
         ArgumentNullException.ThrowIfNull(factory);
         if (!_registrations.TryAdd(typeof(TTool), new Registration(() => factory())))
@@ -18,7 +18,7 @@ public sealed class ToolRegistry
         }
     }
 
-    public bool TryGetTool(Type toolType, out ToolBase? tool)
+    public bool TryGetTool(Type toolType, out EditorTool? tool)
     {
         ArgumentNullException.ThrowIfNull(toolType);
         if (!_registrations.TryGetValue(toolType, out Registration? registration))
@@ -32,9 +32,9 @@ public sealed class ToolRegistry
     }
 
     public bool TryGetTool<TTool>(out TTool? tool)
-        where TTool : ToolBase
+        where TTool : EditorTool
     {
-        if (TryGetTool(typeof(TTool), out ToolBase? registeredTool))
+        if (TryGetTool(typeof(TTool), out EditorTool? registeredTool))
         {
             tool = (TTool)registeredTool!;
             return true;
@@ -44,10 +44,10 @@ public sealed class ToolRegistry
         return false;
     }
 
-    public ToolBase GetTool(Type toolType)
+    public EditorTool GetTool(Type toolType)
     {
         ArgumentNullException.ThrowIfNull(toolType);
-        if (!TryGetTool(toolType, out ToolBase? tool))
+        if (!TryGetTool(toolType, out EditorTool? tool))
         {
             throw new KeyNotFoundException(
                 $"Tool type '{toolType.FullName}' is not registered."
@@ -58,28 +58,28 @@ public sealed class ToolRegistry
     }
 
     public TTool GetTool<TTool>()
-        where TTool : ToolBase
+        where TTool : EditorTool
     {
         return (TTool)GetTool(typeof(TTool));
     }
 
-    public IEnumerable<ToolBase> GetToolsForMode(SelectionMode selectionMode)
+    public IEnumerable<EditorTool> GetToolsForMode(SelectionMode selectionMode)
     {
         foreach ((Type toolType, Registration registration) in _registrations)
         {
-            ToolBase tool = registration.GetTool(toolType);
-            if ((tool.SupportedModes & selectionMode) == selectionMode)
+            EditorTool tool = registration.GetTool(toolType);
+            if (tool.Supports(selectionMode))
             {
                 yield return tool;
             }
         }
     }
 
-    private sealed class Registration(Func<ToolBase> factory)
+    private sealed class Registration(Func<EditorTool> factory)
     {
-        private ToolBase? _tool;
+        private EditorTool? _tool;
 
-        public ToolBase GetTool(Type registeredType)
+        public EditorTool GetTool(Type registeredType)
         {
             if (_tool is not null)
             {

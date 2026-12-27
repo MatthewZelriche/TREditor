@@ -1,11 +1,20 @@
 using Godot;
 
-public abstract class ToolBase
+public abstract class EditorTool
 {
     public abstract string Name { get; }
     public abstract SelectionMode SupportedModes { get; }
-    protected static SelectionMode AllSelectionModes =>
+    internal virtual KeybindAction? Shortcut => null;
+
+    protected internal const SelectionMode AllSelectionModes =
         SelectionMode.Object | SelectionMode.Vertex | SelectionMode.Edge | SelectionMode.Face;
+
+    internal bool Supports(SelectionMode mode) => (SupportedModes & mode) == mode;
+}
+
+public abstract class ToolBase : EditorTool
+{
+    internal virtual bool HasLiveEdit => false;
 
     internal void Activate(MainViewportArea mainViewportArea)
     {
@@ -38,4 +47,17 @@ public abstract class ToolBase
     }
 
     public virtual void DetachSettingsPanel(Control settingsPanel) { }
+}
+
+internal abstract class OneShotTool(KeybindAction shortcut) : EditorTool
+{
+    public sealed override string Name => shortcut.DisplayName;
+    public sealed override SelectionMode SupportedModes => shortcut.Modes;
+    internal sealed override KeybindAction Shortcut => shortcut;
+
+    internal virtual string? RunHint => null;
+    internal virtual Control? CreateOptionsPanel(System.Action changed) => null;
+
+    // Returns the reason when the operation cannot run on the current selection.
+    internal abstract string? Execute();
 }

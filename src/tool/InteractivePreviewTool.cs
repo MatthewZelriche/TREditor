@@ -18,6 +18,7 @@ internal abstract class InteractivePreviewTool(Session session, EditorVisualServ
     private InteractivePreviewSession? _previewSession;
 
     internal event Action? CancelRequested;
+    internal sealed override bool HasLiveEdit => true;
 
     protected Session Session { get; } = session;
     protected internal InteractivePreviewSession PreviewSession => _previewSession!;

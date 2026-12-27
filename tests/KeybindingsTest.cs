@@ -85,13 +85,13 @@ public sealed class KeybindingsTest
 
         AssertThat(InputMap.EventIsAction(ShiftMouse4(), "test_second", exactMatch: true))
             .IsTrue();
-        AssertThat(keybindings.FindActionBoundTo(ShiftMouse4())!.Id).IsEqual("test_second");
-        AssertThat(keybindings.FindActionBoundTo(CtrlA())!.Id).IsEqual("test_first");
+        AssertThat(keybindings.FindConflicts(keybindings.Actions[0], ShiftMouse4())[0].Id)
+            .IsEqual("test_second");
+        AssertThat(keybindings.FindConflicts(keybindings.Actions[1], CtrlA())[0].Id)
+            .IsEqual("test_first");
         AssertThat(
-                keybindings.FindActionBoundTo(new InputEventKey { PhysicalKeycode = Key.A })
-                    is null
-            )
-            .IsTrue();
+            keybindings.FindConflicts(keybindings.Actions[1], new InputEventKey { PhysicalKeycode = Key.A }).Length
+        ).IsEqual(0);
     }
 
     [TestCase]
@@ -243,9 +243,49 @@ public sealed class KeybindingsTest
         {
             if (action.DefaultBinding is not null)
             {
-                AssertThat(keybindings.FindActionBoundTo(action.DefaultBinding)!.Id)
-                    .IsEqual(action.Id);
+                AssertThat(keybindings.FindConflicts(action, action.DefaultBinding).Length).IsEqual(0);
             }
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void AShortcutCanBeSharedAcrossDisjointModes()
+    {
+        Keybindings keybindings = new(AppActions.All);
+        InputEventWithModifiers binding = AppActions.MergeVertices.DefaultBinding!;
+        keybindings.SetBinding(AppActions.Bevel.Id, binding);
+        AssertThat(Matches(keybindings.GetBinding(AppActions.MergeVertices.Id), binding)).IsTrue();
+        AssertThat(Matches(keybindings.GetBinding(AppActions.Bevel.Id), binding)).IsTrue();
+
+        AssertThat(keybindings.FindConflicts(AppActions.Transform, binding).Length).IsEqual(2);
+        keybindings.SetBinding(AppActions.Transform.Id, binding);
+        AssertThat(keybindings.GetBinding(AppActions.Bevel.Id) is null).IsTrue();
+        AssertThat(keybindings.GetBinding(AppActions.MergeVertices.Id) is null).IsTrue();
+        keybindings.ResetToDefaults();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void AnOlderSavedOverrideTakesPrecedenceOverANewToolDefault()
+    {
+        string path = CreateTempPath();
+        try
+        {
+            using ConfigFile config = new();
+            InputEventWithModifiers binding = AppActions.MergeVertices.DefaultBinding!;
+            config.SetValue("keybindings", AppActions.Undo.Id, binding);
+            AssertThat(config.Save(path)).IsEqual(Error.Ok);
+
+            Keybindings keybindings = new(AppActions.All);
+            AssertThat(keybindings.Load(path)).IsEqual(Error.Ok);
+            AssertThat(Matches(keybindings.GetBinding(AppActions.Undo.Id), binding)).IsTrue();
+            AssertThat(keybindings.GetBinding(AppActions.MergeVertices.Id) is null).IsTrue();
+            keybindings.ResetToDefaults();
+        }
+        finally
+        {
+            File.Delete(path);
         }
     }
 
@@ -257,21 +297,21 @@ public sealed class KeybindingsTest
 
         AssertThat(
                 Matches(
-                    keybindings.GetBinding(AppActions.TransformRotate),
+                    keybindings.GetBinding(AppActions.TransformRotate.Id),
                     new InputEventKey { PhysicalKeycode = Key.R }
                 )
             )
             .IsTrue();
         AssertThat(
                 Matches(
-                    keybindings.GetBinding(AppActions.TransformTranslate),
+                    keybindings.GetBinding(AppActions.TransformTranslate.Id),
                     new InputEventKey { PhysicalKeycode = Key.T }
                 )
             )
             .IsTrue();
         AssertThat(
                 Matches(
-                    keybindings.GetBinding(AppActions.TransformScale),
+                    keybindings.GetBinding(AppActions.TransformScale.Id),
                     new InputEventKey { PhysicalKeycode = Key.Y }
                 )
             )
@@ -286,28 +326,28 @@ public sealed class KeybindingsTest
 
         AssertThat(
                 Matches(
-                    keybindings.GetBinding(AppActions.SelectionObject),
+                    keybindings.GetBinding(AppActions.SelectionObject.Id),
                     new InputEventKey { PhysicalKeycode = Key.Key1 }
                 )
             )
             .IsTrue();
         AssertThat(
                 Matches(
-                    keybindings.GetBinding(AppActions.SelectionVertex),
+                    keybindings.GetBinding(AppActions.SelectionVertex.Id),
                     new InputEventKey { PhysicalKeycode = Key.Key2 }
                 )
             )
             .IsTrue();
         AssertThat(
                 Matches(
-                    keybindings.GetBinding(AppActions.SelectionEdge),
+                    keybindings.GetBinding(AppActions.SelectionEdge.Id),
                     new InputEventKey { PhysicalKeycode = Key.Key3 }
                 )
             )
             .IsTrue();
         AssertThat(
                 Matches(
-                    keybindings.GetBinding(AppActions.SelectionFace),
+                    keybindings.GetBinding(AppActions.SelectionFace.Id),
                     new InputEventKey { PhysicalKeycode = Key.Key4 }
                 )
             )
@@ -327,7 +367,7 @@ public sealed class KeybindingsTest
             Pressed = true,
         };
 
-        AssertThat(shiftW.IsActionPressed(AppActions.CameraForward)).IsTrue();
+        AssertThat(shiftW.IsActionPressed(AppActions.CameraForward.Id)).IsTrue();
     }
 
     [TestCase]

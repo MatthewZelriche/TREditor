@@ -13,8 +13,9 @@ internal sealed class BevelTool(
     private BevelSettings _settings = null!;
     private BevelPreviewSession Visit => (BevelPreviewSession)PreviewSession;
 
-    public override string Name => "Bevel";
-    public override SelectionMode SupportedModes => SelectionMode.Edge;
+    public override string Name => AppActions.Bevel.DisplayName;
+    public override SelectionMode SupportedModes => AppActions.Bevel.Modes;
+    internal override KeybindAction Shortcut => AppActions.Bevel;
     internal override string? NextUndoName => Visit.CanUndo ? "Bevel Settings" : null;
     internal override string? NextRedoName => Visit.CanRedo ? "Bevel Settings" : null;
 

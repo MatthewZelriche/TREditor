@@ -59,8 +59,8 @@ public sealed class ToolRegistryTest
     {
         ToolRegistry registry = CreateRegistry();
 
-        ToolBase[] objectTools = registry.GetToolsForMode(SelectionMode.Object).ToArray();
-        ToolBase[] vertexTools = registry.GetToolsForMode(SelectionMode.Vertex).ToArray();
+        EditorTool[] objectTools = registry.GetToolsForMode(SelectionMode.Object).ToArray();
+        EditorTool[] vertexTools = registry.GetToolsForMode(SelectionMode.Vertex).ToArray();
 
         AssertThat(objectTools.Any(tool => tool is ObjectTool)).IsTrue();
         AssertThat(objectTools.Any(tool => tool is AllModesTool)).IsTrue();

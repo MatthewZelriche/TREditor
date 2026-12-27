@@ -30,8 +30,8 @@ public partial class EditMenuController : PopupMenu
     // bindings and key bindings behave the same.
     public void RefreshShortcuts(Keybindings keybindings)
     {
-        SetActionShortcut(EditMenuItem.Undo, keybindings.GetBinding(AppActions.Undo));
-        SetActionShortcut(EditMenuItem.Redo, keybindings.GetBinding(AppActions.Redo));
+        SetActionShortcut(EditMenuItem.Undo, keybindings.GetBinding(AppActions.Undo.Id));
+        SetActionShortcut(EditMenuItem.Redo, keybindings.GetBinding(AppActions.Redo.Id));
     }
 
     private void SetActionShortcut(EditMenuItem item, InputEventWithModifiers? binding)

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 // Lists the rebindable actions and lets the user capture a new key or mouse button for each.
@@ -16,7 +17,6 @@ public partial class KeybindMenu : AcceptDialog
     private KeybindAction? _capturingAction;
     private (
         KeybindAction Action,
-        KeybindAction Conflicting,
         InputEventWithModifiers Binding
     )? _pendingConflict;
 
@@ -46,7 +46,7 @@ public partial class KeybindMenu : AcceptDialog
             _rows.AddChild(
                 new Label
                 {
-                    Text = action.DisplayName,
+                    Text = GetActionLabel(action),
                     SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 }
             );
@@ -61,7 +61,7 @@ public partial class KeybindMenu : AcceptDialog
             _rows.AddChild(clearButton);
 
             Button resetButton = new() { Text = "Reset" };
-            resetButton.Pressed += () => _keybindings.SetBinding(action.Id, action.DefaultBinding);
+            resetButton.Pressed += () => RequestBinding(action, action.DefaultBinding);
             _rows.AddChild(resetButton);
         }
 
@@ -137,25 +137,26 @@ public partial class KeybindMenu : AcceptDialog
         RefreshBindingTexts();
     }
 
-    private void RequestBinding(KeybindAction action, InputEventWithModifiers binding)
+    private void RequestBinding(KeybindAction action, InputEventWithModifiers? binding)
     {
-        KeybindAction? conflicting = _keybindings.FindActionBoundTo(binding);
-        if (conflicting is null)
+        if (binding is null)
+        {
+            _keybindings.SetBinding(action.Id, null);
+            return;
+        }
+
+        KeybindAction[] conflicts = _keybindings.FindConflicts(action, binding);
+        if (conflicts.Length == 0)
         {
             _keybindings.SetBinding(action.Id, binding);
             return;
         }
 
-        if (conflicting == action)
-        {
-            return;
-        }
-
-        _pendingConflict = (action, conflicting, binding);
+        _pendingConflict = (action, binding);
+        string affectedActions = string.Join(", ", conflicts.Select(GetActionLabel));
         _conflictDialog.DialogText =
-            $"{Keybindings.GetDisplayText(binding)} is already bound to \"{conflicting.DisplayName}\".\n\n"
-            + $"Bind it to \"{action.DisplayName}\" instead? "
-            + $"\"{conflicting.DisplayName}\" will be left unbound.";
+            $"{Keybindings.GetDisplayText(binding)} is already bound to {affectedActions}.\n\n"
+            + $"Bind it to {GetActionLabel(action)} and clear those bindings?";
         _conflictDialog.PopupCentered();
     }
 
@@ -167,9 +168,13 @@ public partial class KeybindMenu : AcceptDialog
         }
 
         _pendingConflict = null;
-        _keybindings.SetBinding(conflict.Conflicting.Id, null);
         _keybindings.SetBinding(conflict.Action.Id, conflict.Binding);
     }
+
+    private static string GetActionLabel(KeybindAction action) =>
+        action.Modes == EditorTool.AllSelectionModes
+            ? action.DisplayName
+            : $"{action.DisplayName} ({action.Modes})";
 
     private void RefreshBindingTexts()
     {

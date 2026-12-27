@@ -34,7 +34,7 @@ public sealed class InteractivePreviewToolTest
         AssertThat(face.Disabled).IsTrue();
         face.EmitSignal(Button.SignalName.Pressed);
         AssertThat(face.ButtonPressed).IsFalse();
-        fixture.App._Input(new InputEventAction { Action = AppActions.SelectionVertex, Pressed = true });
+        fixture.App._Input(new InputEventAction { Action = AppActions.SelectionVertex.Id, Pressed = true });
         MainViewportArea viewport = fixture.App.GetNode<MainViewportArea>(
             "UI/MainArea/Viewport/Container"
         );
@@ -237,7 +237,7 @@ public sealed class InteractivePreviewToolTest
             VBoxContainer buttons = App.GetNode<VBoxContainer>(
                 "UI/MainArea/Viewport/SidePanel/MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons"
             );
-            buttons.GetChildren().OfType<Button>().Single(button => button.Text == Preview.Name)
+            buttons.GetNode<Button>("TestPreview/Actions/Run")
                 .EmitSignal(Button.SignalName.Pressed);
             AssertThat(Preview.HasRecording).IsTrue();
         }

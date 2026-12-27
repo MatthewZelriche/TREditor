@@ -94,7 +94,7 @@ public sealed class DeleteSelectionTest
         tree.Root.AddChild(app);
         using HalfEdgeMesh first = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         using HalfEdgeMesh second = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
-        KeybindAction action = AppActions.All.Single(action => action.Id == AppActions.Delete);
+        KeybindAction action = AppActions.Delete;
         Keybindings bindings = new([action]);
         try
         {
@@ -120,7 +120,7 @@ public sealed class DeleteSelectionTest
                 .SequenceEqual([firstId, secondId])).IsTrue();
 
             using InputEventKey rebound = new() { PhysicalKeycode = Key.F8 };
-            bindings.SetBinding(AppActions.Delete, rebound);
+            bindings.SetBinding(AppActions.Delete.Id, rebound);
             app._Input(delete);
             AssertThat(session.Document.MeshCount).IsEqual(2);
             using InputEventKey press = new() { PhysicalKeycode = Key.F8, Pressed = true };

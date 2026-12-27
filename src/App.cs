@@ -29,6 +29,8 @@ public partial class App : Node
     private Node3D _world = null!;
     private DocumentSceneSynchronizer _documentSceneSynchronizer = null!;
     private EditorVisualService _editorVisuals = null!;
+    private MainViewportArea _viewport = null!;
+    internal ToolPreferences ToolPreferences { get; set; } = null!;
 
     public override void _Ready()
     {
@@ -40,6 +42,8 @@ public partial class App : Node
         _sidePanelController = GetNode<SidePanelController>("UI/MainArea/Viewport/SidePanel");
         _keybindMenu = GetNode<KeybindMenu>("KeybindMenu");
         _errorDialog = GetNode<AcceptDialog>("ErrorDialog");
+        _viewport = GetNode<MainViewportArea>("UI/MainArea/Viewport/Container");
+        ToolPreferences ??= new ToolPreferences("user://tool-options.cfg");
         _fileMenuController.NewRequested += NewDocument;
         _fileMenuController.OpenRequested += TryLoadDocument;
         _fileMenuController.CanSave = () => !_tools.HasActivePreview;
@@ -56,7 +60,7 @@ public partial class App : Node
         _editMenuController.UndoRequested += Undo;
         _editMenuController.RedoRequested += Redo;
         _world = GetNode<Node3D>("%World");
-        _editorVisuals = new EditorVisualService(_world, GetMainViewportArea());
+        _editorVisuals = new EditorVisualService(_world, _viewport);
         _documentSceneSynchronizer = new DocumentSceneSynchronizer(
             _world, CurrentDocument, _editorVisuals
         );
@@ -79,26 +83,32 @@ public partial class App : Node
 
     private void RegisterShortcutBehavior()
     {
-        _shortcuts.Register(AppActions.Undo, Undo, allowEcho: true);
-        _shortcuts.Register(AppActions.Redo, Redo, allowEcho: true);
-        _shortcuts.Register(AppActions.Delete, DeleteSelection);
+        _shortcuts.Register(AppActions.Undo.Id, Undo, allowEcho: true);
+        _shortcuts.Register(AppActions.Redo.Id, Redo, allowEcho: true);
+        _shortcuts.Register(AppActions.Delete.Id, DeleteSelection);
         _shortcuts.Register(
-            AppActions.SelectionObject,
+            AppActions.SelectionObject.Id,
             () => SetSelectionMode(SelectionMode.Object)
         );
         _shortcuts.Register(
-            AppActions.SelectionVertex,
+            AppActions.SelectionVertex.Id,
             () => SetSelectionMode(SelectionMode.Vertex)
         );
-        _shortcuts.Register(AppActions.SelectionEdge, () => SetSelectionMode(SelectionMode.Edge));
-        _shortcuts.Register(AppActions.SelectionFace, () => SetSelectionMode(SelectionMode.Face));
+        _shortcuts.Register(AppActions.SelectionEdge.Id, () => SetSelectionMode(SelectionMode.Edge));
+        _shortcuts.Register(AppActions.SelectionFace.Id, () => SetSelectionMode(SelectionMode.Face));
     }
 
     // Dispatch global shortcuts before offering key input to the active tool.
     public override void _Input(InputEvent @event)
     {
-        // Text fields keep their own editing shortcuts.
         Control? focus = GetViewport().GuiGetFocusOwner();
+        if (_keybindMenu.Visible || _errorDialog.Visible
+            || focus is OptionButton option && option.GetPopup().Visible)
+        {
+            return;
+        }
+
+        // Text fields keep their own editing shortcuts.
         if (focus is LineEdit or TextEdit)
         {
             if (
@@ -114,7 +124,8 @@ public partial class App : Node
 
         if (
             _shortcuts.TryDispatch(@event)
-            || (@event is InputEventKey key && _tools.TryHandleKeyInput(key, focus))
+            || (@event is InputEventKey key && !_viewport.IsCameraLooking
+                && (_tools.TryHandleKeyInput(key, focus) || _tools.TryDispatchToolShortcut(key)))
         )
         {
             GetViewport().SetInputAsHandled();
@@ -201,6 +212,7 @@ public partial class App : Node
 
     private void SetDocument(Document document, string? path)
     {
+        _viewport.ClearToolFailure();
         _tools.Dispose();
         CurrentSession.Selection.Changed -= OnSelectionChanged;
         CurrentSession.Commands.Changed -= UpdateEditMenu;
@@ -318,13 +330,12 @@ public partial class App : Node
             CurrentSession,
             _documentSceneSynchronizer,
             _editorVisuals,
-            GetMainViewportArea(),
-            _sidePanelController
+            _viewport,
+            _sidePanelController,
+            _keybindMenu.CurrentBindings,
+            ToolPreferences
         );
         tools.PreviewModeChanged += RefreshSelectionModeLock;
         return tools;
     }
-
-    private MainViewportArea GetMainViewportArea() =>
-        GetNode<MainViewportArea>("UI/MainArea/Viewport/Container");
 }
