@@ -41,6 +41,7 @@ class EditorVisualService : IDisposable
     private readonly TransformGizmoVisuals _transformGizmos;
     private Node3D? _meshGhost;
     private Node3D? _componentHighlights;
+    private MeshInstance3D? _faceHover;
     private MultiMesh? _vertexHighlightMultiMesh;
     private readonly Dictionary<
         ComponentHighlightKey,
@@ -95,14 +96,8 @@ class EditorVisualService : IDisposable
         DisableFog = true,
     };
 
-    private readonly StandardMaterial3D _faceHighlightMaterial = new()
-    {
-        AlbedoColor = new Color(1.0f, 0.65f, 0.05f, 0.4f),
-        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        DisableFog = true,
-    };
+    private readonly StandardMaterial3D _faceHighlightMaterial = CreateFaceHighlightMaterial(0.4f);
+    private readonly StandardMaterial3D _faceHoverMaterial = CreateFaceHighlightMaterial(0.25f);
 
     private readonly ShaderMaterial _vertexHighlightMaterial;
     private readonly ShaderMaterial _edgeHighlightMaterial;
@@ -213,14 +208,7 @@ class EditorVisualService : IDisposable
             // TODO: Retriangulation could be expensive on something like a "Select All" faces
             // on a complex mesh.
             root.AddChild(
-                new MeshInstance3D
-                {
-                    Name = $"FaceHighlight{index++}",
-                    Mesh = highlight.Mesh.Triangulate(highlight.Face).ToArrayMesh(),
-                    MaterialOverride = _faceHighlightMaterial,
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                    Transform = highlight.Transform,
-                }
+                CreateFaceHighlight($"FaceHighlight{index++}", highlight, _faceHighlightMaterial)
             );
         }
 
@@ -232,6 +220,42 @@ class EditorVisualService : IDisposable
         _visualRoot.AddChild(root);
         _componentHighlights = root;
     }
+
+    public void ShowFaceHover(FaceHighlightVisual? highlight)
+    {
+        if (_faceHover is not null)
+        {
+            _visualRoot.RemoveChild(_faceHover);
+            _faceHover.QueueFree();
+            _faceHover = null;
+        }
+
+        if (highlight is { } face)
+        {
+            _faceHover = CreateFaceHighlight("FaceHighlightHover", face, _faceHoverMaterial);
+            _visualRoot.AddChild(_faceHover);
+        }
+    }
+
+    private static StandardMaterial3D CreateFaceHighlightMaterial(float opacity) => new()
+    {
+        AlbedoColor = new Color(ActiveComponentColor, opacity),
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        DisableFog = true,
+    };
+
+    private static MeshInstance3D CreateFaceHighlight(
+        string name, FaceHighlightVisual highlight, StandardMaterial3D material
+    ) => new()
+    {
+        Name = name,
+        Mesh = highlight.Mesh.Triangulate(highlight.Face).ToArrayMesh(),
+        MaterialOverride = material,
+        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        Transform = highlight.Transform,
+    };
 
     public void ShowMeshFaces(
         Document document,
@@ -543,6 +567,7 @@ class EditorVisualService : IDisposable
 
     private void ClearVertexAndFaceHighlights()
     {
+        ShowFaceHover(null);
         _componentHighlightEntries.Clear();
         _vertexHighlightMultiMesh = null;
         _activeVertexCount = 0;

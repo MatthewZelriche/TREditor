@@ -133,6 +133,8 @@ class TransformTool : ToolBase
 
     protected override void OnCameraLookStarted() => _activeBehavior.ClearHover();
 
+    protected override void OnViewportMouseExited() => _activeBehavior.ClearHover();
+
     internal override bool TryHandleAppKeyInput(InputEventKey key, Control? focus)
     {
         if (
@@ -231,6 +233,12 @@ class TransformTool : ToolBase
 
     private void OnMeshChanged(DocumentMeshChange change)
     {
+        // Any mesh change can invalidate the face pick or change which face is visible.
+        if (_activeBehavior.SelectionMode == SelectionMode.Face)
+        {
+            _activeBehavior.ClearHover();
+        }
+
         bool selected = _activeBehavior.IsSelected(change.MeshId);
         if (
             _activeBehavior.SelectionMode == SelectionMode.Vertex

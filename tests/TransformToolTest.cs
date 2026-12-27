@@ -251,8 +251,15 @@ public sealed partial class TransformToolTest
                 .GetValueOrDefault();
             AssertThat(front.ComponentId != side.ComponentId).IsTrue();
 
+            Hover(tool, frontRay);
+            AssertThat(session.Selection.IsEmpty).IsTrue();
+            AssertThat(visualRoot.HasNode("FaceHighlightHover")).IsTrue();
+            MeshInstance3D hovered = visualRoot.GetNode<MeshInstance3D>("FaceHighlightHover");
+            float hoverOpacity = ((StandardMaterial3D)hovered.MaterialOverride).AlbedoColor.A;
+
             Click(tool, frontRay);
 
+            AssertThat(visualRoot.HasNode("FaceHighlightHover")).IsFalse();
             AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Face);
             AssertThat(session.Selection.MeshSelections.Length).IsEqual(1);
             AssertThat(session.Selection.MeshSelections[0].MeshId).IsEqual(meshId);
@@ -260,6 +267,22 @@ public sealed partial class TransformToolTest
                 .IsEqual(front.ComponentId);
             AssertThat(visualRoot.GetNode<Node3D>("FaceHighlights").GetChildCount())
                 .IsEqual(1);
+
+            MeshInstance3D selected = visualRoot.GetNode<MeshInstance3D>(
+                "FaceHighlights/FaceHighlight0"
+            );
+            float selectedOpacity = ((StandardMaterial3D)selected.MaterialOverride).AlbedoColor.A;
+            AssertThat(hoverOpacity).IsGreater(0f);
+            AssertThat(hoverOpacity).IsLess(selectedOpacity);
+
+            Hover(tool, frontRay);
+            AssertThat(visualRoot.HasNode("FaceHighlightHover")).IsFalse();
+            Hover(tool, sideRay);
+            AssertThat(visualRoot.HasNode("FaceHighlightHover")).IsTrue();
+            Hover(tool, new Ray(new Vector3(10f, 10f, 2f), Vector3.Forward));
+            AssertThat(visualRoot.HasNode("FaceHighlightHover")).IsFalse();
+            AssertThat(selected.IsInsideTree()).IsTrue();
+            AssertThat(session.Selection.Count).IsEqual(1);
 
             AssertThat(session.Commands.Undo()).IsTrue();
             AssertThat(session.Selection.IsEmpty).IsTrue();
@@ -1024,16 +1047,17 @@ public sealed partial class TransformToolTest
         viewport._UnhandledInput(button);
     }
 
-    [TestCase]
+    [TestCase(SelectionMode.Edge)]
+    [TestCase(SelectionMode.Face)]
     [RequireGodotRuntime]
-    public async Task RightMouseCameraLookSuspendsHoverAndSelection()
+    public async Task RightMouseCameraLookSuspendsHoverAndSelection(SelectionMode mode)
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         new Keybindings(AppActions.All);
         Session session = new(new Document());
         using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         session.Document.AddMesh(mesh, Transform3D.Identity);
-        session.Selection.Apply(SelectionState.Snapshot.Empty(SelectionMode.Edge));
+        session.Selection.Apply(SelectionState.Snapshot.Empty(mode));
 
         Node3D visualRoot = new();
         MainViewportArea viewportArea = new();
@@ -1046,6 +1070,11 @@ public sealed partial class TransformToolTest
         );
         tool.Activate(viewportArea);
 
+        int CountHighlights() => mode == SelectionMode.Face
+            ? (visualRoot.HasNode("FaceHighlightHover") ? 1 : 0)
+                + (visualRoot.GetNodeOrNull<Node3D>("FaceHighlights")?.GetChildCount() ?? 0)
+            : visuals.ActiveComponentHighlightCount;
+
         try
         {
             AppSubViewport viewport = viewportArea.Viewports.Single();
@@ -1057,37 +1086,43 @@ public sealed partial class TransformToolTest
             camera.Rotation = Vector3.Zero;
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
-            Vector2 edgePosition = camera.UnprojectPosition(new Vector3(0f, 0.5f, 0.5f));
-            using InputEventMouseMotion hover = new() { Position = edgePosition };
+            float targetHeight = mode == SelectionMode.Edge ? 0.5f : 0f;
+            Vector2 position = camera.UnprojectPosition(new Vector3(0f, targetHeight, 0.5f));
+            using InputEventMouseMotion hover = new() { Position = position };
             using InputEventMouseButton leftClick = new()
             {
                 ButtonIndex = MouseButton.Left,
-                Position = edgePosition,
+                Position = position,
                 Pressed = true,
             };
             using InputEventMouseButton rightClick = new()
             {
                 ButtonIndex = MouseButton.Right,
-                Position = edgePosition,
+                Position = position,
                 Pressed = true,
             };
 
             viewport.PushInput(hover, inLocalCoords: true);
-            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(1);
+            AssertThat(CountHighlights()).IsEqual(1);
+
+            container.EmitSignal(Control.SignalName.MouseExited);
+            AssertThat(CountHighlights()).IsEqual(0);
+            viewport.PushInput(hover, inLocalCoords: true);
+            AssertThat(CountHighlights()).IsEqual(1);
 
             container.EmitSignal(Control.SignalName.GuiInput, rightClick);
-            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(0);
+            AssertThat(CountHighlights()).IsEqual(0);
 
             viewport.PushInput(hover, inLocalCoords: true);
             viewport.PushInput(leftClick, inLocalCoords: true);
-            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(0);
+            AssertThat(CountHighlights()).IsEqual(0);
             AssertThat(session.Selection.IsEmpty).IsTrue();
 
             rightClick.Pressed = false;
             tree.Root.EmitSignal(Window.SignalName.WindowInput, rightClick);
 
             viewport.PushInput(hover, inLocalCoords: true);
-            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(1);
+            AssertThat(CountHighlights()).IsEqual(1);
             viewport.PushInput(leftClick, inLocalCoords: true);
             AssertThat(session.Selection.Count).IsEqual(1);
 
@@ -1096,7 +1131,7 @@ public sealed partial class TransformToolTest
             leftClick.Position = new Vector2(10f, 10f);
             viewport.PushInput(leftClick, inLocalCoords: true);
             AssertThat(session.Selection.Count).IsEqual(1);
-            AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(1);
+            AssertThat(CountHighlights()).IsEqual(1);
         }
         finally
         {

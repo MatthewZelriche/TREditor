@@ -21,12 +21,14 @@ public abstract class ToolBase : EditorTool
         OnActivate();
         mainViewportArea.InputReceived += OnViewportInputReceived;
         mainViewportArea.CameraLookStarted += OnCameraLookStarted;
+        mainViewportArea.ViewportMouseExited += OnViewportMouseExited;
     }
 
     internal void Deactivate(MainViewportArea mainViewportArea)
     {
         mainViewportArea.InputReceived -= OnViewportInputReceived;
         mainViewportArea.CameraLookStarted -= OnCameraLookStarted;
+        mainViewportArea.ViewportMouseExited -= OnViewportMouseExited;
         OnDeactivate();
     }
 
@@ -35,6 +37,8 @@ public abstract class ToolBase : EditorTool
     protected virtual void OnDeactivate() { }
 
     protected virtual void OnCameraLookStarted() { }
+
+    protected virtual void OnViewportMouseExited() { }
 
     protected abstract void OnViewportInputReceived(ViewportInputEvent @event);
 

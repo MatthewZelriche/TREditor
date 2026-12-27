@@ -443,19 +443,17 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
     )
         : base(document, commands, selection, picking, editorVisuals) { }
 
-    protected virtual bool ShowsHover => false;
-
     protected bool IsActive(Guid meshId, ulong componentId)
     {
-        if (
+        return (
             _hovered is { } hovered
             && hovered.MeshId == meshId
             && hovered.ComponentId == componentId
-        )
-        {
-            return true;
-        }
+        ) || IsComponentSelected(meshId, componentId);
+    }
 
+    protected bool IsComponentSelected(Guid meshId, ulong componentId)
+    {
         foreach (MeshSelectionGroup selected in Selection.MeshSelections)
         {
             if (selected.MeshId != meshId)
@@ -476,10 +474,7 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
 
     public override void UpdateHover(Ray? ray, ComponentPickQuery? componentPick)
     {
-        SelectionPick? hovered =
-            ShowsHover && ray is { } pickingRay
-                ? Pick(pickingRay, componentPick)
-                : null;
+        SelectionPick? hovered = ray is { } pickingRay ? Pick(pickingRay, componentPick) : null;
         if (SameComponent(_hovered, hovered))
         {
             return;
@@ -487,8 +482,7 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
 
         SelectionPick? previous = _hovered;
         _hovered = hovered;
-        UpdateHighlight(previous);
-        UpdateHighlight(hovered);
+        OnHoverChanged(previous, hovered);
     }
 
     public override void ClearHover()
@@ -500,7 +494,13 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
 
         SelectionPick previous = _hovered.Value;
         _hovered = null;
+        OnHoverChanged(previous, null);
+    }
+
+    protected virtual void OnHoverChanged(SelectionPick? previous, SelectionPick? hovered)
+    {
         UpdateHighlight(previous);
+        UpdateHighlight(hovered);
     }
 
     private void UpdateHighlight(SelectionPick? pick)
@@ -784,7 +784,6 @@ internal abstract class EdgeAlignedTransformBehavior : ComponentTransformBehavio
 internal sealed class VertexTransformBehavior : EdgeAlignedTransformBehavior
 {
     public override SelectionMode SelectionMode => SelectionMode.Vertex;
-    protected override bool ShowsHover => true;
 
     public VertexTransformBehavior(
         Document document,
@@ -882,7 +881,6 @@ internal sealed class VertexTransformBehavior : EdgeAlignedTransformBehavior
 internal sealed class EdgeTransformBehavior : EdgeAlignedTransformBehavior
 {
     public override SelectionMode SelectionMode => SelectionMode.Edge;
-    protected override bool ShowsHover => true;
 
     public EdgeTransformBehavior(
         Document document,
@@ -954,6 +952,29 @@ internal sealed class FaceTransformBehavior : ComponentTransformBehavior
         EditorVisualService? editorVisuals
     )
         : base(document, commands, selection, picking, editorVisuals) { }
+
+    protected override void OnHoverChanged(SelectionPick? previous, SelectionPick? hovered)
+    {
+        if (EditorVisuals is not { } visuals)
+        {
+            return;
+        }
+
+        if (
+            hovered is { ComponentId: { } faceId } hit
+            && !IsComponentSelected(hit.MeshId, faceId)
+        )
+        {
+            DocumentMesh mesh = Document.GetDocumentMesh(hit.MeshId);
+            visuals.ShowFaceHover(
+                new FaceHighlightVisual(mesh.Mesh, new FaceID(faceId), mesh.Transform)
+            );
+        }
+        else
+        {
+            visuals.ShowFaceHover(null);
+        }
+    }
 
     public override bool TryGetPivot(TransformSpace space, out Transform3D pivot)
     {

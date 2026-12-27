@@ -12,6 +12,7 @@ public partial class MainViewportArea : TilingPaneContainer<AppViewport>
 
     public event Action<ViewportInputEvent>? InputReceived;
     internal event Action? CameraLookStarted;
+    internal event Action? ViewportMouseExited;
     public event Action<AppSubViewport>? ViewportAdded;
     public event Action<AppSubViewport>? ViewportRemoved;
 
@@ -88,6 +89,7 @@ public partial class MainViewportArea : TilingPaneContainer<AppViewport>
     protected override void OnPaneAdded(TilingContainerPane<AppViewport> pane)
     {
         pane.Content.InputReceived += OnViewportInputReceived;
+        pane.Content.MouseExited += OnViewportMouseExited;
         pane.Content.TryRightMouseShortcut = TryMouseShortcut;
         AppSubViewport viewport = pane.Content.GetNode<AppSubViewport>("SubViewport");
         viewport.GetNode<FpsCameraController>("Camera3D").LookStarted += OnCameraLookStarted;
@@ -98,6 +100,7 @@ public partial class MainViewportArea : TilingPaneContainer<AppViewport>
     protected override void OnPaneRemoved(TilingContainerPane<AppViewport> pane)
     {
         pane.Content.InputReceived -= OnViewportInputReceived;
+        pane.Content.MouseExited -= OnViewportMouseExited;
         pane.Content.TryRightMouseShortcut = null;
         AppSubViewport viewport = pane.Content.GetNode<AppSubViewport>("SubViewport");
         FpsCameraController camera = viewport.GetNode<FpsCameraController>("Camera3D");
@@ -115,6 +118,8 @@ public partial class MainViewportArea : TilingPaneContainer<AppViewport>
         _lookCamera = camera;
         CameraLookStarted?.Invoke();
     }
+
+    private void OnViewportMouseExited() => ViewportMouseExited?.Invoke();
 
     private void OnViewportInputReceived(ViewportInputEvent @event)
     {
