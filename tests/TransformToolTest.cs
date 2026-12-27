@@ -227,8 +227,8 @@ public sealed partial class TransformToolTest
         TestMainViewportArea viewportArea = new();
         tree.Root.AddChild(visualRoot);
         tree.Root.AddChild(viewportArea);
-        DocumentSceneSynchronizer synchronizer = new(visualRoot, session.Document);
         EditorVisualService visuals = new(visualRoot, viewportArea);
+        DocumentSceneSynchronizer synchronizer = new(visualRoot, session.Document, visuals);
         TestTransformTool tool = new(
             session.Document,
             session.Commands,
@@ -237,6 +237,10 @@ public sealed partial class TransformToolTest
             visuals
         );
         tool.Activate(viewportArea);
+
+        MeshInstance3D ReadOverlay() => visualRoot.GetNode<MeshInstance3D>(
+            $"FaceHighlights/FaceHighlight_{meshId:N}"
+        );
 
         try
         {
@@ -268,9 +272,7 @@ public sealed partial class TransformToolTest
             AssertThat(visualRoot.GetNode<Node3D>("FaceHighlights").GetChildCount())
                 .IsEqual(1);
 
-            MeshInstance3D selected = visualRoot.GetNode<MeshInstance3D>(
-                "FaceHighlights/FaceHighlight0"
-            );
+            MeshInstance3D selected = ReadOverlay();
             float selectedOpacity = ((StandardMaterial3D)selected.MaterialOverride).AlbedoColor.A;
             AssertThat(hoverOpacity).IsGreater(0f);
             AssertThat(hoverOpacity).IsLess(selectedOpacity);
@@ -303,24 +305,28 @@ public sealed partial class TransformToolTest
             AssertThat(session.Selection.MeshSelections[0].ComponentIds[1])
                 .IsEqual(side.ComponentId);
             AssertThat(visualRoot.GetNode<Node3D>("FaceHighlights").GetChildCount())
-                .IsEqual(2);
+                .IsEqual(1);
+            Vector3[] frontTriangles = mesh.Triangulate(new FaceID(front.ComponentId))
+                .ToArrayMesh()!.GetFaces();
+            Vector3[] sideTriangles = mesh.Triangulate(new FaceID(side.ComponentId))
+                .ToArrayMesh()!.GetFaces();
+            AssertThat(ReadOverlay().Mesh.GetFaces().SequenceEqual(frontTriangles.Concat(sideTriangles)))
+                .IsTrue();
 
             AssertThat(session.Commands.Undo()).IsTrue();
             AssertThat(session.Selection.MeshSelections[0].ComponentIds.Length).IsEqual(1);
-            AssertThat(visualRoot.GetNode<Node3D>("FaceHighlights").GetChildCount())
-                .IsEqual(1);
+            AssertThat(ReadOverlay().Mesh.GetFaces().SequenceEqual(frontTriangles)).IsTrue();
 
             AssertThat(session.Commands.Redo()).IsTrue();
             AssertThat(session.Selection.MeshSelections[0].ComponentIds.Length).IsEqual(2);
-            AssertThat(visualRoot.GetNode<Node3D>("FaceHighlights").GetChildCount())
-                .IsEqual(2);
+            AssertThat(ReadOverlay().Mesh.GetFaces().Length).IsEqual(12);
         }
         finally
         {
             tool.Deactivate(viewportArea);
+            synchronizer.Dispose();
             visuals.Dispose();
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-            synchronizer.Dispose();
             viewportArea.Free();
             visualRoot.Free();
         }
@@ -747,7 +753,7 @@ public sealed partial class TransformToolTest
             Vector3 handle = origin + axis * (1.425f * GetGizmoScale(gizmo, camera, origin));
             MeshInstance3D surface = app.GetNode<MeshInstance3D>($"%World/Mesh_{meshId:N}");
             Vector3 ReadHighlightedCorner() => transform * app.GetNode<MeshInstance3D>(
-                "%World/FaceHighlights/FaceHighlight0"
+                $"%World/FaceHighlights/FaceHighlight_{meshId:N}"
             ).Mesh.GetFaces()[0];
             Vector3 originalCorner = ReadHighlightedCorner();
             Vector3 targetCorner = originalCorner + axis * 0.5f;

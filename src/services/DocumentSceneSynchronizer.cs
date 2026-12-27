@@ -29,7 +29,9 @@ sealed class DocumentSceneSynchronizer : IDisposable
 
     public void ShowGeometryPreview(Guid id, HalfEdgeMesh mesh)
     {
-        _renderer.UpdateGeometry(id, mesh.Triangulate());
+        TriangulatedMesh triangulated = mesh.Triangulate();
+        _renderer.UpdateGeometry(id, triangulated);
+        _editorVisuals?.UpdateFaceHighlightGeometry(id, triangulated);
         _editorVisuals?.UpdateMeshEdges(id, mesh, _document.GetMeshTransform(id));
     }
 
@@ -67,6 +69,7 @@ sealed class DocumentSceneSynchronizer : IDisposable
         _document.MeshChanged -= OnMeshChanged;
         foreach (Guid id in _renderer.RenderedMeshIds)
         {
+            _editorVisuals?.RemoveFaceHighlightGeometry(id);
             _editorVisuals?.RemoveMeshEdges(id);
         }
         _renderer.Dispose();
@@ -91,6 +94,7 @@ sealed class DocumentSceneSynchronizer : IDisposable
             case DocumentMeshChangeKind.Removed:
                 _renderer.RemoveMesh(change.MeshId);
                 _picking.RemoveMesh(change.MeshId);
+                _editorVisuals?.RemoveFaceHighlightGeometry(change.MeshId);
                 _editorVisuals?.RemoveMeshEdges(change.MeshId);
                 break;
             case DocumentMeshChangeKind.Geometry:
@@ -112,6 +116,7 @@ sealed class DocumentSceneSynchronizer : IDisposable
         TriangulatedMesh triangulated = mesh.Mesh.Triangulate();
         _renderer.AddMesh(id, mesh.Transform, triangulated);
         _picking.AddMesh(id, mesh.Transform, mesh.Mesh, triangulated);
+        _editorVisuals?.UpdateFaceHighlightGeometry(id, triangulated);
         _editorVisuals?.UpdateMeshEdges(id, mesh.Mesh, mesh.Transform);
     }
 
@@ -120,6 +125,7 @@ sealed class DocumentSceneSynchronizer : IDisposable
         TriangulatedMesh triangulated = mesh.Triangulate();
         _renderer.UpdateGeometry(id, triangulated);
         _picking.UpdateGeometry(id, mesh, triangulated);
+        _editorVisuals?.UpdateFaceHighlightGeometry(id, triangulated);
         _editorVisuals?.UpdateMeshEdges(id, mesh, _document.GetMeshTransform(id));
     }
 }

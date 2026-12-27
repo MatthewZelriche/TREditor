@@ -84,7 +84,7 @@ internal sealed class ExtrusionPreview(
             }
             if (mode == SelectionMode.Face)
             {
-                visuals?.ShowMeshFaces(document, groups, _meshes);
+                visuals?.ShowMeshFaces(document, groups);
             }
             _extrusions = extrusions;
         }

@@ -12,7 +12,7 @@ public sealed partial class EditorVisualServiceTest
 {
     [TestCase]
     [RequireGodotRuntime]
-    public async Task HighlightsOneFaceAndClearsIt()
+    public async Task HighlightsPublishedFacesAndClearsThem()
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         Node3D visualRoot = new();
@@ -23,19 +23,30 @@ public sealed partial class EditorVisualServiceTest
         using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
             new BoxDescription(new Vector3(2f, 4f, 6f))
         );
+        using HalfEdgeMesh preview = PrimitiveMeshFactory.CreateBox(
+            new BoxDescription(new Vector3(3f, 5f, 7f))
+        );
         Transform3D transform = new(Basis.Identity, new Vector3(3f, 4f, 5f));
+        Document document = new();
+        Guid meshId = document.AddMesh(mesh, transform);
+        Guid otherId = document.AddMesh(mesh, Transform3D.Identity);
         try
         {
-            visuals.ShowFaceHighlights(
-                new[] { new FaceHighlightVisual(mesh, new FaceID(0), transform) }
-            );
+            visuals.UpdateFaceHighlightGeometry(meshId, preview.Triangulate());
+            visuals.UpdateFaceHighlightGeometry(otherId, mesh.Triangulate());
+            visuals.ShowMeshFaces(document, [new(meshId, [0]), new(otherId, [0])]);
 
-            MeshInstance3D highlight = visualRoot.GetNode<MeshInstance3D>(
-                "FaceHighlights/FaceHighlight0"
-            );
+            Node3D faceHighlights = visualRoot.GetNode<Node3D>("FaceHighlights");
+            AssertThat(faceHighlights.GetChildCount()).IsEqual(2);
+            MeshInstance3D highlight = faceHighlights.GetNode<MeshInstance3D>($"FaceHighlight_{meshId:N}");
+            MeshInstance3D other = faceHighlights.GetNode<MeshInstance3D>($"FaceHighlight_{otherId:N}");
             StandardMaterial3D material = (StandardMaterial3D)highlight.MaterialOverride;
             AssertThat(highlight.Transform).IsEqual(transform);
-            AssertThat(highlight.Mesh.GetFaces().Length).IsEqual(6);
+            AssertThat(other.Transform).IsEqual(Transform3D.Identity);
+            Vector3[] previewTriangles = preview.Triangulate(new FaceID(0)).ToArrayMesh()!.GetFaces();
+            Vector3[] documentTriangles = mesh.Triangulate(new FaceID(0)).ToArrayMesh()!.GetFaces();
+            AssertThat(highlight.Mesh.GetFaces().AsSpan().SequenceEqual(previewTriangles)).IsTrue();
+            AssertThat(other.Mesh.GetFaces().AsSpan().SequenceEqual(documentTriangles)).IsTrue();
             AssertThat(highlight.CastShadow)
                 .IsEqual(GeometryInstance3D.ShadowCastingSetting.Off);
             AssertThat(material.AlbedoColor.A).IsLess(1f);
@@ -74,7 +85,6 @@ public sealed partial class EditorVisualServiceTest
                 .IsFalse();
             AssertThat(vertices.ExtraCullMargin).IsEqual(1_000f);
 
-            Guid meshId = Guid.NewGuid();
             visuals.UpdateMeshEdges(meshId, mesh, transform);
             HalfEdgeMesh.EdgesView.Enumerator meshEdges = mesh.Edges().GetEnumerator();
             AssertThat(meshEdges.MoveNext()).IsTrue();

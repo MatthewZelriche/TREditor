@@ -25,6 +25,58 @@ class EditorVisualService : IDisposable
         public HashSet<ulong> ActiveEdges { get; } = [];
     }
 
+    private sealed class FaceHighlightGeometry(TriangulatedMesh triangulated)
+    {
+        private readonly Vector3[] _vertices = triangulated.Vertices;
+        private readonly int[] _indices = triangulated.Indices;
+        private readonly ulong[] _triangleFaceIds = triangulated.TriangleFaceIds;
+        private Dictionary<ulong, (int Start, int Count)>? _faceRanges;
+
+        public ArrayMesh? CreateOverlay(ReadOnlySpan<ulong> selectedFaces)
+        {
+            Dictionary<ulong, (int Start, int Count)> ranges = _faceRanges ??= BuildFaceRanges();
+            int vertexCount = 0;
+            foreach (ulong faceId in selectedFaces)
+            {
+                vertexCount += ranges.GetValueOrDefault(faceId).Count;
+            }
+
+            Vector3[] vertices = new Vector3[vertexCount];
+            int vertex = 0;
+            foreach (ulong faceId in selectedFaces)
+            {
+                // Faces without triangles have no highlight geometry.
+                (int start, int count) = ranges.GetValueOrDefault(faceId);
+                foreach (int index in _indices.AsSpan(start, count))
+                {
+                    vertices[vertex++] = _vertices[index];
+                }
+            }
+
+            return CreatePositionMesh(Mesh.PrimitiveType.Triangles, vertices);
+        }
+
+        private Dictionary<ulong, (int Start, int Count)> BuildFaceRanges()
+        {
+            Dictionary<ulong, (int Start, int Count)> ranges = [];
+            // Triangulate emits each face's triangles consecutively.
+            for (int start = 0; start < _triangleFaceIds.Length;)
+            {
+                ulong faceId = _triangleFaceIds[start];
+                int end = start + 1;
+                while (end < _triangleFaceIds.Length && _triangleFaceIds[end] == faceId)
+                {
+                    end++;
+                }
+
+                ranges.Add(faceId, (start * 3, (end - start) * 3));
+                start = end;
+            }
+
+            return ranges;
+        }
+    }
+
     private readonly record struct ComponentHighlightKey(Guid MeshId, ulong ComponentId);
 
     private readonly record struct ComponentHighlightEntry(int Index, bool Active);
@@ -48,6 +100,7 @@ class EditorVisualService : IDisposable
         ComponentHighlightEntry
     > _componentHighlightEntries = [];
 
+    private readonly Dictionary<Guid, FaceHighlightGeometry> _faceGeometry = [];
     private readonly Dictionary<Guid, MeshEdgeVisuals> _meshEdges = [];
     private Func<Guid, ulong, bool>? _isEdgeActive;
     private int _activeVertexCount;
@@ -197,18 +250,29 @@ class EditorVisualService : IDisposable
         _meshGhost = null;
     }
 
-    public void ShowFaceHighlights(IEnumerable<FaceHighlightVisual> highlights)
+    public void UpdateFaceHighlightGeometry(Guid meshId, TriangulatedMesh triangulated) =>
+        _faceGeometry[meshId] = new FaceHighlightGeometry(triangulated);
+
+    public void RemoveFaceHighlightGeometry(Guid meshId) => _faceGeometry.Remove(meshId);
+
+    public void ShowMeshFaces(Document document, IEnumerable<MeshSelectionGroup> groups)
     {
         ClearComponentHighlights();
         Node3D? root = null;
-        int index = 0;
-        foreach (FaceHighlightVisual highlight in highlights)
+        foreach (MeshSelectionGroup group in groups)
         {
+            FaceHighlightGeometry geometry = _faceGeometry[group.MeshId];
+            if (geometry.CreateOverlay(group.ComponentIds.AsSpan()) is not { } mesh)
+            {
+                continue;
+            }
+
             root ??= new Node3D { Name = "FaceHighlights" };
-            // TODO: Retriangulation could be expensive on something like a "Select All" faces
-            // on a complex mesh.
             root.AddChild(
-                CreateFaceHighlight($"FaceHighlight{index++}", highlight, _faceHighlightMaterial)
+                CreateFaceHighlight(
+                    $"FaceHighlight_{group.MeshId:N}", mesh,
+                    document.GetMeshTransform(group.MeshId), _faceHighlightMaterial
+                )
             );
         }
 
@@ -232,7 +296,10 @@ class EditorVisualService : IDisposable
 
         if (highlight is { } face)
         {
-            _faceHover = CreateFaceHighlight("FaceHighlightHover", face, _faceHoverMaterial);
+            _faceHover = CreateFaceHighlight(
+                "FaceHighlightHover", face.Mesh.Triangulate(face.Face).ToArrayMesh(),
+                face.Transform, _faceHoverMaterial
+            );
             _visualRoot.AddChild(_faceHover);
         }
     }
@@ -247,34 +314,15 @@ class EditorVisualService : IDisposable
     };
 
     private static MeshInstance3D CreateFaceHighlight(
-        string name, FaceHighlightVisual highlight, StandardMaterial3D material
+        string name, ArrayMesh? mesh, Transform3D transform, StandardMaterial3D material
     ) => new()
     {
         Name = name,
-        Mesh = highlight.Mesh.Triangulate(highlight.Face).ToArrayMesh(),
+        Mesh = mesh,
         MaterialOverride = material,
         CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        Transform = highlight.Transform,
+        Transform = transform,
     };
-
-    public void ShowMeshFaces(
-        Document document,
-        IEnumerable<MeshSelectionGroup> groups,
-        IReadOnlyDictionary<Guid, HalfEdgeMesh>? previews = null
-    )
-    {
-        List<FaceHighlightVisual> highlights = [];
-        foreach (MeshSelectionGroup group in groups)
-        {
-            DocumentMesh mesh = document.GetDocumentMesh(group.MeshId);
-            HalfEdgeMesh geometry = previews?.GetValueOrDefault(group.MeshId) ?? mesh.Mesh;
-            foreach (ulong faceId in group.ComponentIds)
-            {
-                highlights.Add(new FaceHighlightVisual(geometry, new FaceID(faceId), mesh.Transform));
-            }
-        }
-        ShowFaceHighlights(highlights);
-    }
 
     public void ShowMeshVertices(Document document, Func<Guid, ulong, bool>? isActive = null)
     {
@@ -604,7 +652,7 @@ class EditorVisualService : IDisposable
 
     private static ArrayMesh? BuildWireMesh(HalfEdgeMesh source)
     {
-        return CreateLineMesh(CollectWireVertices(source));
+        return CreatePositionMesh(Mesh.PrimitiveType.Lines, CollectWireVertices(source).ToArray());
     }
 
     private static ArrayMesh? BuildPlanarWireMesh(HalfEdgeMesh source)
@@ -616,7 +664,7 @@ class EditorVisualService : IDisposable
             position.Y = 0f;
             vertices[index] = position;
         }
-        return CreateLineMesh(vertices);
+        return CreatePositionMesh(Mesh.PrimitiveType.Lines, vertices.ToArray());
     }
 
     private static List<Vector3> CollectWireVertices(HalfEdgeMesh source)
@@ -631,25 +679,26 @@ class EditorVisualService : IDisposable
         return wireVertices;
     }
 
-    private static ArrayMesh? CreateLineMesh(List<Vector3> vertices)
+    private static ArrayMesh? CreatePositionMesh(Mesh.PrimitiveType primitive, Vector3[] vertices)
     {
-        if (vertices.Count == 0)
+        if (vertices.Length == 0)
         {
             return null;
         }
 
-        Godot.Collections.Array wireArrays = [];
-        wireArrays.Resize((int)Mesh.ArrayType.Max);
-        wireArrays[(int)Mesh.ArrayType.Vertex] = vertices.ToArray();
+        Godot.Collections.Array arrays = [];
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = vertices;
 
-        ArrayMesh wireMesh = new();
-        wireMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, wireArrays);
-        return wireMesh;
+        ArrayMesh mesh = new();
+        mesh.AddSurfaceFromArrays(primitive, arrays);
+        return mesh;
     }
 
     public void Dispose()
     {
         ClearComponentHighlights();
+        _faceGeometry.Clear();
         foreach (Guid meshId in _meshEdges.Keys)
         {
             RemoveMeshEdges(meshId);
