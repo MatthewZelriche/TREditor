@@ -76,6 +76,12 @@ public static class AppActions
         Key.M,
         SelectionMode.Vertex
     );
+    public static readonly KeybindAction DissolveVertices = Keyboard(
+        "tool_dissolve_vertices",
+        "Dissolve Vertex",
+        Key.X,
+        SelectionMode.Vertex
+    );
     public static readonly KeybindAction FlipNormals = Keyboard(
         "tool_flip_normals",
         "Flip Normals",
@@ -119,6 +125,7 @@ public static class AppActions
         SelectionEdge,
         SelectionFace,
         MergeVertices,
+        DissolveVertices,
         FlipNormals,
         FillFace,
         Bevel,
