@@ -94,6 +94,12 @@ public static class AppActions
         Key.F,
         SelectionMode.Edge
     );
+    public static readonly KeybindAction BridgeEdges = Keyboard(
+        "tool_bridge_edges",
+        "Bridge Edges",
+        Key.J,
+        SelectionMode.Edge
+    );
     public static readonly KeybindAction Bevel = Keyboard(
         "tool_bevel",
         "Bevel",
@@ -128,6 +134,7 @@ public static class AppActions
         DissolveVertices,
         FlipNormals,
         FillFace,
+        BridgeEdges,
         Bevel,
         CreatePrimitive,
         Transform,

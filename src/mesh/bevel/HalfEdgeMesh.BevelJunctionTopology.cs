@@ -128,7 +128,7 @@ internal sealed unsafe partial class HalfEdgeMesh
                 PooledList<Corner> corners = new();
                 PooledList<int> polygon = new();
                 PooledList<int> triangles = new();
-                List<BevelTriangle> surface = [];
+                List<MeshTriangle> surface = [];
                 try
                 {
                     foreach (PlannedFace face in _faces)
@@ -195,7 +195,7 @@ internal sealed unsafe partial class HalfEdgeMesh
                             }
                         }
                     }
-                    return surface.Count == 0 || !new TriangleTree([.. surface]).HasOverlap();
+                    return surface.Count == 0 || !new MeshTriangleTree([.. surface]).HasOverlap();
                 }
                 finally
                 {
@@ -211,7 +211,7 @@ internal sealed unsafe partial class HalfEdgeMesh
                 int c,
                 Vector3 normal,
                 ReadOnlySpan<Corner> corners,
-                List<BevelTriangle> surface
+                List<MeshTriangle> surface
             )
             {
                 Vector3 p = corners[a].Position;
@@ -225,7 +225,7 @@ internal sealed unsafe partial class HalfEdgeMesh
                 // The sharp partition has already been checked in the original face planes.
                 if (options.Shape < 1f)
                 {
-                    surface.Add(new BevelTriangle(p, q, r, cross.Normalized()));
+                    surface.Add(new MeshTriangle(p, q, r, cross.Normalized()));
                 }
                 return true;
             }
