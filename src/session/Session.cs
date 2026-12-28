@@ -9,6 +9,8 @@ public sealed class Session
 
     public CommandStack Commands { get; }
 
+    internal string? ActiveTextureKey { get; set; }
+
     public Session(Document document)
     {
         ArgumentNullException.ThrowIfNull(document);

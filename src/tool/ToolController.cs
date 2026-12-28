@@ -36,7 +36,8 @@ internal sealed class ToolController : IDisposable
         MainViewportArea viewport,
         SidePanelController sidePanel,
         Keybindings bindings,
-        ToolPreferences preferences
+        ToolPreferences preferences,
+        TextureBrowserWindow textureBrowser
     )
     {
         _session = session;
@@ -44,7 +45,7 @@ internal sealed class ToolController : IDisposable
         _sidePanel = sidePanel;
         _picking = scene.Picking;
         _bindings = bindings;
-        _registry = CreateRegistry(session, scene, visuals, preferences);
+        _registry = CreateRegistry(session, scene, visuals, preferences, textureBrowser);
 
         _session.Commands.Tools = this;
         Selection.Changed += RefreshToolList;
@@ -162,7 +163,7 @@ internal sealed class ToolController : IDisposable
                 preview.OpenSession(activation.PreviewSession);
                 preview.CancelRequested += ExitPreview;
             }
-            _sidePanel.SetToolSettings(next.CreateSettingsPanel());
+            _sidePanel.SetToolSettings(next.CreateSettingsPanel(), next);
             next.Activate(_viewport);
         }
 
@@ -248,7 +249,8 @@ internal sealed class ToolController : IDisposable
         Session session,
         DocumentSceneSynchronizer scene,
         EditorVisualService visuals,
-        ToolPreferences preferences
+        ToolPreferences preferences,
+        TextureBrowserWindow textureBrowser
     )
     {
         PickingService picking = scene.Picking;
@@ -259,6 +261,7 @@ internal sealed class ToolController : IDisposable
         registry.Register(() => new BevelTool(session, scene, visuals, this));
         registry.Register(() => new FillFaceTool(session));
         registry.Register(() => new FlipNormalsTool(session));
+        registry.Register(() => new TextureTool(session, picking, visuals, textureBrowser));
         registry.Register(() =>
             new TransformTool(session.Document, session.Commands, session.Selection, scene, visuals)
         );

@@ -11,25 +11,14 @@ internal enum SupportedTransformModes
     Scale = 1 << 2,
 }
 
-internal readonly record struct SelectionPick(
-    Guid MeshId,
-    ulong? ComponentId,
-    Vector3 Position,
-    Vector3 Normal,
-    float Distance
-);
-
-// Base class of common functionality inherited by all selection modes,
-// overriding abstract classes to provide mode-specific behavior (Object vs Component)
 internal abstract class SelectionTransformBehavior
 {
+    private readonly ViewportSelectionBehavior _selectionBehavior;
     protected Document Document { get; }
     protected CommandStack Commands { get; }
     protected SelectionState Selection { get; }
-    protected PickingService Picking { get; }
-    protected EditorVisualService? EditorVisuals { get; }
 
-    public abstract SelectionMode SelectionMode { get; }
+    public SelectionMode SelectionMode { get; }
     public abstract SupportedTransformModes SupportedModes { get; }
     public abstract bool IsTransforming { get; protected set; }
     public virtual bool IsShiftDrag => false;
@@ -39,14 +28,15 @@ internal abstract class SelectionTransformBehavior
         CommandStack commands,
         SelectionState selection,
         PickingService picking,
-        EditorVisualService? editorVisuals
+        EditorVisualService? editorVisuals,
+        SelectionMode mode
     )
     {
         Document = document;
         Commands = commands;
         Selection = selection;
-        Picking = picking;
-        EditorVisuals = editorVisuals;
+        SelectionMode = mode;
+        _selectionBehavior = new(document, commands, selection, picking, editorVisuals, mode);
     }
 
     public bool Supports(TransformMode mode)
@@ -61,131 +51,20 @@ internal abstract class SelectionTransformBehavior
         return (SupportedModes & required) == required;
     }
 
-    public void HandleSelectionInput(ViewportInputEvent input)
-    {
-        if (input.InputEvent is InputEventMouseMotion)
-        {
-            UpdateHover(input.Ray, input.ComponentPick);
-        }
-        else if (
-            input.Ray is { } ray
-            && input.InputEvent
-                is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } button
-        )
-        {
-            HandleSelectionClick(ray, input.ComponentPick, button.ShiftPressed);
-        }
-    }
+    public void HandleSelectionInput(ViewportInputEvent input) =>
+        _selectionBehavior.HandleSelectionInput(input);
 
-    private void HandleSelectionClick(Ray ray, ComponentPickQuery? componentPick, bool additive)
-    {
-        if (Pick(ray, componentPick) is not { } hit)
-        {
-            if (!additive && !Selection.IsEmpty)
-            {
-                Commands.Execute(new SelectionChangedCommand(Selection, []));
-            }
-            return;
-        }
+    public void ClearHover() => _selectionBehavior.ClearHover();
 
-        if (additive)
-        {
-            AddToSelection(hit);
-        }
-        else if (!IsOnlySelected(hit))
-        {
-            Commands.Execute(new SelectionChangedCommand(Selection, [CreateSelectionGroup(hit)]));
-        }
-    }
+    public bool IsSelected(Guid meshId) => _selectionBehavior.IsSelected(meshId);
 
-    public bool IsSelected(Guid meshId)
-    {
-        foreach (MeshSelectionGroup selected in Selection.MeshSelections)
-        {
-            if (selected.MeshId == meshId)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
+    public void RefreshVisuals() => _selectionBehavior.RefreshVisuals();
 
     public abstract bool TryGetPivot(TransformSpace space, out Transform3D pivot);
-
-    public abstract void RefreshVisuals();
-
-    public virtual void UpdateHover(Ray? ray, ComponentPickQuery? componentPick) { }
-
-    public virtual void ClearHover() { }
-
     public abstract void BeginTransform(Transform3D pivotTransform, TransformSpace space);
     public abstract void UpdateTransform(Transform3D pivotTransform);
     public abstract void EndTransform();
     public abstract void CancelTransform();
-
-    protected abstract SelectionPick? Pick(Ray ray, ComponentPickQuery? componentPick);
-
-    private MeshSelectionGroup CreateSelectionGroup(SelectionPick hit)
-    {
-        return hit.ComponentId is { } componentId
-            ? new MeshSelectionGroup(hit.MeshId, new[] { componentId })
-            : new MeshSelectionGroup(hit.MeshId);
-    }
-
-    private bool IsOnlySelected(SelectionPick hit)
-    {
-        if (
-            Selection.MeshSelections.Length != 1
-            || Selection.MeshSelections[0].MeshId != hit.MeshId
-        )
-        {
-            return false;
-        }
-
-        return hit.ComponentId is { } componentId
-            ? Selection.MeshSelections[0].ComponentIds.Length == 1
-                && Selection.MeshSelections[0].ComponentIds[0] == componentId
-            : Selection.MeshSelections[0].ComponentIds.Length == 0;
-    }
-
-    private void AddToSelection(SelectionPick hit)
-    {
-        List<MeshSelectionGroup> combined = [];
-        bool foundMesh = false;
-        foreach (MeshSelectionGroup selected in Selection.MeshSelections)
-        {
-            if (selected.MeshId != hit.MeshId)
-            {
-                combined.Add(selected);
-                continue;
-            }
-
-            foundMesh = true;
-            if (hit.ComponentId is not { } componentId)
-            {
-                return;
-            }
-
-            foreach (ulong selectedId in selected.ComponentIds)
-            {
-                if (selectedId == componentId)
-                {
-                    return;
-                }
-            }
-
-            combined.Add(
-                new MeshSelectionGroup(hit.MeshId, [.. selected.ComponentIds, componentId])
-            );
-        }
-
-        if (!foundMesh)
-        {
-            combined.Add(CreateSelectionGroup(hit));
-        }
-
-        Commands.Execute(new SelectionChangedCommand(Selection, combined));
-    }
 }
 
 internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
@@ -195,7 +74,6 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
     private Transform3D _pivotBeforeDrag;
     private DocumentSceneSynchronizer? _duplicateScene;
 
-    public override SelectionMode SelectionMode => SelectionMode.Object;
     public override SupportedTransformModes SupportedModes =>
         SupportedTransformModes.Translate
         | SupportedTransformModes.Rotate
@@ -210,14 +88,7 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
         PickingService picking,
         EditorVisualService? editorVisuals
     )
-        : base(document, commands, selection, picking, editorVisuals) { }
-
-    protected override SelectionPick? Pick(Ray ray, ComponentPickQuery? componentPick)
-    {
-        return Picking.PickObject(ray) is { } hit
-            ? new SelectionPick(hit.MeshId, null, hit.Position, hit.Normal, hit.Distance)
-            : null;
-    }
+        : base(document, commands, selection, picking, editorVisuals, SelectionMode.Object) { }
 
     public override bool TryGetPivot(TransformSpace space, out Transform3D pivot)
     {
@@ -235,11 +106,6 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
 
         pivot = vertexCount == 0 ? default : new Transform3D(Basis.Identity, sum / vertexCount);
         return vertexCount > 0;
-    }
-
-    public override void RefreshVisuals()
-    {
-        EditorVisuals?.ClearComponentHighlights();
     }
 
     public override void BeginTransform(Transform3D pivotTransform, TransformSpace space)
@@ -419,7 +285,6 @@ internal sealed class ComponentTranslation(
 internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
 {
     private ComponentTranslation? _translation;
-    private SelectionPick? _hovered;
 
     public override SupportedTransformModes SupportedModes => SupportedTransformModes.Translate;
     public override bool IsTransforming { get; protected set; }
@@ -429,100 +294,10 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
         CommandStack commands,
         SelectionState selection,
         PickingService picking,
-        EditorVisualService? editorVisuals
+        EditorVisualService? editorVisuals,
+        SelectionMode mode
     )
-        : base(document, commands, selection, picking, editorVisuals) { }
-
-    protected bool IsActive(Guid meshId, ulong componentId)
-    {
-        return (
-                _hovered is { } hovered
-                && hovered.MeshId == meshId
-                && hovered.ComponentId == componentId
-            ) || IsComponentSelected(meshId, componentId);
-    }
-
-    protected bool IsComponentSelected(Guid meshId, ulong componentId)
-    {
-        foreach (MeshSelectionGroup selected in Selection.MeshSelections)
-        {
-            if (selected.MeshId != meshId)
-            {
-                continue;
-            }
-
-            foreach (ulong selectedId in selected.ComponentIds)
-            {
-                if (selectedId == componentId)
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    public override void UpdateHover(Ray? ray, ComponentPickQuery? componentPick)
-    {
-        SelectionPick? hovered = ray is { } pickingRay ? Pick(pickingRay, componentPick) : null;
-        if (SameComponent(_hovered, hovered))
-        {
-            return;
-        }
-
-        SelectionPick? previous = _hovered;
-        _hovered = hovered;
-        OnHoverChanged(previous, hovered);
-    }
-
-    public override void ClearHover()
-    {
-        if (!_hovered.HasValue)
-        {
-            return;
-        }
-
-        SelectionPick previous = _hovered.Value;
-        _hovered = null;
-        OnHoverChanged(previous, null);
-    }
-
-    protected virtual void OnHoverChanged(SelectionPick? previous, SelectionPick? hovered)
-    {
-        UpdateHighlight(previous);
-        UpdateHighlight(hovered);
-    }
-
-    private void UpdateHighlight(SelectionPick? pick)
-    {
-        if (pick is not { } selected || selected.ComponentId is not { } componentId)
-        {
-            return;
-        }
-
-        EditorVisuals?.SetComponentHighlightActive(
-            SelectionMode,
-            selected.MeshId,
-            componentId,
-            IsActive(selected.MeshId, componentId)
-        );
-    }
-
-    private static bool SameComponent(SelectionPick? first, SelectionPick? second)
-    {
-        return first?.MeshId == second?.MeshId && first?.ComponentId == second?.ComponentId;
-    }
-
-    protected override SelectionPick? Pick(Ray ray, ComponentPickQuery? componentPick)
-    {
-        ComponentHitResult? result =
-            SelectionMode == SelectionMode.Face ? Picking.PickFace(ray)
-            : componentPick is { } query ? Picking.PickComponent(query, SelectionMode)
-            : null;
-        return result is { } hit
-            ? new SelectionPick(hit.MeshId, hit.ComponentId, hit.Position, hit.Normal, hit.Distance)
-            : null;
-    }
+        : base(document, commands, selection, picking, editorVisuals, mode) { }
 
     public override bool TryGetPivot(TransformSpace space, out Transform3D pivot)
     {
@@ -709,9 +484,10 @@ internal abstract class EdgeAlignedTransformBehavior : ComponentTransformBehavio
         CommandStack commands,
         SelectionState selection,
         PickingService picking,
-        EditorVisualService? editorVisuals
+        EditorVisualService? editorVisuals,
+        SelectionMode mode
     )
-        : base(document, commands, selection, picking, editorVisuals) { }
+        : base(document, commands, selection, picking, editorVisuals, mode) { }
 
     public sealed override bool TryGetPivot(TransformSpace space, out Transform3D pivot)
     {
@@ -779,8 +555,6 @@ internal abstract class EdgeAlignedTransformBehavior : ComponentTransformBehavio
 
 internal sealed class VertexTransformBehavior : EdgeAlignedTransformBehavior
 {
-    public override SelectionMode SelectionMode => SelectionMode.Vertex;
-
     public VertexTransformBehavior(
         Document document,
         CommandStack commands,
@@ -788,7 +562,7 @@ internal sealed class VertexTransformBehavior : EdgeAlignedTransformBehavior
         PickingService picking,
         EditorVisualService? editorVisuals
     )
-        : base(document, commands, selection, picking, editorVisuals) { }
+        : base(document, commands, selection, picking, editorVisuals, SelectionMode.Vertex) { }
 
     protected override void CollectVertices(
         HalfEdgeMesh mesh,
@@ -872,14 +646,10 @@ internal sealed class VertexTransformBehavior : EdgeAlignedTransformBehavior
         Vector3 origin,
         Basis meshBasis
     ) => meshBasis * (mesh.GetVertexPosition(mesh.GetDestination(halfEdge)) - origin);
-
-    public override void RefreshVisuals() => EditorVisuals?.ShowMeshVertices(Document, IsActive);
 }
 
 internal sealed class EdgeTransformBehavior : EdgeAlignedTransformBehavior
 {
-    public override SelectionMode SelectionMode => SelectionMode.Edge;
-
     public EdgeTransformBehavior(
         Document document,
         CommandStack commands,
@@ -887,7 +657,7 @@ internal sealed class EdgeTransformBehavior : EdgeAlignedTransformBehavior
         PickingService picking,
         EditorVisualService? editorVisuals
     )
-        : base(document, commands, selection, picking, editorVisuals) { }
+        : base(document, commands, selection, picking, editorVisuals, SelectionMode.Edge) { }
 
     protected override void CollectVertices(
         HalfEdgeMesh mesh,
@@ -937,14 +707,10 @@ internal sealed class EdgeTransformBehavior : EdgeAlignedTransformBehavior
             ? GetWorldFaceNormal(mesh, mesh.GetFace(edge.Second), normalTransform)
             : firstNormal;
     }
-
-    public override void RefreshVisuals() => EditorVisuals?.ShowEdgeHighlights(IsActive);
 }
 
 internal sealed class FaceTransformBehavior : ComponentTransformBehavior
 {
-    public override SelectionMode SelectionMode => SelectionMode.Face;
-
     public FaceTransformBehavior(
         Document document,
         CommandStack commands,
@@ -952,27 +718,7 @@ internal sealed class FaceTransformBehavior : ComponentTransformBehavior
         PickingService picking,
         EditorVisualService? editorVisuals
     )
-        : base(document, commands, selection, picking, editorVisuals) { }
-
-    protected override void OnHoverChanged(SelectionPick? previous, SelectionPick? hovered)
-    {
-        if (EditorVisuals is not { } visuals)
-        {
-            return;
-        }
-
-        if (hovered is { ComponentId: { } faceId } hit && !IsComponentSelected(hit.MeshId, faceId))
-        {
-            DocumentMesh mesh = Document.GetDocumentMesh(hit.MeshId);
-            visuals.ShowFaceHover(
-                new FaceHighlightVisual(mesh.Mesh, new FaceID(faceId), mesh.Transform)
-            );
-        }
-        else
-        {
-            visuals.ShowFaceHover(null);
-        }
-    }
+        : base(document, commands, selection, picking, editorVisuals, SelectionMode.Face) { }
 
     public override bool TryGetPivot(TransformSpace space, out Transform3D pivot)
     {
@@ -1102,7 +848,4 @@ internal sealed class FaceTransformBehavior : ComponentTransformBehavior
             vertices.Add(mesh.GetOrigin(halfEdge));
         }
     }
-
-    public override void RefreshVisuals() =>
-        EditorVisuals?.ShowMeshFaces(Document, Selection.MeshSelections);
 }

@@ -12,6 +12,7 @@
 [ext_resource type="PackedScene" uid="uid://b13ytr0h5xjd3" path="res://scenes/KeybindMenu.tscn" id="3_keybind_menu"]
 [ext_resource type="Script" uid="uid://b5buolu4ojxny" path="res://src/ui/bottom_bar/SnapSettingsController.cs" id="4_snap_settings"]
 [ext_resource type="PackedScene" path="res://scenes/PreferencesWindow.tscn" id="5_preferences"]
+[ext_resource type="PackedScene" path="res://scenes/TextureBrowserWindow.tscn" id="6_texture_browser"]
 
 [sub_resource type="ButtonGroup" id="ButtonGroup_selection_mode"]
 
@@ -27,6 +28,8 @@ script = ExtResource("1_5npxh")
 [node name="KeybindMenu" parent="." unique_id=139775288 instance=ExtResource("3_keybind_menu")]
 
 [node name="PreferencesWindow" parent="." instance=ExtResource("5_preferences")]
+
+[node name="TextureBrowserWindow" parent="." instance=ExtResource("6_texture_browser")]
 
 [node name="UI" type="VBoxContainer" parent="." unique_id=900839313]
 anchors_preset = 15

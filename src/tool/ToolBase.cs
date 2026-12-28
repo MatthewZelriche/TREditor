@@ -15,6 +15,7 @@ public abstract class EditorTool
 public abstract class ToolBase : EditorTool
 {
     internal virtual bool HasLiveEdit => false;
+    internal virtual bool SettingsInline => false;
 
     internal void Activate(MainViewportArea mainViewportArea)
     {

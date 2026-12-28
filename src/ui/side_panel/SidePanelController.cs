@@ -9,6 +9,7 @@ public partial class SidePanelController : PanelContainer
 
     private VBoxContainer _toolButtons = null!;
     private VBoxContainer _toolSettingsContent = null!;
+    private ScrollContainer _toolSettingsScroll = null!;
     private Label _emptySettingsState = null!;
     private readonly Dictionary<EditorTool, Button> _toolButtonsByTool = [];
     private Keybindings _bindings = null!;
@@ -22,6 +23,9 @@ public partial class SidePanelController : PanelContainer
         );
         _toolSettingsContent = GetNode<VBoxContainer>(
             "MarginContainer/MainArea/ToolSettingsScroll/ToolSettings/Content"
+        );
+        _toolSettingsScroll = GetNode<ScrollContainer>(
+            "MarginContainer/MainArea/ToolSettingsScroll"
         );
         _emptySettingsState = GetNode<Label>(
             "MarginContainer/MainArea/ToolSettingsScroll/ToolSettings/EmptyState"
@@ -39,7 +43,8 @@ public partial class SidePanelController : PanelContainer
         }
 
         IEnumerable<EditorTool> orderedTools = tools
-            .OrderBy(tool => tool.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(tool => tool is TextureTool)
+            .ThenBy(tool => tool.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(tool => tool.Name, StringComparer.Ordinal)
             .ThenBy(tool => tool.GetType().FullName, StringComparer.Ordinal);
 
@@ -106,19 +111,24 @@ public partial class SidePanelController : PanelContainer
         button.TooltipText = tool is OneShotTool { RunHint: { } hint } ? $"{title}\n{hint}" : title;
     }
 
-    public void SetToolSettings(Control? settingsPanel)
+    public void SetToolSettings(Control? settingsPanel, ToolBase? tool = null)
     {
         if (CurrentToolSettings is not null)
         {
-            _toolSettingsContent.RemoveChild(CurrentToolSettings);
+            CurrentToolSettings.GetParent().RemoveChild(CurrentToolSettings);
             CurrentToolSettings.QueueFree();
         }
 
         CurrentToolSettings = settingsPanel;
+        bool inline = settingsPanel is not null && tool?.SettingsInline == true;
+        _toolSettingsScroll.Visible = !inline;
         _emptySettingsState.Visible = settingsPanel is null;
         if (settingsPanel is not null)
         {
-            _toolSettingsContent.AddChild(settingsPanel);
+            Control host = inline
+                ? _toolButtons.GetNode<VBoxContainer>(tool!.GetType().Name)
+                : _toolSettingsContent;
+            host.AddChild(settingsPanel);
         }
     }
 }

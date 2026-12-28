@@ -14,6 +14,7 @@ public partial class App : Node
     private SidePanelController _sidePanelController = null!;
     private KeybindMenu _keybindMenu = null!;
     private PreferencesWindow _preferencesWindow = null!;
+    private TextureBrowserWindow _textureBrowser = null!;
     private AcceptDialog _errorDialog = null!;
     private OptionButton _transformSpaceSelector = null!;
     public SelectionMode CurrentSelectionMode => CurrentSession.Selection.Mode;
@@ -45,6 +46,7 @@ public partial class App : Node
         _sidePanelController = GetNode<SidePanelController>("UI/MainArea/Viewport/SidePanel");
         _keybindMenu = GetNode<KeybindMenu>("KeybindMenu");
         _preferencesWindow = GetNode<PreferencesWindow>("PreferencesWindow");
+        _textureBrowser = GetNode<TextureBrowserWindow>("TextureBrowserWindow");
         _errorDialog = GetNode<AcceptDialog>("ErrorDialog");
         _viewport = GetNode<MainViewportArea>("UI/MainArea/Viewport/Container");
         ToolPreferences ??= new ToolPreferences("user://tool-options.cfg");
@@ -52,6 +54,7 @@ public partial class App : Node
         GameConfigurationPreferences.Changed += RefreshTextureCatalog;
         _preferencesWindow.Preferences = GameConfigurationPreferences;
         _preferencesWindow.TextureCatalog = TextureCatalog;
+        _textureBrowser.Initialize(TextureCatalog, RefreshTextureCatalog, _preferencesWindow.Open);
         RefreshTextureCatalog();
         _fileMenuController.NewRequested += NewDocument;
         _fileMenuController.OpenRequested += TryLoadDocument;
@@ -124,6 +127,11 @@ public partial class App : Node
     // Dispatch global shortcuts before offering key input to the active tool.
     public override void _Input(InputEvent @event)
     {
+        if (_textureBrowser.Visible)
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         Control? focus = GetViewport().GuiGetFocusOwner();
         if (
             _keybindMenu.Visible
@@ -367,7 +375,8 @@ public partial class App : Node
             _viewport,
             _sidePanelController,
             _keybindMenu.CurrentBindings,
-            ToolPreferences
+            ToolPreferences,
+            _textureBrowser
         );
         tools.PreviewModeChanged += RefreshSelectionModeLock;
         return tools;
