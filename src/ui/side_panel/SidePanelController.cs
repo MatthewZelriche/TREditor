@@ -60,9 +60,10 @@ public partial class SidePanelController : PanelContainer
             row.AddChild(actions);
             _toolButtonsByTool.Add(tool, button);
 
-            if (tool is OneShotTool oneShot && oneShot.CreateOptionsPanel(
-                () => RefreshButton(tool, button)
-            ) is { } options)
+            if (
+                tool is OneShotTool oneShot
+                && oneShot.CreateOptionsPanel(() => RefreshButton(tool, button)) is { } options
+            )
             {
                 Button toggle = new()
                 {
@@ -96,9 +97,10 @@ public partial class SidePanelController : PanelContainer
 
     private void RefreshButton(EditorTool tool, Button button)
     {
-        string? shortcut = tool.Shortcut is { } action && _bindings.GetBinding(action.Id) is { } input
-            ? Keybindings.GetDisplayText(input)
-            : null;
+        string? shortcut =
+            tool.Shortcut is { } action && _bindings.GetBinding(action.Id) is { } input
+                ? Keybindings.GetDisplayText(input)
+                : null;
         string title = shortcut is null ? tool.Name : $"{tool.Name} [{shortcut}]";
         button.Text = title;
         button.TooltipText = tool is OneShotTool { RunHint: { } hint } ? $"{title}\n{hint}" : title;

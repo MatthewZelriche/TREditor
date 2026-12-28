@@ -77,8 +77,8 @@ public partial class MainViewportArea : TilingPaneContainer<AppViewport>
         _failureToast.Hide();
     }
 
-    private void UpdateToastWidth() => _failureMessage.CustomMinimumSize =
-        new Vector2(Mathf.Clamp(Size.X - 44, 60, 420), 0);
+    private void UpdateToastWidth() =>
+        _failureMessage.CustomMinimumSize = new Vector2(Mathf.Clamp(Size.X - 44, 60, 420), 0);
 
     private static AppViewport CreateViewport()
     {
@@ -125,10 +125,11 @@ public partial class MainViewportArea : TilingPaneContainer<AppViewport>
     {
         if (
             IsCameraLooking
-            && @event.InputEvent is (
-                InputEventMouseMotion
-                or InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }
-            )
+            && @event.InputEvent
+                is (
+                    InputEventMouseMotion
+                    or InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }
+                )
         )
         {
             return;

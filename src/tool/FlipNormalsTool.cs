@@ -5,8 +5,10 @@ internal sealed class FlipNormalsTool(Session session) : OneShotTool(AppActions.
 {
     internal override string? Execute()
     {
-        Guid[] meshIds = session.Selection.MeshSelections
-            .Where(group => session.Document.FindMesh(group.MeshId) is { FaceCount: > 0 })
+        Guid[] meshIds = session
+            .Selection.MeshSelections.Where(group =>
+                session.Document.FindMesh(group.MeshId) is { FaceCount: > 0 }
+            )
             .Select(group => group.MeshId)
             .ToArray();
         if (meshIds.Length == 0)

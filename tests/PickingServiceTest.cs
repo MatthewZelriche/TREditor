@@ -1,7 +1,7 @@
 using System;
 using System.Threading.Tasks;
-using Godot;
 using GdUnit4;
+using Godot;
 using TREditor.Mesh;
 using static GdUnit4.Assertions;
 
@@ -20,9 +20,7 @@ public sealed class PickingServiceTest
         Document document = new();
         DocumentSceneSynchronizer synchronizer = new(world, document);
         PickingService pickingService = synchronizer.Picking;
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
 
         try
         {
@@ -80,8 +78,7 @@ public sealed class PickingServiceTest
 
             AssertThat(result.HasValue).IsTrue();
             AssertThat(result.GetValueOrDefault().MeshId).IsEqual(nearId);
-            AssertThat(result.GetValueOrDefault().Position)
-                .IsEqual(new Vector3(0f, 0f, 2.5f));
+            AssertThat(result.GetValueOrDefault().Position).IsEqual(new Vector3(0f, 0f, 2.5f));
         }
         finally
         {
@@ -98,9 +95,7 @@ public sealed class PickingServiceTest
         Node3D world = new();
         tree.Root.AddChild(world);
         Document document = new();
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         Guid meshId = document.AddMesh(mesh, Transform3D.Identity);
         DocumentSceneSynchronizer synchronizer = new(world, document);
         PickingService pickingService = synchronizer.Picking;
@@ -186,9 +181,7 @@ public sealed class PickingServiceTest
         Node3D world = new();
         tree.Root.AddChild(world);
         Document document = new();
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         document.AddMesh(mesh, Transform3D.Identity);
         DocumentSceneSynchronizer synchronizer = new(world, document);
         PickingService pickingService = synchronizer.Picking;
@@ -219,9 +212,7 @@ public sealed class PickingServiceTest
         Node3D world = new();
         tree.Root.AddChild(world);
         Document document = new();
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         Guid meshId = document.AddMesh(mesh, Transform3D.Identity);
         DocumentSceneSynchronizer synchronizer = new(world, document);
 
@@ -230,18 +221,14 @@ public sealed class PickingServiceTest
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
             ComponentHitResult? result = synchronizer.Picking.PickVertex(
-                CreatePickQuery(
-                    world,
-                    new Ray(new Vector3(0.5f, 0.5f, 2f), Vector3.Forward)
-                )
+                CreatePickQuery(world, new Ray(new Vector3(0.5f, 0.5f, 2f), Vector3.Forward))
             );
 
             AssertThat(result.HasValue).IsTrue();
             ComponentHitResult hit = result.GetValueOrDefault();
             AssertThat(hit.MeshId).IsEqual(meshId);
             AssertThat(hit.ComponentId).IsEqual(6UL);
-            AssertThat(hit.Position.IsEqualApprox(new Vector3(0.5f, 0.5f, 0.5f)))
-                .IsTrue();
+            AssertThat(hit.Position.IsEqualApprox(new Vector3(0.5f, 0.5f, 0.5f))).IsTrue();
             AssertThat(hit.Normal).IsEqual(Vector3.Back);
             AssertThat(Mathf.IsEqualApprox(hit.Distance, 1.5f)).IsTrue();
         }
@@ -260,9 +247,7 @@ public sealed class PickingServiceTest
         Node3D world = new();
         tree.Root.AddChild(world);
         Document document = new();
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         Guid meshId = document.AddMesh(mesh, Transform3D.Identity);
         DocumentSceneSynchronizer synchronizer = new(world, document);
 
@@ -294,9 +279,7 @@ public sealed class PickingServiceTest
         Node3D world = new();
         tree.Root.AddChild(world);
         Document document = new();
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         Guid meshId = document.AddMesh(mesh, Transform3D.Identity);
         DocumentSceneSynchronizer synchronizer = new(world, document);
         ulong expectedEdgeId = FindEdge(mesh, 7UL, 6UL).Id;
@@ -306,18 +289,14 @@ public sealed class PickingServiceTest
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
             ComponentHitResult? result = synchronizer.Picking.PickEdge(
-                CreatePickQuery(
-                    world,
-                    new Ray(new Vector3(0f, 0.5f, 2f), Vector3.Forward)
-                )
+                CreatePickQuery(world, new Ray(new Vector3(0f, 0.5f, 2f), Vector3.Forward))
             );
 
             AssertThat(result.HasValue).IsTrue();
             ComponentHitResult hit = result.GetValueOrDefault();
             AssertThat(hit.MeshId).IsEqual(meshId);
             AssertThat(hit.ComponentId).IsEqual(expectedEdgeId);
-            AssertThat(hit.Position.IsEqualApprox(new Vector3(0f, 0.5f, 0.5f)))
-                .IsTrue();
+            AssertThat(hit.Position.IsEqualApprox(new Vector3(0f, 0.5f, 0.5f))).IsTrue();
             AssertThat(hit.Normal).IsEqual(Vector3.Back);
             AssertThat(Mathf.IsEqualApprox(hit.Distance, 1.5f)).IsTrue();
         }
@@ -336,9 +315,7 @@ public sealed class PickingServiceTest
         Node3D world = new();
         tree.Root.AddChild(world);
         Document document = new();
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         Guid meshId = document.AddMesh(
             mesh,
             new Transform3D(Basis.Identity, new Vector3(2f, 0f, 0f))
@@ -350,13 +327,7 @@ public sealed class PickingServiceTest
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
             ComponentHitResult? result = synchronizer.Picking.PickComponent(
-                CreatePickQuery(
-                    world,
-                    new Ray(
-                        new Vector3(2f, 0f, 2f),
-                        new Vector3(0f, 0f, -3f)
-                    )
-                ),
+                CreatePickQuery(world, new Ray(new Vector3(2f, 0f, 2f), new Vector3(0f, 0f, -3f))),
                 SelectionMode.Face
             );
 
@@ -383,9 +354,7 @@ public sealed class PickingServiceTest
         Node3D world = new();
         tree.Root.AddChild(world);
         Document document = new();
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         Guid meshId = document.AddMesh(mesh, Transform3D.Identity);
         DocumentSceneSynchronizer synchronizer = new(world, document);
         Ray originalRay = new(new Vector3(0.5f, 0.5f, 2f), Vector3.Forward);
@@ -409,9 +378,7 @@ public sealed class PickingServiceTest
                     synchronizer.Picking.PickVertex(CreatePickQuery(world, originalRay)).HasValue
                 )
                 .IsFalse();
-            AssertThat(
-                    synchronizer.Picking.PickVertex(CreatePickQuery(world, movedRay))?.MeshId
-                )
+            AssertThat(synchronizer.Picking.PickVertex(CreatePickQuery(world, movedRay))?.MeshId)
                 .IsEqual(meshId);
         }
         finally
@@ -429,9 +396,7 @@ public sealed class PickingServiceTest
         Node3D world = new();
         tree.Root.AddChild(world);
         Document document = new();
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         Guid meshId = document.AddMesh(mesh, Transform3D.Identity);
         DocumentSceneSynchronizer synchronizer = new(world, document);
 
@@ -465,9 +430,7 @@ public sealed class PickingServiceTest
         Node3D world = new();
         tree.Root.AddChild(world);
         Document document = new();
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         Guid meshId = document.AddMesh(mesh, Transform3D.Identity);
         DocumentSceneSynchronizer synchronizer = new(world, document);
         ulong expectedEdgeId = FindEdge(mesh, 5UL, 6UL).Id;
@@ -479,9 +442,7 @@ public sealed class PickingServiceTest
 
             AssertThat(synchronizer.Picking.PickObject(ray).HasValue).IsFalse();
 
-            ComponentHitResult? result = synchronizer.Picking.PickEdge(
-                CreatePickQuery(world, ray)
-            );
+            ComponentHitResult? result = synchronizer.Picking.PickEdge(CreatePickQuery(world, ray));
 
             AssertThat(result.HasValue).IsTrue();
             AssertThat(result.GetValueOrDefault().MeshId).IsEqual(meshId);
@@ -507,10 +468,7 @@ public sealed class PickingServiceTest
         );
         document.AddMesh(
             mesh,
-            new Transform3D(
-                Basis.Identity,
-                new Vector3(4.9067593f, -0.1772423f, -4.183616f)
-            )
+            new Transform3D(Basis.Identity, new Vector3(4.9067593f, -0.1772423f, -4.183616f))
         );
         DocumentSceneSynchronizer synchronizer = new(world, document);
         Ray ray = new(
@@ -523,9 +481,7 @@ public sealed class PickingServiceTest
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
             AssertThat(synchronizer.Picking.PickObject(ray).HasValue).IsTrue();
-            AssertThat(
-                    synchronizer.Picking.PickEdge(CreatePickQuery(world, ray)).HasValue
-                )
+            AssertThat(synchronizer.Picking.PickEdge(CreatePickQuery(world, ray)).HasValue)
                 .IsTrue();
         }
         finally
@@ -550,10 +506,7 @@ public sealed class PickingServiceTest
             new BoxDescription(Vector3.One)
         );
         Guid foregroundId = document.AddMesh(foreground, Transform3D.Identity);
-        document.AddMesh(
-            background,
-            new Transform3D(Basis.Identity, new Vector3(0f, 0f, -2f))
-        );
+        document.AddMesh(background, new Transform3D(Basis.Identity, new Vector3(0f, 0f, -2f)));
         DocumentSceneSynchronizer synchronizer = new(world, document);
 
         try
@@ -561,11 +514,8 @@ public sealed class PickingServiceTest
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
             Ray ray = new(new Vector3(0.5f, 0.5f, 2f), Vector3.Forward);
 
-            AssertThat(synchronizer.Picking.PickObject(ray)?.MeshId)
-                .IsEqual(foregroundId);
-            AssertThat(
-                    synchronizer.Picking.PickVertex(CreatePickQuery(world, ray)).HasValue
-                )
+            AssertThat(synchronizer.Picking.PickObject(ray)?.MeshId).IsEqual(foregroundId);
+            AssertThat(synchronizer.Picking.PickVertex(CreatePickQuery(world, ray)).HasValue)
                 .IsFalse();
         }
         finally
@@ -598,9 +548,7 @@ public sealed class PickingServiceTest
             Ray ray = new(new Vector3(0f, 0f, 2f), Vector3.Forward);
 
             AssertThat(synchronizer.Picking.PickObject(ray).HasValue).IsTrue();
-            AssertThat(
-                    synchronizer.Picking.PickVertex(CreatePickQuery(world, ray)).HasValue
-                )
+            AssertThat(synchronizer.Picking.PickVertex(CreatePickQuery(world, ray)).HasValue)
                 .IsFalse();
         }
         finally
@@ -618,9 +566,7 @@ public sealed class PickingServiceTest
         Node3D world = new();
         tree.Root.AddChild(world);
         Document document = new();
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         document.AddMesh(mesh, Transform3D.Identity);
         DocumentSceneSynchronizer synchronizer = new(world, document);
 
@@ -629,13 +575,9 @@ public sealed class PickingServiceTest
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
             Ray ray = new(new Vector3(10f, 10f, 2f), Vector3.Forward);
 
-            AssertThat(
-                    synchronizer.Picking.PickVertex(CreatePickQuery(world, ray)).HasValue
-                )
+            AssertThat(synchronizer.Picking.PickVertex(CreatePickQuery(world, ray)).HasValue)
                 .IsFalse();
-            AssertThat(
-                    synchronizer.Picking.PickEdge(CreatePickQuery(world, ray)).HasValue
-                )
+            AssertThat(synchronizer.Picking.PickEdge(CreatePickQuery(world, ray)).HasValue)
                 .IsFalse();
         }
         finally
@@ -653,9 +595,7 @@ public sealed class PickingServiceTest
         Node3D world = new();
         tree.Root.AddChild(world);
         Document document = new();
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         document.AddMesh(mesh, Transform3D.Identity);
         DocumentSceneSynchronizer synchronizer = new(world, document);
         Vector3 vertex = new(0.5f, 0.5f, 0.5f);
@@ -732,9 +672,7 @@ public sealed class PickingServiceTest
         Node3D world = new();
         tree.Root.AddChild(world);
         Document document = new();
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         document.AddMesh(mesh, Transform3D.Identity);
         DocumentSceneSynchronizer synchronizer = new(world, document);
         Vector3 edgeCenter = new(0f, 0.5f, 0.5f);
@@ -797,9 +735,12 @@ public sealed class PickingServiceTest
         try
         {
             Session session = new(document);
-            session.Selection.Apply(new SelectionState.Snapshot(
-                SelectionMode.Face, new MeshSelectionGroup[] { new(meshId, [face.Value]) }
-            ));
+            session.Selection.Apply(
+                new SelectionState.Snapshot(
+                    SelectionMode.Face,
+                    new MeshSelectionGroup[] { new(meshId, [face.Value]) }
+                )
+            );
             session.Commands.Execute(new DeleteSelectionCommand(document, session.Selection));
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
@@ -808,7 +749,9 @@ public sealed class PickingServiceTest
             AssertThat(synchronizer.Picking.PickFace(edgeRay).HasValue).IsFalse();
             AssertThat(synchronizer.Picking.PickEdge(CreatePickQuery(world, edgeRay))?.ComponentId)
                 .IsEqual(edgeId);
-            AssertThat(synchronizer.Picking.PickVertex(CreatePickQuery(world, vertexRay))?.ComponentId)
+            AssertThat(
+                    synchronizer.Picking.PickVertex(CreatePickQuery(world, vertexRay))?.ComponentId
+                )
                 .IsEqual(first.Value);
             AssertThat(session.Selection.IsEmpty).IsTrue();
 
@@ -850,9 +793,7 @@ public sealed class PickingServiceTest
         }
 
         Vector3 direction = ray.Direction.Normalized();
-        Vector3 up = Mathf.Abs(direction.Dot(Vector3.Up)) > 0.99f
-            ? Vector3.Right
-            : Vector3.Up;
+        Vector3 up = Mathf.Abs(direction.Dot(Vector3.Up)) > 0.99f ? Vector3.Right : Vector3.Up;
         camera.GlobalPosition = ray.Origin;
         camera.LookAt(ray.Origin + direction, up);
         Vector2 screenPosition = camera.GetViewport().GetVisibleRect().Size / 2f;

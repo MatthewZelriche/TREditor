@@ -6,9 +6,13 @@ using Godot;
 internal abstract class InteractivePreviewSession
 {
     internal virtual int HistoryCount => 0;
+
     internal virtual void MoveToHistoryStart() { }
+
     internal virtual void DiscardRedo() { }
+
     internal virtual bool TrimOldestUndo() => false;
+
     internal virtual void ClearHistory() { }
 }
 

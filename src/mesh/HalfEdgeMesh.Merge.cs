@@ -10,7 +10,11 @@ internal sealed unsafe partial class HalfEdgeMesh
     public bool ContainsVertex(VertexID vertex) => _vertices.Contains(vertex);
 
     // Record the entire edit so an unsuccessful bridge or collapse leaves the mesh intact.
-    public MeshPatch MergeVertices(ReadOnlySpan<VertexID> vertices, VertexID target, Vector3 position)
+    public MeshPatch MergeVertices(
+        ReadOnlySpan<VertexID> vertices,
+        VertexID target,
+        Vector3 position
+    )
     {
         Debug.Assert(vertices.Length >= 2);
         HashSet<VertexID> selected = new(vertices.Length);

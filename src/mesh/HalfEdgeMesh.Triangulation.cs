@@ -16,10 +16,7 @@ internal sealed unsafe partial class HalfEdgeMesh
             indexCapacity = checked((_halfEdges.Count - (_faces.Count * 2)) * 3);
         }
 
-        TriangulationBuffers buffers = CreateTriangulationBuffers(
-            _halfEdges.Count,
-            indexCapacity
-        );
+        TriangulationBuffers buffers = CreateTriangulationBuffers(_halfEdges.Count, indexCapacity);
         try
         {
             for (int faceIndex = 0; faceIndex < _faces.Count; faceIndex++)
@@ -43,10 +40,7 @@ internal sealed unsafe partial class HalfEdgeMesh
         }
         int indexCapacity = Math.Max(0, checked((cornerCapacity - 2) * 3));
 
-        TriangulationBuffers buffers = CreateTriangulationBuffers(
-            cornerCapacity,
-            indexCapacity
-        );
+        TriangulationBuffers buffers = CreateTriangulationBuffers(cornerCapacity, indexCapacity);
         try
         {
             TriangulateFace(face, ref buffers);
@@ -72,8 +66,15 @@ internal sealed unsafe partial class HalfEdgeMesh
         Debug.Assert(buffers.Corners.Count == 0 || buffers.Corners.Count >= 3);
 
         Span<Corner> faceCorners = buffers.Corners.AsSpan();
-        if (!TryTriangulateCorners(faceCorners, ref buffers.Polygon, ref buffers.Triangles,
-            out Vector3 normal, out bool convexFan))
+        if (
+            !TryTriangulateCorners(
+                faceCorners,
+                ref buffers.Polygon,
+                ref buffers.Triangles,
+                out Vector3 normal,
+                out bool convexFan
+            )
+        )
         {
             return;
         }
@@ -93,8 +94,11 @@ internal sealed unsafe partial class HalfEdgeMesh
     }
 
     private static bool TryTriangulateCorners(
-        Span<Corner> faceCorners, ref PooledList<int> polygon, ref PooledList<int> triangles,
-        out Vector3 normal, out bool convexFan
+        Span<Corner> faceCorners,
+        ref PooledList<int> polygon,
+        ref PooledList<int> triangles,
+        out Vector3 normal,
+        out bool convexFan
     )
     {
         convexFan = false;
@@ -125,7 +129,8 @@ internal sealed unsafe partial class HalfEdgeMesh
                 epsilon
             );
         }
-        return convexFan || TriangulateConcave(faceCorners, orientation, epsilon, ref polygon, ref triangles);
+        return convexFan
+            || TriangulateConcave(faceCorners, orientation, epsilon, ref polygon, ref triangles);
     }
 
     private static TriangulationBuffers CreateTriangulationBuffers(

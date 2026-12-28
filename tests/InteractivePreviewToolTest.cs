@@ -34,7 +34,9 @@ public sealed class InteractivePreviewToolTest
         AssertThat(face.Disabled).IsTrue();
         face.EmitSignal(Button.SignalName.Pressed);
         AssertThat(face.ButtonPressed).IsFalse();
-        fixture.App._Input(new InputEventAction { Action = AppActions.SelectionVertex.Id, Pressed = true });
+        fixture.App._Input(
+            new InputEventAction { Action = AppActions.SelectionVertex.Id, Pressed = true }
+        );
         MainViewportArea viewport = fixture.App.GetNode<MainViewportArea>(
             "UI/MainArea/Viewport/Container"
         );
@@ -195,7 +197,9 @@ public sealed class InteractivePreviewToolTest
 
     private sealed class Fixture : IAsyncDisposable
     {
-        private readonly HalfEdgeMesh _mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
+        private readonly HalfEdgeMesh _mesh = PrimitiveMeshFactory.CreateBox(
+            new BoxDescription(Vector3.One)
+        );
         private readonly VertexID _vertex;
 
         public App App { get; } = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
@@ -221,14 +225,25 @@ public sealed class InteractivePreviewToolTest
             ToolController tools = GetField<ToolController>(App, "_tools");
             ToolRegistry registry = GetField<ToolRegistry>(tools, "_registry");
             MeshId = App.CurrentDocument.AddMesh(_mesh, Transform3D.Identity);
-            Preview = new TestPreview(App.CurrentSession, Scene, Visuals, tools, _mesh, MeshId, _vertex);
+            Preview = new TestPreview(
+                App.CurrentSession,
+                Scene,
+                Visuals,
+                tools,
+                _mesh,
+                MeshId,
+                _vertex
+            );
             registry.Register(() => Preview);
             App.SetSelectionMode(SelectionMode.Edge);
             var edges = _mesh.Edges().GetEnumerator();
             edges.MoveNext();
             ulong edge = edges.Current.Id;
             App.CurrentSession.Commands.Execute(
-                new SelectionChangedCommand(App.CurrentSession.Selection, [new MeshSelectionGroup(MeshId, [edge])])
+                new SelectionChangedCommand(
+                    App.CurrentSession.Selection,
+                    [new MeshSelectionGroup(MeshId, [edge])]
+                )
             );
         }
 
@@ -237,7 +252,8 @@ public sealed class InteractivePreviewToolTest
             VBoxContainer buttons = App.GetNode<VBoxContainer>(
                 "UI/MainArea/Viewport/SidePanel/MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons"
             );
-            buttons.GetNode<Button>("TestPreview/Actions/Run")
+            buttons
+                .GetNode<Button>("TestPreview/Actions/Run")
                 .EmitSignal(Button.SignalName.Pressed);
             AssertThat(Preview.HasRecording).IsTrue();
         }
@@ -252,8 +268,11 @@ public sealed class InteractivePreviewToolTest
 
         // The fixture registers the opt-in tool into the live editor.
         private static T GetField<T>(object instance, string name) =>
-            (T)instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(instance)!;
+            (T)
+                instance
+                    .GetType()
+                    .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .GetValue(instance)!;
     }
 
     private sealed class TestPreview(
@@ -306,7 +325,10 @@ public sealed class InteractivePreviewToolTest
         )
         {
             AppliedSelectionRequests++;
-            return new SelectionState.Snapshot(SelectionMode.Vertex, [new(meshId, [ResultVertex.Value])]);
+            return new SelectionState.Snapshot(
+                SelectionMode.Vertex,
+                [new(meshId, [ResultVertex.Value])]
+            );
         }
 
         private void EditGeometry()
@@ -366,8 +388,11 @@ public sealed class InteractivePreviewToolTest
             public override string Name => "Apply Test Preview";
 
             protected override void CommitPreviewGeometry() => _patch = tool.CommitGeometry();
+
             protected override void RevertAppliedGeometry() => tool.RevertGeometry(_patch!);
+
             protected override void ReplayAppliedGeometry() => _patch = tool.ReplayGeometry();
+
             protected override void PublishCommittedGeometry() => tool.PublishGeometry();
         }
     }

@@ -15,10 +15,7 @@ public partial class KeybindMenu : AcceptDialog
     private ConfirmationDialog _conflictDialog = null!;
 
     private KeybindAction? _capturingAction;
-    private (
-        KeybindAction Action,
-        InputEventWithModifiers Binding
-    )? _pendingConflict;
+    private (KeybindAction Action, InputEventWithModifiers Binding)? _pendingConflict;
 
     public Keybindings CurrentBindings => _keybindings;
 

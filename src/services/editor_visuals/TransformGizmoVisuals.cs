@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Godot;
 using Gizmo3DPlugin;
+using Godot;
 
 // Owns one camera-sized transform gizmo per editor viewport.
 internal sealed class TransformGizmoVisuals : IDisposable
@@ -226,8 +226,9 @@ internal sealed class TransformGizmoVisuals : IDisposable
             {
                 ApplySnapSettings();
                 _shiftPressed = mouse.ShiftPressed;
-                _releasing = mouse is InputEventMouseButton
-                    { ButtonIndex: MouseButton.Left, Pressed: false };
+                _releasing =
+                    mouse
+                        is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false };
                 Gizmo._UnhandledInput(@event);
                 _releasing = false;
             }

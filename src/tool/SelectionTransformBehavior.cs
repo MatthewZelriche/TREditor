@@ -69,22 +69,15 @@ internal abstract class SelectionTransformBehavior
         }
         else if (
             input.Ray is { } ray
-            && input.InputEvent is InputEventMouseButton
-            {
-                ButtonIndex: MouseButton.Left,
-                Pressed: true,
-            } button
+            && input.InputEvent
+                is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } button
         )
         {
             HandleSelectionClick(ray, input.ComponentPick, button.ShiftPressed);
         }
     }
 
-    private void HandleSelectionClick(
-        Ray ray,
-        ComponentPickQuery? componentPick,
-        bool additive
-    )
+    private void HandleSelectionClick(Ray ray, ComponentPickQuery? componentPick, bool additive)
     {
         if (Pick(ray, componentPick) is not { } hit)
         {
@@ -101,9 +94,7 @@ internal abstract class SelectionTransformBehavior
         }
         else if (!IsOnlySelected(hit))
         {
-            Commands.Execute(
-                new SelectionChangedCommand(Selection, [CreateSelectionGroup(hit)])
-            );
+            Commands.Execute(new SelectionChangedCommand(Selection, [CreateSelectionGroup(hit)]));
         }
     }
 
@@ -132,10 +123,7 @@ internal abstract class SelectionTransformBehavior
     public abstract void EndTransform();
     public abstract void CancelTransform();
 
-    protected abstract SelectionPick? Pick(
-        Ray ray,
-        ComponentPickQuery? componentPick
-    );
+    protected abstract SelectionPick? Pick(Ray ray, ComponentPickQuery? componentPick);
 
     private MeshSelectionGroup CreateSelectionGroup(SelectionPick hit)
     {
@@ -224,10 +212,7 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
     )
         : base(document, commands, selection, picking, editorVisuals) { }
 
-    protected override SelectionPick? Pick(
-        Ray ray,
-        ComponentPickQuery? componentPick
-    )
+    protected override SelectionPick? Pick(Ray ray, ComponentPickQuery? componentPick)
     {
         return Picking.PickObject(ray) is { } hit
             ? new SelectionPick(hit.MeshId, null, hit.Position, hit.Normal, hit.Distance)
@@ -324,9 +309,10 @@ internal sealed class ObjectTransformBehavior : SelectionTransformBehavior
         IsTransforming = false;
         if (_duplicateScene is { } scene)
         {
-            DuplicateMeshCommand? command = _duplicates.Count == 0
-                ? null
-                : new DuplicateMeshCommand(Document, Selection, _duplicates.Values);
+            DuplicateMeshCommand? command =
+                _duplicates.Count == 0
+                    ? null
+                    : new DuplicateMeshCommand(Document, Selection, _duplicates.Values);
             ClearDuplicatePreviews(scene);
             _duplicateScene = null;
             _transformsBeforeDrag.Clear();
@@ -396,7 +382,9 @@ internal sealed class ComponentTranslation(
 )
 {
     public readonly record struct MeshTranslation(
-        Basis WorldToMesh, Vector3 MeshOffset, Vector3 GizmoOffset
+        Basis WorldToMesh,
+        Vector3 MeshOffset,
+        Vector3 GizmoOffset
     );
 
     public IReadOnlyDictionary<Guid, List<VertexPositionBefore>> Vertices { get; } = vertices;
@@ -414,7 +402,9 @@ internal sealed class ComponentTranslation(
     }
 
     public Vector3 GetTranslatedPosition(
-        Guid meshId, VertexPositionBefore vertex, MeshTranslation translation
+        Guid meshId,
+        VertexPositionBefore vertex,
+        MeshTranslation translation
     )
     {
         Vector3 offset = translation.MeshOffset;
@@ -446,10 +436,10 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
     protected bool IsActive(Guid meshId, ulong componentId)
     {
         return (
-            _hovered is { } hovered
-            && hovered.MeshId == meshId
-            && hovered.ComponentId == componentId
-        ) || IsComponentSelected(meshId, componentId);
+                _hovered is { } hovered
+                && hovered.MeshId == meshId
+                && hovered.ComponentId == componentId
+            ) || IsComponentSelected(meshId, componentId);
     }
 
     protected bool IsComponentSelected(Guid meshId, ulong componentId)
@@ -523,16 +513,12 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
         return first?.MeshId == second?.MeshId && first?.ComponentId == second?.ComponentId;
     }
 
-    protected override SelectionPick? Pick(
-        Ray ray,
-        ComponentPickQuery? componentPick
-    )
+    protected override SelectionPick? Pick(Ray ray, ComponentPickQuery? componentPick)
     {
-        ComponentHitResult? result = SelectionMode == SelectionMode.Face
-            ? Picking.PickFace(ray)
-            : componentPick is { } query
-                ? Picking.PickComponent(query, SelectionMode)
-                : null;
+        ComponentHitResult? result =
+            SelectionMode == SelectionMode.Face ? Picking.PickFace(ray)
+            : componentPick is { } query ? Picking.PickComponent(query, SelectionMode)
+            : null;
         return result is { } hit
             ? new SelectionPick(hit.MeshId, hit.ComponentId, hit.Position, hit.Normal, hit.Distance)
             : null;
@@ -585,8 +571,10 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
         );
     }
 
-    protected abstract Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)>?
-        GetGroupTranslationBases();
+    protected abstract Dictionary<
+        (Guid MeshId, VertexID Vertex),
+        (Basis Sum, int Count)
+    >? GetGroupTranslationBases();
 
     public override void UpdateTransform(Transform3D pivotTransform)
     {
@@ -599,12 +587,14 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
         {
             HalfEdgeMesh mesh = Document.GetMesh(meshId);
             ComponentTranslation.MeshTranslation meshTranslation = translation.GetMeshTranslation(
-                Document.GetMeshTransform(meshId), pivotTransform
+                Document.GetMeshTransform(meshId),
+                pivotTransform
             );
             foreach (VertexPositionBefore vertex in positions)
             {
                 mesh.SetVertexPositionPreview(
-                    vertex.Vertex, translation.GetTranslatedPosition(meshId, vertex, meshTranslation)
+                    vertex.Vertex,
+                    translation.GetTranslatedPosition(meshId, vertex, meshTranslation)
                 );
             }
             Document.MarkMeshGeometryDirty(meshId);
@@ -700,7 +690,11 @@ internal abstract class ComponentTransformBehavior : SelectionTransformBehavior
         bases[key] = (new Basis(sum.X + basis.X, sum.Y + basis.Y, sum.Z + basis.Z), count + 1);
     }
 
-    protected static Vector3 GetWorldFaceNormal(HalfEdgeMesh mesh, FaceID face, Basis normalTransform)
+    protected static Vector3 GetWorldFaceNormal(
+        HalfEdgeMesh mesh,
+        FaceID face,
+        Basis normalTransform
+    )
     {
         return face.IsValid
             ? (normalTransform * mesh.GetFaceAreaNormal(face)).Normalized()
@@ -737,8 +731,10 @@ internal abstract class EdgeAlignedTransformBehavior : ComponentTransformBehavio
         return true;
     }
 
-    protected sealed override Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)>
-        GetGroupTranslationBases()
+    protected sealed override Dictionary<
+        (Guid MeshId, VertexID Vertex),
+        (Basis Sum, int Count)
+    > GetGroupTranslationBases()
     {
         Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)> bases = [];
         HashSet<VertexID> vertices = [];
@@ -825,7 +821,8 @@ internal sealed class VertexTransformBehavior : EdgeAlignedTransformBehavior
             Vector3 direction = edge / Mathf.Sqrt(lengthSquared);
             int dominantAxis = (int)direction.Abs().MaxAxisIndex();
             bool angled = !Mathf.IsEqualApprox(Mathf.Abs(direction[dominantAxis]), 1f);
-            bool preferredLength = lengthSquared > bestLengthSquared
+            bool preferredLength =
+                lengthSquared > bestLengthSquared
                 || (lengthSquared == bestLengthSquared && halfEdge.CompareTo(primaryEdge) < 0);
             if ((angled && !bestIsAngled) || (angled == bestIsAngled && preferredLength))
             {
@@ -846,7 +843,8 @@ internal sealed class VertexTransformBehavior : EdgeAlignedTransformBehavior
                 continue;
             }
 
-            Vector3 direction = GetOutgoingVector(mesh, halfEdge, position, transform.Basis).Normalized();
+            Vector3 direction = GetOutgoingVector(mesh, halfEdge, position, transform.Basis)
+                .Normalized();
             if (direction.IsZeroApprox())
             {
                 continue;
@@ -919,7 +917,10 @@ internal sealed class EdgeTransformBehavior : EdgeAlignedTransformBehavior
         }
 
         Vector3 anchorNormal = GetAnchorNormal(mesh, edge, transform.Basis);
-        return new Transform3D(CreateBasis(tangent, anchorNormal), transform * ((start + end) * 0.5f));
+        return new Transform3D(
+            CreateBasis(tangent, anchorNormal),
+            transform * ((start + end) * 0.5f)
+        );
     }
 
     private static Vector3 GetAnchorNormal(HalfEdgeMesh mesh, MeshEdge edge, Basis meshBasis)
@@ -960,10 +961,7 @@ internal sealed class FaceTransformBehavior : ComponentTransformBehavior
             return;
         }
 
-        if (
-            hovered is { ComponentId: { } faceId } hit
-            && !IsComponentSelected(hit.MeshId, faceId)
-        )
+        if (hovered is { ComponentId: { } faceId } hit && !IsComponentSelected(hit.MeshId, faceId))
         {
             DocumentMesh mesh = Document.GetDocumentMesh(hit.MeshId);
             visuals.ShowFaceHover(
@@ -1005,8 +1003,10 @@ internal sealed class FaceTransformBehavior : ComponentTransformBehavior
         return new Basis(xAxis, normal, xAxis.Cross(normal));
     }
 
-    protected override Dictionary<(Guid MeshId, VertexID Vertex), (Basis Sum, int Count)>?
-        GetGroupTranslationBases()
+    protected override Dictionary<
+        (Guid MeshId, VertexID Vertex),
+        (Basis Sum, int Count)
+    >? GetGroupTranslationBases()
     {
         if (!GetReferenceNormal().UseIndividualNormals)
         {
@@ -1019,7 +1019,12 @@ internal sealed class FaceTransformBehavior : ComponentTransformBehavior
             Basis faceBasis = CreateIndividualBasis(face.Normal);
             foreach (HalfEdgeID halfEdge in face.Mesh.HalfEdges(face.Face))
             {
-                AddVertexTranslationBasis(bases, face.MeshId, face.Mesh.GetOrigin(halfEdge), faceBasis);
+                AddVertexTranslationBasis(
+                    bases,
+                    face.MeshId,
+                    face.Mesh.GetOrigin(halfEdge),
+                    faceBasis
+                );
             }
         }
 
@@ -1048,8 +1053,12 @@ internal sealed class FaceTransformBehavior : ComponentTransformBehavior
             : (firstNormal, normalCount > 1);
     }
 
-    private IEnumerable<(Guid MeshId, HalfEdgeMesh Mesh, FaceID Face, Vector3 Normal)>
-        GetSelectedFaceNormals()
+    private IEnumerable<(
+        Guid MeshId,
+        HalfEdgeMesh Mesh,
+        FaceID Face,
+        Vector3 Normal
+    )> GetSelectedFaceNormals()
     {
         foreach (MeshSelectionGroup selected in Selection.MeshSelections)
         {

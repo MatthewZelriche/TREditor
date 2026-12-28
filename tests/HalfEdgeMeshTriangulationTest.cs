@@ -117,8 +117,7 @@ public sealed class HalfEdgeMeshTriangulationTest
             Vector3 b = result.Vertices[result.Indices[index + 1]];
             Vector3 c = result.Vertices[result.Indices[index + 2]];
             double triangleArea =
-                (((double)b.X - a.X) * (c.Y - a.Y) - ((double)b.Y - a.Y) * (c.X - a.X))
-                / 2d;
+                (((double)b.X - a.X) * (c.Y - a.Y) - ((double)b.Y - a.Y) * (c.X - a.X)) / 2d;
             AssertThat(triangleArea < 0d).IsTrue();
             area -= triangleArea;
         }

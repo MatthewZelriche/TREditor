@@ -43,8 +43,7 @@ public sealed class ToolRegistryTest
     {
         ToolRegistry registry = CreateRegistry();
 
-        AssertThat(registry.GetTool<ObjectTool>().SupportedModes)
-            .IsEqual(SelectionMode.Object);
+        AssertThat(registry.GetTool<ObjectTool>().SupportedModes).IsEqual(SelectionMode.Object);
         AssertThat(registry.GetTool<AllModesTool>().SupportedModes)
             .IsEqual(
                 SelectionMode.Object

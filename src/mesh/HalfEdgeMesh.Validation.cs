@@ -87,7 +87,10 @@ internal sealed unsafe partial class HalfEdgeMesh
 
         for (int index = 0; index < halfEdges.Length; index++)
         {
-            if (halfEdges[index].Face.IsValid != onFaceBoundary[_halfEdges.HandleAt(index).SlotIndex])
+            if (
+                halfEdges[index].Face.IsValid
+                != onFaceBoundary[_halfEdges.HandleAt(index).SlotIndex]
+            )
             {
                 return "half-edge face is not reachable from its boundary";
             }

@@ -16,7 +16,8 @@ internal sealed class DissolveVerticesCommand(Document document, SelectionState 
         {
             foreach (MeshSelectionGroup group in _before.MeshSelections)
             {
-                HalfEdgeMesh mesh = document.FindMesh(group.MeshId)
+                HalfEdgeMesh mesh =
+                    document.FindMesh(group.MeshId)
                     ?? throw new ArgumentException("A selected mesh no longer exists.");
                 VertexID[] vertices = group.ComponentIds.Select(id => new VertexID(id)).ToArray();
                 _patches.Add((mesh, mesh.DissolveVertices(vertices)));

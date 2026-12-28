@@ -68,13 +68,7 @@ internal sealed class ViewportVisualLayers : IDisposable
         }
         camera.CullMask = (camera.CullMask & ~assignedLayerMask) | layerMask;
 
-        ViewportVisualLayer layer = new(
-            viewport,
-            camera,
-            originalCullMask,
-            layerMask,
-            layerIndex
-        );
+        ViewportVisualLayer layer = new(viewport, camera, originalCullMask, layerMask, layerIndex);
         _layers.Add(viewport, layer);
         _usedLayerIndices.Add(layerIndex);
         LayerAdded?.Invoke(layer);

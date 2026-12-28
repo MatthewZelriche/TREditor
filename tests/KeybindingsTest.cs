@@ -15,12 +15,10 @@ public sealed class KeybindingsTest
 
     private static Keybindings CreateKeybindings()
     {
-        return new Keybindings(
-            [
-                new KeybindAction("test_first", "First", CtrlA()),
-                new KeybindAction("test_second", "Second", null),
-            ]
-        );
+        return new Keybindings([
+            new KeybindAction("test_first", "First", CtrlA()),
+            new KeybindAction("test_second", "Second", null),
+        ]);
     }
 
     private static bool Matches(InputEventWithModifiers? binding, InputEvent expected)
@@ -83,15 +81,20 @@ public sealed class KeybindingsTest
 
         keybindings.SetBinding("test_second", ShiftMouse4());
 
-        AssertThat(InputMap.EventIsAction(ShiftMouse4(), "test_second", exactMatch: true))
-            .IsTrue();
+        AssertThat(InputMap.EventIsAction(ShiftMouse4(), "test_second", exactMatch: true)).IsTrue();
         AssertThat(keybindings.FindConflicts(keybindings.Actions[0], ShiftMouse4())[0].Id)
             .IsEqual("test_second");
         AssertThat(keybindings.FindConflicts(keybindings.Actions[1], CtrlA())[0].Id)
             .IsEqual("test_first");
         AssertThat(
-            keybindings.FindConflicts(keybindings.Actions[1], new InputEventKey { PhysicalKeycode = Key.A }).Length
-        ).IsEqual(0);
+                keybindings
+                    .FindConflicts(
+                        keybindings.Actions[1],
+                        new InputEventKey { PhysicalKeycode = Key.A }
+                    )
+                    .Length
+            )
+            .IsEqual(0);
     }
 
     [TestCase]
@@ -163,10 +166,7 @@ public sealed class KeybindingsTest
         string path = CreateTempPath();
         try
         {
-            Keybindings keybindings = Keybindings.LoadOrCreate(
-                CreateKeybindings().Actions,
-                path
-            );
+            Keybindings keybindings = Keybindings.LoadOrCreate(CreateKeybindings().Actions, path);
             keybindings.SetBinding("test_second", ShiftMouse4());
 
             Keybindings reloaded = Keybindings.LoadOrCreate(CreateKeybindings().Actions, path);
@@ -198,13 +198,15 @@ public sealed class KeybindingsTest
         AssertThat(
                 Keybindings.BindingFromEvent(
                     new InputEventKey { PhysicalKeycode = Key.Ctrl, Pressed = true }
-                ) is null
+                )
+                    is null
             )
             .IsTrue();
         AssertThat(
                 Keybindings.BindingFromEvent(
                     new InputEventKey { PhysicalKeycode = Key.Z, Pressed = false }
-                ) is null
+                )
+                    is null
             )
             .IsTrue();
 
@@ -243,7 +245,8 @@ public sealed class KeybindingsTest
         {
             if (action.DefaultBinding is not null)
             {
-                AssertThat(keybindings.FindConflicts(action, action.DefaultBinding).Length).IsEqual(0);
+                AssertThat(keybindings.FindConflicts(action, action.DefaultBinding).Length)
+                    .IsEqual(0);
             }
         }
     }

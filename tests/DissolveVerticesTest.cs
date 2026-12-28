@@ -46,8 +46,10 @@ public sealed class DissolveVerticesTest
         AssertThat(mesh.FindTopologyError()).IsNull();
         TriangulatedMesh quad = mesh.Triangulate(dissolved);
         AssertThat(quad.Indices.Length).IsEqual(6);
-        AssertThat(quad.Vertices.SequenceEqual(new[] { a, b, c, d }.Select(mesh.GetVertexPosition))).IsTrue();
-        AssertThat(quad.UVs.SequenceEqual(new[] { a, b, c, d }.Select(vertex => UV(mesh, vertex)))).IsTrue();
+        AssertThat(quad.Vertices.SequenceEqual(new[] { a, b, c, d }.Select(mesh.GetVertexPosition)))
+            .IsTrue();
+        AssertThat(quad.UVs.SequenceEqual(new[] { a, b, c, d }.Select(vertex => UV(mesh, vertex))))
+            .IsTrue();
         byte[] result = mesh.Serialize();
         mesh.Revert(patch);
         AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
@@ -66,10 +68,20 @@ public sealed class DissolveVerticesTest
         AssertThat(mesh.FaceCount).IsEqual(1);
         AssertThat(mesh.FindTopologyError()).IsNull();
         TriangulatedMesh quad = mesh.Triangulate();
-        AssertThat(quad.Vertices.SequenceEqual(
-            new[] { vertices[0], vertices[3], vertices[4], vertices[5] }.Select(mesh.GetVertexPosition)
-        )).IsTrue();
-        AssertThat(quad.UVs.SequenceEqual(new[] { Vector2.Zero, new Vector2(3, 0), new Vector2(3, 2), new Vector2(0, 2) })).IsTrue();
+        AssertThat(
+                quad.Vertices.SequenceEqual(
+                    new[] { vertices[0], vertices[3], vertices[4], vertices[5] }.Select(
+                        mesh.GetVertexPosition
+                    )
+                )
+            )
+            .IsTrue();
+        AssertThat(
+                quad.UVs.SequenceEqual(
+                    new[] { Vector2.Zero, new Vector2(3, 0), new Vector2(3, 2), new Vector2(0, 2) }
+                )
+            )
+            .IsTrue();
     }
 
     [TestCase(false)]
@@ -85,7 +97,10 @@ public sealed class DissolveVerticesTest
         AddMappedFace(mesh, a, b, center);
         AddMappedFace(mesh, b, c, center);
         AddMappedFace(mesh, c, d, center);
-        mesh.AddFace([d, a, center], [UV(mesh, d), UV(mesh, a), seam ? Vector2.Zero : UV(mesh, center)]);
+        mesh.AddFace(
+            [d, a, center],
+            [UV(mesh, d), UV(mesh, a), seam ? Vector2.Zero : UV(mesh, center)]
+        );
         byte[] before = mesh.Serialize();
 
         try
@@ -110,12 +125,18 @@ public sealed class DissolveVerticesTest
         Session session = new(new Document());
         Guid firstId = session.Document.AddMesh(first, Transform3D.Identity);
         Guid secondId = session.Document.AddMesh(second, Transform3D.Identity);
-        session.Selection.Apply(new SelectionState.Snapshot(SelectionMode.Vertex,
-            [new(firstId, [firstVertices[1].Value]), new(secondId, [secondVertices[3].Value])]));
+        session.Selection.Apply(
+            new SelectionState.Snapshot(
+                SelectionMode.Vertex,
+                [new(firstId, [firstVertices[1].Value]), new(secondId, [secondVertices[3].Value])]
+            )
+        );
 
         try
         {
-            session.Commands.Execute(new DissolveVerticesCommand(session.Document, session.Selection));
+            session.Commands.Execute(
+                new DissolveVerticesCommand(session.Document, session.Selection)
+            );
             AssertThat(false).OverrideFailureMessage("Expected the dissolve to fail.").IsTrue();
         }
         catch (ArgumentException exception)
@@ -140,12 +161,16 @@ public sealed class DissolveVerticesTest
         {
             Session session = app.CurrentSession;
             Guid id = session.Document.AddMesh(mesh, Transform3D.Identity);
-            Node tools = app.GetNode("UI/MainArea/Viewport/SidePanel/MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons");
+            Node tools = app.GetNode(
+                "UI/MainArea/Viewport/SidePanel/MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons"
+            );
             AssertThat(tools.HasNode("DissolveVerticesTool")).IsFalse();
             app.SetSelectionMode(SelectionMode.Vertex);
             Button button = tools.GetNode<Button>("DissolveVerticesTool/Actions/Run");
             ulong[] orderedSelection = [vertices[2].Value, vertices[1].Value];
-            session.Commands.Execute(new SelectionChangedCommand(session.Selection, [new(id, orderedSelection)]));
+            session.Commands.Execute(
+                new SelectionChangedCommand(session.Selection, [new(id, orderedSelection)])
+            );
             byte[] original = mesh.Serialize();
 
             using InputEventKey key = new() { PhysicalKeycode = Key.X, Pressed = true };
@@ -154,7 +179,10 @@ public sealed class DissolveVerticesTest
             AssertThat(session.Selection.IsEmpty).IsTrue();
             AssertThat(mesh.VertexCount).IsEqual(4);
             AssertThat(session.Commands.Undo()).IsTrue();
-            AssertThat(session.Selection.MeshSelections[0].ComponentIds.SequenceEqual(orderedSelection)).IsTrue();
+            AssertThat(
+                    session.Selection.MeshSelections[0].ComponentIds.SequenceEqual(orderedSelection)
+                )
+                .IsTrue();
             AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
             AssertThat(session.Commands.Redo()).IsTrue();
             AssertThat(mesh.VertexCount).IsEqual(4);

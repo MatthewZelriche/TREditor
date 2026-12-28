@@ -14,13 +14,14 @@ internal sealed class ExtrusionPreview(
 ) : IDisposable
 {
     private readonly Dictionary<Guid, HalfEdgeMesh> _meshes = [];
-    private readonly bool _canExtrude = !groups.IsEmpty
-        && (mode != SelectionMode.Edge || HasOnlyBoundaryEdges(document, groups));
+    private readonly bool _canExtrude =
+        !groups.IsEmpty && (mode != SelectionMode.Edge || HasOnlyBoundaryEdges(document, groups));
     private ComponentExtrusion[]? _extrusions;
 
-    public Command? CreateCommand(SelectionState selection) => _extrusions is { } extrusions
-        ? new ExtrudeComponentsCommand(document, selection, extrusions)
-        : null;
+    public Command? CreateCommand(SelectionState selection) =>
+        _extrusions is { } extrusions
+            ? new ExtrudeComponentsCommand(document, selection, extrusions)
+            : null;
 
     public void Update(Transform3D pivot)
     {
@@ -42,7 +43,8 @@ internal sealed class ExtrusionPreview(
             List<VertexPositionBefore> vertices = translation.Vertices[group.MeshId];
             Dictionary<VertexID, Vector3> positions = new(vertices.Count);
             ComponentTranslation.MeshTranslation meshTranslation = translation.GetMeshTranslation(
-                document.GetMeshTransform(group.MeshId), pivot
+                document.GetMeshTransform(group.MeshId),
+                pivot
             );
             foreach (VertexPositionBefore vertex in vertices)
             {
@@ -124,7 +126,8 @@ internal sealed class ExtrusionPreview(
     }
 
     private static bool HasOnlyBoundaryEdges(
-        Document document, ImmutableArray<MeshSelectionGroup> groups
+        Document document,
+        ImmutableArray<MeshSelectionGroup> groups
     )
     {
         foreach (MeshSelectionGroup group in groups)

@@ -291,13 +291,7 @@ class PickingService : IDisposable
             {
                 normal = -direction;
             }
-            closest = new ComponentHitResult(
-                id,
-                edge.Id,
-                closestPoints.RayPoint,
-                normal,
-                distance
-            );
+            closest = new ComponentHitResult(id, edge.Id, closestPoints.RayPoint, normal, distance);
             closestScreenDistanceSquared = screenDistanceSquared;
         }
     }

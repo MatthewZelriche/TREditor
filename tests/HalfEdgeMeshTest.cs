@@ -42,9 +42,14 @@ public sealed unsafe class HalfEdgeMeshTest
 
         using MeshRecording recording = mesh.BeginRecording();
         ulong[] outer = new ulong[edges.Count];
-        AssertThat(mesh.TryExtrudeBoundaryEdges(
-            [edges[2], edges[0], edges[3], edges[1]], positions, outer
-        )).IsTrue();
+        AssertThat(
+                mesh.TryExtrudeBoundaryEdges(
+                    [edges[2], edges[0], edges[3], edges[1]],
+                    positions,
+                    outer
+                )
+            )
+            .IsTrue();
         AssertThat(mesh.VertexCount).IsEqual(8);
         AssertThat(mesh.EdgeCount).IsEqual(12);
         AssertThat(mesh.FaceCount).IsEqual(5);
@@ -71,9 +76,7 @@ public sealed unsafe class HalfEdgeMeshTest
     public void ExtrudingAdjacentFacesOfAClosedMeshAddsWallsOnlyAtThePerimeter(bool hasInterior)
     {
         using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
-        FaceID[] faces = hasInterior
-            ? [new(0), new(1), new(2), new(4), new(5)]
-            : [new(0), new(2)];
+        FaceID[] faces = hasInterior ? [new(0), new(1), new(2), new(4), new(5)] : [new(0), new(2)];
         Vector3 offset = hasInterior ? Vector3.Forward : new Vector3(0f, -1f, -1f);
         ulong[] faceIds = new ulong[faces.Length];
         Dictionary<VertexID, Vector3> positions = [];
@@ -387,10 +390,9 @@ public sealed unsafe class HalfEdgeMeshTest
         AssertThat(mesh.AddFace(new VertexID[] { a, b, a }).IsValid).IsFalse();
         AssertThat(
                 mesh.AddFace(
-                        new VertexID[] { a, b, c },
-                        new Vector2[] { Vector2.Zero, Vector2.Right }
-                    )
-                    .IsValid
+                    new VertexID[] { a, b, c },
+                    new Vector2[] { Vector2.Zero, Vector2.Right }
+                ).IsValid
             )
             .IsFalse();
         AssertThat(mesh.AddFace(new VertexID[] { a, b, default }).IsValid).IsFalse();

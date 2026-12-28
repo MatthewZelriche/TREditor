@@ -1,7 +1,6 @@
 global using FaceID = TREditor.Mesh.Storage.SlotHandle<TREditor.Mesh.FaceMapTag>;
 global using HalfEdgeID = TREditor.Mesh.Storage.SlotHandle<TREditor.Mesh.HalfEdgeMapTag>;
 global using VertexID = TREditor.Mesh.Storage.SlotHandle<TREditor.Mesh.VertexMapTag>;
-
 using Godot;
 
 namespace TREditor.Mesh;

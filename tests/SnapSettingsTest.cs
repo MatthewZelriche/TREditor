@@ -27,8 +27,7 @@ public sealed class SnapSettingsTest
     {
         AssertThat(GlobalSettings.GridSnapPresets)
             .ContainsExactly(0.125f, 0.25f, 0.5f, 1f, 2f, 4f, 8f, 16f);
-        AssertThat(GlobalSettings.AngleSnapPresets)
-            .ContainsExactly(1f, 5f, 15f, 30f, 45f, 90f);
+        AssertThat(GlobalSettings.AngleSnapPresets).ContainsExactly(1f, 5f, 15f, 30f, 45f, 90f);
         AssertThat(GlobalSettings.GridSnapSize).IsEqual(0.25f);
         AssertThat(GlobalSettings.AngleSnapDegrees).IsEqual(15f);
     }

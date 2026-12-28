@@ -102,10 +102,12 @@ public sealed class DeleteSelectionTest
             Transform3D transform = new(Basis.Identity, Vector3.Right);
             Guid firstId = session.Document.AddMesh(first, Transform3D.Identity);
             Guid secondId = session.Document.AddMesh(second, transform);
-            session.Selection.Apply(new SelectionState.Snapshot(
-                SelectionMode.Object,
-                new MeshSelectionGroup[] { new(firstId), new(secondId) }
-            ));
+            session.Selection.Apply(
+                new SelectionState.Snapshot(
+                    SelectionMode.Object,
+                    new MeshSelectionGroup[] { new(firstId), new(secondId) }
+                )
+            );
             using InputEventKey delete = new() { PhysicalKeycode = Key.Delete, Pressed = true };
             app._Input(delete);
 
@@ -116,8 +118,12 @@ public sealed class DeleteSelectionTest
             AssertThat(ReferenceEquals(session.Document.GetMesh(firstId), first)).IsTrue();
             AssertThat(ReferenceEquals(session.Document.GetMesh(secondId), second)).IsTrue();
             AssertThat(session.Document.GetMeshTransform(secondId)).IsEqual(transform);
-            AssertThat(session.Selection.MeshSelections.Select(group => group.MeshId)
-                .SequenceEqual([firstId, secondId])).IsTrue();
+            AssertThat(
+                    session
+                        .Selection.MeshSelections.Select(group => group.MeshId)
+                        .SequenceEqual([firstId, secondId])
+                )
+                .IsTrue();
 
             using InputEventKey rebound = new() { PhysicalKeycode = Key.F8 };
             bindings.SetBinding(AppActions.Delete.Id, rebound);

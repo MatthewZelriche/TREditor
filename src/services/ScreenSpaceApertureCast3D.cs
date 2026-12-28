@@ -29,19 +29,12 @@ internal sealed class ScreenSpaceApertureCast3D : IDisposable
         ArgumentNullException.ThrowIfNull(worldRoot);
 
         _worldRoot = worldRoot;
-        _rayQuery = PhysicsRayQueryParameters3D.Create(
-            Vector3.Zero,
-            Vector3.Zero,
-            collisionMask
-        );
+        _rayQuery = PhysicsRayQueryParameters3D.Create(Vector3.Zero, Vector3.Zero, collisionMask);
         _rayQuery.CollideWithBodies = true;
         _rayQuery.CollideWithAreas = false;
     }
 
-    public ScreenSpaceCastHit? Cast(
-        ComponentPickQuery query,
-        float radiusPixels
-    )
+    public ScreenSpaceCastHit? Cast(ComponentPickQuery query, float radiusPixels)
     {
         if (!float.IsFinite(radiusPixels) || radiusPixels <= 0f)
         {
@@ -58,9 +51,7 @@ internal sealed class ScreenSpaceApertureCast3D : IDisposable
         for (int index = 0; index < PerimeterRayCount; index++)
         {
             float angle = Mathf.Tau * index / PerimeterRayCount;
-            Vector2 screenPosition =
-                query.ScreenPosition
-                + Vector2.FromAngle(angle) * radiusPixels;
+            Vector2 screenPosition = query.ScreenPosition + Vector2.FromAngle(angle) * radiusPixels;
             Ray ray = new(
                 query.Camera.ProjectRayOrigin(screenPosition),
                 query.Camera.ProjectRayNormal(screenPosition)

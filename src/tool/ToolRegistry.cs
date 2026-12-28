@@ -49,9 +49,7 @@ public sealed class ToolRegistry
         ArgumentNullException.ThrowIfNull(toolType);
         if (!TryGetTool(toolType, out EditorTool? tool))
         {
-            throw new KeyNotFoundException(
-                $"Tool type '{toolType.FullName}' is not registered."
-            );
+            throw new KeyNotFoundException($"Tool type '{toolType.FullName}' is not registered.");
         }
 
         return tool!;

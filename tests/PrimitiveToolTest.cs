@@ -28,10 +28,8 @@ public sealed partial class PrimitiveToolTest
             0.62f
         );
 
-        AssertThat(mesh.Transform.Origin.IsEqualApprox(new Vector3(0.25f, 0.25f, 0.5f)))
-            .IsTrue();
-        AssertThat(GetDimensions(mesh.Mesh).IsEqualApprox(new Vector3(0.5f, 0.5f, 1f)))
-            .IsTrue();
+        AssertThat(mesh.Transform.Origin.IsEqualApprox(new Vector3(0.25f, 0.25f, 0.5f))).IsTrue();
+        AssertThat(GetDimensions(mesh.Mesh).IsEqualApprox(new Vector3(0.5f, 0.5f, 1f))).IsTrue();
     }
 
     [TestCase]
@@ -45,8 +43,7 @@ public sealed partial class PrimitiveToolTest
             0.61f
         );
 
-        AssertThat(mesh.Transform.Origin.IsEqualApprox(new Vector3(0.45f, 0.305f, 0.55f)))
-            .IsTrue();
+        AssertThat(mesh.Transform.Origin.IsEqualApprox(new Vector3(0.45f, 0.305f, 0.55f))).IsTrue();
         AssertThat(GetDimensions(mesh.Mesh).IsEqualApprox(new Vector3(0.56f, 0.61f, 0.72f)))
             .IsTrue();
     }
@@ -56,13 +53,18 @@ public sealed partial class PrimitiveToolTest
     public async Task CommitSelectsOnlyThePrimitiveAndUndoRestoresThePreviewAndSelection()
     {
         GlobalSettings.GridSnapSize = null;
-        using HalfEdgeMesh original = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
+        using HalfEdgeMesh original = PrimitiveMeshFactory.CreateBox(
+            new BoxDescription(Vector3.One)
+        );
         await using Fixture fixture = new();
         Session session = fixture.App.CurrentSession;
         Guid originalId = session.Document.AddMesh(
-            original, new Transform3D(Basis.Identity, new Vector3(10f, 0f, 0f))
+            original,
+            new Transform3D(Basis.Identity, new Vector3(10f, 0f, 0f))
         );
-        session.Selection.Apply(new SelectionState.Snapshot(SelectionMode.Object, [new(originalId)]));
+        session.Selection.Apply(
+            new SelectionState.Snapshot(SelectionMode.Object, [new(originalId)])
+        );
         SelectionState.Snapshot previousSelection = session.Selection.Capture();
         await fixture.WaitForPhysics();
         fixture.EnterPreview();
@@ -77,7 +79,10 @@ public sealed partial class PrimitiveToolTest
         fixture.App._Input(enter);
 
         AssertThat(session.Document.MeshCount).IsEqual(2);
-        Guid primitiveId = session.Document.GetMeshes().Single(entry => entry.Key != originalId).Key;
+        Guid primitiveId = session
+            .Document.GetMeshes()
+            .Single(entry => entry.Key != originalId)
+            .Key;
         AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Object);
         AssertThat(session.Selection.MeshSelections.Single().MeshId).IsEqual(primitiveId);
         AssertThat(fixture.SidePanel.CurrentToolSettings).IsNull();
@@ -121,8 +126,16 @@ public sealed partial class PrimitiveToolTest
 
     private static Vector3 GetDimensions(HalfEdgeMesh mesh)
     {
-        Vector3 minimum = new(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
-        Vector3 maximum = new(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+        Vector3 minimum = new(
+            float.PositiveInfinity,
+            float.PositiveInfinity,
+            float.PositiveInfinity
+        );
+        Vector3 maximum = new(
+            float.NegativeInfinity,
+            float.NegativeInfinity,
+            float.NegativeInfinity
+        );
         for (ulong index = 0; index < 8; index++)
         {
             VertexID vertex = new(index);
@@ -154,9 +167,11 @@ public sealed partial class PrimitiveToolTest
 
         public void EnterPreview()
         {
-            SidePanel.GetNode<Button>(
-                "MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons/PrimitiveTool/Actions/Run"
-            ).EmitSignal(Button.SignalName.Pressed);
+            SidePanel
+                .GetNode<Button>(
+                    "MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons/PrimitiveTool/Actions/Run"
+                )
+                .EmitSignal(Button.SignalName.Pressed);
         }
 
         public Ray PlaceBase(Vector3 anchor, Vector3 end, float height)
@@ -173,7 +188,11 @@ public sealed partial class PrimitiveToolTest
 
         public void Click(Ray ray)
         {
-            using InputEventMouseButton click = new() { ButtonIndex = MouseButton.Left, Pressed = true };
+            using InputEventMouseButton click = new()
+            {
+                ButtonIndex = MouseButton.Left,
+                Pressed = true,
+            };
             Viewport.BroadcastInput(new ViewportInputEvent(ray, click));
         }
 

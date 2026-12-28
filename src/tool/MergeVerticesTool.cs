@@ -57,7 +57,13 @@ internal sealed class MergeVerticesTool(Session session, ToolPreferences prefere
         try
         {
             session.Commands.Execute(
-                new MergeVerticesCommand(session.Document, selection, mesh, group, preferences.MergePosition)
+                new MergeVerticesCommand(
+                    session.Document,
+                    selection,
+                    mesh,
+                    group,
+                    preferences.MergePosition
+                )
             );
             return null;
         }

@@ -39,10 +39,7 @@ internal sealed unsafe partial class HalfEdgeMesh
         return face;
     }
 
-    private FaceID BuildFace(
-        ReadOnlySpan<VertexID> vertices,
-        ReadOnlySpan<Vector2> cornerUVs
-    )
+    private FaceID BuildFace(ReadOnlySpan<VertexID> vertices, ReadOnlySpan<Vector2> cornerUVs)
     {
         using PooledBuffer<VertexID> sortedVertices = new(vertices.Length);
         using PooledBuffer<HalfEdgeID> faceEdges = new(vertices.Length);

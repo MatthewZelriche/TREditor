@@ -26,11 +26,7 @@ internal static class RayGeometry
     }
 
     // Intersects a ray with an infinite plane defined by a position and normal.
-    public static HitResult? IntersectRayPlane(
-        Ray ray,
-        Vector3 planePosition,
-        Vector3 planeNormal
-    )
+    public static HitResult? IntersectRayPlane(Ray ray, Vector3 planePosition, Vector3 planeNormal)
     {
         float normalLengthSquared = planeNormal.LengthSquared();
         if (Mathf.IsZeroApprox(normalLengthSquared))
@@ -55,11 +51,7 @@ internal static class RayGeometry
         return new HitResult(position, normal, position.DistanceTo(ray.Origin));
     }
 
-    public static RaySegmentClosestPoints? ClosestRaySegment(
-        Ray ray,
-        Vector3 first,
-        Vector3 second
-    )
+    public static RaySegmentClosestPoints? ClosestRaySegment(Ray ray, Vector3 first, Vector3 second)
     {
         if (!TryGetUnitDirection(ray, out Vector3 direction))
         {
@@ -71,11 +63,7 @@ internal static class RayGeometry
         if (Mathf.IsZeroApprox(axisLengthSquared))
         {
             float distance = Mathf.Max(0f, direction.Dot(first - ray.Origin));
-            return new RaySegmentClosestPoints(
-                distance,
-                ray.Origin + direction * distance,
-                first
-            );
+            return new RaySegmentClosestPoints(distance, ray.Origin + direction * distance, first);
         }
 
         Vector3 offset = ray.Origin - first;

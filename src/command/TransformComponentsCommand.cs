@@ -5,11 +5,7 @@ using System.Linq;
 using Godot;
 using TREditor.Mesh;
 
-internal readonly record struct ComponentVertexChange(
-    Guid MeshId,
-    VertexID Vertex,
-    Vector3 After
-);
+internal readonly record struct ComponentVertexChange(Guid MeshId, VertexID Vertex, Vector3 After);
 
 internal sealed class TransformComponentsCommand : Command
 {
@@ -19,10 +15,7 @@ internal sealed class TransformComponentsCommand : Command
 
     public override string Name => "Translate Components";
 
-    public TransformComponentsCommand(
-        Document document,
-        IEnumerable<ComponentVertexChange> changes
-    )
+    public TransformComponentsCommand(Document document, IEnumerable<ComponentVertexChange> changes)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(changes);

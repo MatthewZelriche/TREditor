@@ -3,7 +3,11 @@ using System.Collections.Generic;
 using Godot;
 using TREditor.Mesh;
 
-internal readonly record struct BevelTarget(MeshSelectionGroup Selection, HalfEdgeMesh Mesh, Basis Basis)
+internal readonly record struct BevelTarget(
+    MeshSelectionGroup Selection,
+    HalfEdgeMesh Mesh,
+    Basis Basis
+)
 {
     public Guid MeshId => Selection.MeshId;
 

@@ -1,8 +1,10 @@
 using System;
 
-internal sealed class DissolveVerticesTool(Session session) : OneShotTool(AppActions.DissolveVertices)
+internal sealed class DissolveVerticesTool(Session session)
+    : OneShotTool(AppActions.DissolveVertices)
 {
-    internal override string RunHint => "Remove selected vertices from flat surfaces or straight borders.";
+    internal override string RunHint =>
+        "Remove selected vertices from flat surfaces or straight borders.";
 
     internal override string? Execute()
     {
@@ -13,7 +15,9 @@ internal sealed class DissolveVerticesTool(Session session) : OneShotTool(AppAct
 
         try
         {
-            session.Commands.Execute(new DissolveVerticesCommand(session.Document, session.Selection));
+            session.Commands.Execute(
+                new DissolveVerticesCommand(session.Document, session.Selection)
+            );
             return null;
         }
         catch (ArgumentException exception)

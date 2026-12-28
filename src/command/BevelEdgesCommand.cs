@@ -32,7 +32,10 @@ internal sealed class BevelEdgesCommand(
     protected override void ReplayAppliedGeometry()
     {
         visit.RollbackRecording();
-        if (BevelRecording.TryBegin(visit.Targets, _options, out BevelRecording? recording) is { } error)
+        if (
+            BevelRecording.TryBegin(visit.Targets, _options, out BevelRecording? recording) is
+            { } error
+        )
         {
             throw new InvalidOperationException(error);
         }

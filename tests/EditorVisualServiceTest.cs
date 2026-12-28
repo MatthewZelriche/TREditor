@@ -38,22 +38,26 @@ public sealed partial class EditorVisualServiceTest
 
             Node3D faceHighlights = visualRoot.GetNode<Node3D>("FaceHighlights");
             AssertThat(faceHighlights.GetChildCount()).IsEqual(2);
-            MeshInstance3D highlight = faceHighlights.GetNode<MeshInstance3D>($"FaceHighlight_{meshId:N}");
-            MeshInstance3D other = faceHighlights.GetNode<MeshInstance3D>($"FaceHighlight_{otherId:N}");
+            MeshInstance3D highlight = faceHighlights.GetNode<MeshInstance3D>(
+                $"FaceHighlight_{meshId:N}"
+            );
+            MeshInstance3D other = faceHighlights.GetNode<MeshInstance3D>(
+                $"FaceHighlight_{otherId:N}"
+            );
             StandardMaterial3D material = (StandardMaterial3D)highlight.MaterialOverride;
             AssertThat(highlight.Transform).IsEqual(transform);
             AssertThat(other.Transform).IsEqual(Transform3D.Identity);
-            Vector3[] previewTriangles = preview.Triangulate(new FaceID(0)).ToArrayMesh()!.GetFaces();
+            Vector3[] previewTriangles = preview
+                .Triangulate(new FaceID(0))
+                .ToArrayMesh()!
+                .GetFaces();
             Vector3[] documentTriangles = mesh.Triangulate(new FaceID(0)).ToArrayMesh()!.GetFaces();
             AssertThat(highlight.Mesh.GetFaces().AsSpan().SequenceEqual(previewTriangles)).IsTrue();
             AssertThat(other.Mesh.GetFaces().AsSpan().SequenceEqual(documentTriangles)).IsTrue();
-            AssertThat(highlight.CastShadow)
-                .IsEqual(GeometryInstance3D.ShadowCastingSetting.Off);
+            AssertThat(highlight.CastShadow).IsEqual(GeometryInstance3D.ShadowCastingSetting.Off);
             AssertThat(material.AlbedoColor.A).IsLess(1f);
-            AssertThat(material.Transparency)
-                .IsEqual(BaseMaterial3D.TransparencyEnum.Alpha);
-            AssertThat(material.ShadingMode)
-                .IsEqual(BaseMaterial3D.ShadingModeEnum.Unshaded);
+            AssertThat(material.Transparency).IsEqual(BaseMaterial3D.TransparencyEnum.Alpha);
+            AssertThat(material.ShadingMode).IsEqual(BaseMaterial3D.ShadingModeEnum.Unshaded);
             AssertThat(material.NoDepthTest).IsFalse();
 
             visuals.ClearComponentHighlights();
@@ -64,12 +68,7 @@ public sealed partial class EditorVisualServiceTest
                 new[]
                 {
                     new VertexHighlightVisual(Guid.NewGuid(), 1, Vector3.Zero, false),
-                    new VertexHighlightVisual(
-                        Guid.NewGuid(),
-                        2,
-                        new Vector3(1f, 2f, 3f),
-                        true
-                    ),
+                    new VertexHighlightVisual(Guid.NewGuid(), 2, new Vector3(1f, 2f, 3f), true),
                 }
             );
             MultiMeshInstance3D vertices = visualRoot.GetNode<MultiMeshInstance3D>(
@@ -81,8 +80,7 @@ public sealed partial class EditorVisualServiceTest
             AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(1);
             ShaderMaterial vertexMaterial = (ShaderMaterial)vertices.MaterialOverride;
             AssertThat(vertexMaterial.Shader.Code.Contains("VIEWPORT_SIZE")).IsTrue();
-            AssertThat(vertexMaterial.GetShaderParameter("preserve_y_axis").AsBool())
-                .IsFalse();
+            AssertThat(vertexMaterial.GetShaderParameter("preserve_y_axis").AsBool()).IsFalse();
             AssertThat(vertices.ExtraCullMargin).IsEqual(1_000f);
 
             visuals.UpdateMeshEdges(meshId, mesh, transform);
@@ -99,8 +97,7 @@ public sealed partial class EditorVisualServiceTest
             AssertThat(edges.Multimesh.UseCustomData).IsTrue();
             AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(1);
             ShaderMaterial edgeMaterial = (ShaderMaterial)edges.MaterialOverride;
-            AssertThat(edgeMaterial.GetShaderParameter("preserve_y_axis").AsBool())
-                .IsTrue();
+            AssertThat(edgeMaterial.GetShaderParameter("preserve_y_axis").AsBool()).IsTrue();
 
             visuals.ClearComponentHighlights();
             AssertThat(visuals.ActiveComponentHighlightCount).IsEqual(0);

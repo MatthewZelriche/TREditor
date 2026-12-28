@@ -112,8 +112,10 @@ internal sealed unsafe partial class HalfEdgeMesh
                 // A reflex sector can place the support spoke behind the selected offset line.
                 // End the rail on the bisector and cut back to the support spoke with a chord.
                 corner.SupportChord = !bothSelected && _junctions.ContainsKey(corner.Original);
-                if ((!bothSelected && !corner.SupportChord)
-                    || !GeometryMath.TryMiterOffset(incoming, outgoing, out Vector2 offset))
+                if (
+                    (!bothSelected && !corner.SupportChord)
+                    || !GeometryMath.TryMiterOffset(incoming, outgoing, out Vector2 offset)
+                )
                 {
                     return false;
                 }
@@ -187,8 +189,10 @@ internal sealed unsafe partial class HalfEdgeMesh
             }
             return area == 0d
                 ? Vector2.Zero
-                : (before.UV - corner.UV) * (float)(GeometryMath.Cross(offset ?? corner.Offset, b) / area)
-                    + (after.UV - corner.UV) * (float)(GeometryMath.Cross(a, offset ?? corner.Offset) / area);
+                : (before.UV - corner.UV)
+                    * (float)(GeometryMath.Cross(offset ?? corner.Offset, b) / area)
+                    + (after.UV - corner.UV)
+                        * (float)(GeometryMath.Cross(a, offset ?? corner.Offset) / area);
         }
 
         public bool Fits(float width)
@@ -512,14 +516,20 @@ internal sealed unsafe partial class HalfEdgeMesh
     }
 
     private sealed class BevelFace(
-        FaceID id, BevelCorner[] corners, Vector3 xAxis, Vector3 yAxis, Basis inverse
+        FaceID id,
+        BevelCorner[] corners,
+        Vector3 xAxis,
+        Vector3 yAxis,
+        Basis inverse
     )
     {
         public FaceID Id { get; } = id;
         public BevelCorner[] Corners { get; } = corners;
         public float Extent { get; } = corners.Max(corner => corner.Position.Length());
         public bool HasSupportChord { get; } = corners.Any(corner => corner.SupportChord);
-        public Vector3 LocalOffset(Vector2 offset) => inverse * (xAxis * offset.X + yAxis * offset.Y);
+
+        public Vector3 LocalOffset(Vector2 offset) =>
+            inverse * (xAxis * offset.X + yAxis * offset.Y);
 
         public BevelCorner Previous(int index) =>
             Corners[(index + Corners.Length - 1) % Corners.Length];

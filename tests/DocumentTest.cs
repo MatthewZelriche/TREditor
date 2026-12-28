@@ -43,7 +43,11 @@ public sealed class DocumentTest
         foreach (Guid id in new[] { box, cylinder })
         {
             AssertThat(
-                    loaded.GetMesh(id).Serialize().AsSpan().SequenceEqual(document.GetMesh(id).Serialize())
+                    loaded
+                        .GetMesh(id)
+                        .Serialize()
+                        .AsSpan()
+                        .SequenceEqual(document.GetMesh(id).Serialize())
                 )
                 .IsTrue();
         }
@@ -64,7 +68,12 @@ public sealed class DocumentTest
         int meshOffset = bytes.AsSpan().IndexOf("TRHEMESH"u8);
         AssertThat(meshOffset >= 0).IsTrue();
         bytes[meshOffset + 32] ^= 0xff;
-        using (Godot.FileAccess file = Godot.FileAccess.Open(DocumentPath, Godot.FileAccess.ModeFlags.Write))
+        using (
+            Godot.FileAccess file = Godot.FileAccess.Open(
+                DocumentPath,
+                Godot.FileAccess.ModeFlags.Write
+            )
+        )
         {
             file.StoreBuffer(bytes);
         }

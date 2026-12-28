@@ -7,6 +7,7 @@ internal sealed unsafe class NativeList<T> : IDisposable
     where T : unmanaged
 {
     private T* _items;
+
     // Reported to the GC as memory pressure, since it cannot see native allocations otherwise.
     private long _allocatedBytes;
     private bool _disposed;

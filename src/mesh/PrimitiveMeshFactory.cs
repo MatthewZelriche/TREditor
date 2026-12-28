@@ -31,7 +31,7 @@ internal static class PrimitiveMeshFactory
             vertices[5] = mesh.AddVertex(new Vector3(halfSize.X, -halfSize.Y, halfSize.Z));
             vertices[6] = mesh.AddVertex(new Vector3(halfSize.X, halfSize.Y, halfSize.Z));
             vertices[7] = mesh.AddVertex(new Vector3(-halfSize.X, halfSize.Y, halfSize.Z));
-
+            // csharpier-ignore
             ReadOnlySpan<int> faceIndices =
             [
                 0, 1, 5, 4,
@@ -129,7 +129,9 @@ internal static class PrimitiveMeshFactory
 
             if (!mesh.AddFace(bottom).IsValid)
             {
-                throw new InvalidOperationException("Could not construct cylinder bottom topology.");
+                throw new InvalidOperationException(
+                    "Could not construct cylinder bottom topology."
+                );
             }
             top.Reverse();
             if (!mesh.AddFace(top).IsValid)

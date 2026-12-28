@@ -25,11 +25,7 @@ public partial class PrimitiveToolSettings : VBoxContainer
     public BoxDescription BoxDescription =>
         _initialized
             ? new(
-                new Vector3(
-                    (float)_boxSizeX.Value,
-                    (float)_boxSizeY.Value,
-                    (float)_boxSizeZ.Value
-                )
+                new Vector3((float)_boxSizeX.Value, (float)_boxSizeY.Value, (float)_boxSizeZ.Value)
             )
             : _options.Box;
 
@@ -55,9 +51,7 @@ public partial class PrimitiveToolSettings : VBoxContainer
         _cylinderSettings = GetNode<Control>("CylinderSettings");
         _cylinderRadius = GetNode<SpinBox>("CylinderSettings/Parameters/Radius");
         _cylinderHeight = GetNode<SpinBox>("CylinderSettings/Parameters/Height");
-        _cylinderRadialSegments = GetNode<SpinBox>(
-            "CylinderSettings/Parameters/RadialSegments"
-        );
+        _cylinderRadialSegments = GetNode<SpinBox>("CylinderSettings/Parameters/RadialSegments");
 
         _primitiveType.AddItem("Box", (int)PrimitiveKind.Box);
         _primitiveType.AddItem("Cylinder", (int)PrimitiveKind.Cylinder);

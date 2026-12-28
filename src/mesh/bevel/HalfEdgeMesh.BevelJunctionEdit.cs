@@ -46,7 +46,10 @@ internal sealed unsafe partial class HalfEdgeMesh
                     {
                         PlanStripEnds(side, twin, true);
                         PlanStripEnds(side, twin, false);
-                        _selected.Add(side, new(_ends[(side, true)][0].Vertex, _ends[(side, false)][0].Vertex));
+                        _selected.Add(
+                            side,
+                            new(_ends[(side, true)][0].Vertex, _ends[(side, false)][0].Vertex)
+                        );
                     }
                 }
                 foreach ((PlannedVertex vertex, var profile) in _profiles)
@@ -165,15 +168,21 @@ internal sealed unsafe partial class HalfEdgeMesh
                     {
                         Cut cut = FindCut(corner.Support, SupportFraction(corner, step));
                         HalfEdgeID incoming = Mesh._halfEdges.Get(corner.Edge)->Previous;
-                        HalfEdgeID support = Mesh.GetEdge(corner.Edge).First == corner.Support
-                            ? corner.Edge : incoming;
+                        HalfEdgeID support =
+                            Mesh.GetEdge(corner.Edge).First == corner.Support
+                                ? corner.Edge
+                                : incoming;
                         rails[step] = new(cut.Vertex, BoundaryUv(support, cut.Fraction));
                     }
                     else
                     {
                         float distance = Width * step / Steps;
-                        Vector3 position = rails[0].Vertex.Positions.Sharp + corner.LocalOffset * distance;
-                        rails[step] = new(NewVertex(new Positions(position)), corner.UV + corner.UvOffset * distance);
+                        Vector3 position =
+                            rails[0].Vertex.Positions.Sharp + corner.LocalOffset * distance;
+                        rails[step] = new(
+                            NewVertex(new Positions(position)),
+                            corner.UV + corner.UvOffset * distance
+                        );
                     }
                 }
                 _rails.Add(corner, rails);
@@ -188,7 +197,9 @@ internal sealed unsafe partial class HalfEdgeMesh
             }
 
             private Sample Rail(BevelCorner corner, int step) =>
-                _rails.TryGetValue(corner, out var rails) ? rails[step] : new(Original(corner.Original), corner.UV);
+                _rails.TryGetValue(corner, out var rails)
+                    ? rails[step]
+                    : new(Original(corner.Original), corner.UV);
 
             private void PlanStripEnds(HalfEdgeID side, HalfEdgeID twin, bool start)
             {
@@ -218,10 +229,14 @@ internal sealed unsafe partial class HalfEdgeMesh
                     for (int step = 1; step < Steps; step++)
                     {
                         float u = (float)step / Steps;
-                        first[step] = new(NewVertex(Profile(a, crease, b, crease.Lerp(a, u), (1f - u) * 0.5f)),
-                            leftUv.Lerp(first[Steps].UV, u));
-                        second[step] = new(NewVertex(Profile(a, crease, b, crease.Lerp(b, u), (1f + u) * 0.5f)),
-                            rightUv.Lerp(second[Steps].UV, u));
+                        first[step] = new(
+                            NewVertex(Profile(a, crease, b, crease.Lerp(a, u), (1f - u) * 0.5f)),
+                            leftUv.Lerp(first[Steps].UV, u)
+                        );
+                        second[step] = new(
+                            NewVertex(Profile(a, crease, b, crease.Lerp(b, u), (1f + u) * 0.5f)),
+                            rightUv.Lerp(second[Steps].UV, u)
+                        );
                     }
                 }
                 else
@@ -244,16 +259,28 @@ internal sealed unsafe partial class HalfEdgeMesh
                     void Accumulate(PlannedVertex vertex, float t)
                     {
                         var (sum, count) = _profiles.GetValueOrDefault(vertex);
-                        _profiles[vertex] = (sum.Add(Profile(a, crease, b, vertex.Positions.Sharp, t)), count + 1);
+                        _profiles[vertex] = (
+                            sum.Add(Profile(a, crease, b, vertex.Positions.Sharp, t)),
+                            count + 1
+                        );
                     }
                 }
                 _ends.Add((side, start), first);
                 _ends.Add((twin, !start), second);
             }
 
-            private static Positions Profile(Vector3 a, Vector3 crease, Vector3 b, Vector3 sharp, float t) =>
-                new(sharp, EvaluateBevelProfile(a, crease, b, sharp, t, 0.5f),
-                    EvaluateBevelProfile(a, crease, b, sharp, t, 0f));
+            private static Positions Profile(
+                Vector3 a,
+                Vector3 crease,
+                Vector3 b,
+                Vector3 sharp,
+                float t
+            ) =>
+                new(
+                    sharp,
+                    EvaluateBevelProfile(a, crease, b, sharp, t, 0.5f),
+                    EvaluateBevelProfile(a, crease, b, sharp, t, 0f)
+                );
 
             private void PlanSpokes(PlannedVertex center, Junction junction)
             {
@@ -279,7 +306,9 @@ internal sealed unsafe partial class HalfEdgeMesh
                     samples[Steps] = end[0].Vertex;
                     for (int step = 1; step < Steps; step++)
                     {
-                        samples[step] = NewVertex(center.Positions.Lerp(samples[Steps].Positions, (float)step / Steps));
+                        samples[step] = NewVertex(
+                            center.Positions.Lerp(samples[Steps].Positions, (float)step / Steps)
+                        );
                     }
                     _spokes.Add(spoke, samples);
                 }
@@ -297,10 +326,18 @@ internal sealed unsafe partial class HalfEdgeMesh
                     BevelCorner after = face.Next(index);
                     if (corner.SupportChord)
                     {
-                        incoming[index] = before.Selected ? Rail(corner, Steps) : GapSample(before.Edge, atStart: false);
-                        outgoing[index] = corner.Selected ? Rail(corner, Steps) : GapSample(corner.Edge, atStart: true);
+                        incoming[index] = before.Selected
+                            ? Rail(corner, Steps)
+                            : GapSample(before.Edge, atStart: false);
+                        outgoing[index] = corner.Selected
+                            ? Rail(corner, Steps)
+                            : GapSample(corner.Edge, atStart: true);
                     }
-                    else if (!geometry._junctions.ContainsKey(corner.Original) || corner.Selected || before.Selected)
+                    else if (
+                        !geometry._junctions.ContainsKey(corner.Original)
+                        || corner.Selected
+                        || before.Selected
+                    )
                     {
                         incoming[index] = outgoing[index] = Rail(corner, Steps);
                     }
@@ -310,9 +347,20 @@ internal sealed unsafe partial class HalfEdgeMesh
                         outgoing[index] = GapSample(corner.Edge, atStart: true);
                         if (geometry._gapElbows.TryGetValue(corner.Edge, out Vector2 offset))
                         {
-                            var uvOffset = MeasureMiterUv(face.Corners, corner, before, after, offset);
-                            var position = Original(corner.Original).Positions.Sharp + face.LocalOffset(offset * Width);
-                            elbows[index] = new Sample(NewVertex(new Positions(position)), corner.UV + uvOffset * Width);
+                            var uvOffset = MeasureMiterUv(
+                                face.Corners,
+                                corner,
+                                before,
+                                after,
+                                offset
+                            );
+                            var position =
+                                Original(corner.Original).Positions.Sharp
+                                + face.LocalOffset(offset * Width);
+                            elbows[index] = new Sample(
+                                NewVertex(new Positions(position)),
+                                corner.UV + uvOffset * Width
+                            );
                         }
                     }
 
@@ -342,7 +390,12 @@ internal sealed unsafe partial class HalfEdgeMesh
                     if (!corner.Selected)
                     {
                         int next = (index + 1) % face.Corners.Length;
-                        AppendCuts(loop, corner.Edge, outgoing[index].Vertex, incoming[next].Vertex);
+                        AppendCuts(
+                            loop,
+                            corner.Edge,
+                            outgoing[index].Vertex,
+                            incoming[next].Vertex
+                        );
                     }
                 }
                 _faces.Add(new(face.Id, [.. loop]));
@@ -357,7 +410,12 @@ internal sealed unsafe partial class HalfEdgeMesh
                 return new(cut.Vertex, BoundaryUv(side, cut.Fraction));
             }
 
-            private void PlanBands(HalfEdgeID side, BevelCorner start, BevelCorner end, HalfEdgeID before)
+            private void PlanBands(
+                HalfEdgeID side,
+                BevelCorner start,
+                BevelCorner end,
+                HalfEdgeID before
+            )
             {
                 Sample[] first = _ends[(side, true)];
                 Sample[] last = _ends[(side, false)];
@@ -378,7 +436,12 @@ internal sealed unsafe partial class HalfEdgeMesh
                 }
             }
 
-            private void AppendCuts(List<Sample> loop, HalfEdgeID side, PlannedVertex from, PlannedVertex to)
+            private void AppendCuts(
+                List<Sample> loop,
+                HalfEdgeID side,
+                PlannedVertex from,
+                PlannedVertex to
+            )
             {
                 HalfEdgeID edge = Mesh.GetEdge(side).First;
                 if (!_supports.TryGetValue(edge, out var cuts))
@@ -393,8 +456,10 @@ internal sealed unsafe partial class HalfEdgeMesh
                 for (; index >= 0 && index < cuts.Count; index += step)
                 {
                     Cut cut = cuts[index];
-                    if (cut.Fraction > Math.Min(fromFraction, toFraction)
-                        && cut.Fraction < Math.Max(fromFraction, toFraction))
+                    if (
+                        cut.Fraction > Math.Min(fromFraction, toFraction)
+                        && cut.Fraction < Math.Max(fromFraction, toFraction)
+                    )
                     {
                         loop.Add(new(cut.Vertex, BoundaryUv(side, cut.Fraction)));
                     }
@@ -414,8 +479,13 @@ internal sealed unsafe partial class HalfEdgeMesh
                 }
             }
 
-            private void PlanSector(BevelCorner corner, BevelCorner before, Sample incoming, Sample outgoing,
-                Sample? elbow)
+            private void PlanSector(
+                BevelCorner corner,
+                BevelCorner before,
+                Sample incoming,
+                Sample outgoing,
+                Sample? elbow
+            )
             {
                 HalfEdgeID incomingSpoke = Mesh._halfEdges.Get(before.Edge)->Twin;
                 Sample center = new(Original(corner.Original), corner.UV);
@@ -427,14 +497,23 @@ internal sealed unsafe partial class HalfEdgeMesh
                     {
                         Sample[] end = _ends[(corner.Edge, true)];
                         FillTriangle([.. outPath, .. end.Skip(1)], center, outPath[^1], outgoing);
-                        FillTriangle([center, outgoing, .. inPath.Reverse().SkipLast(1)], center, outgoing, incoming);
+                        FillTriangle(
+                            [center, outgoing, .. inPath.Reverse().SkipLast(1)],
+                            center,
+                            outgoing,
+                            incoming
+                        );
                     }
                     else
                     {
                         Sample[] end = _ends[(before.Edge, false)];
                         FillTriangle([.. outPath, incoming], center, outgoing, incoming);
-                        FillTriangle([center, .. end.Reverse(), .. inPath.Reverse().Skip(1).SkipLast(1)],
-                            center, incoming, inPath[^1]);
+                        FillTriangle(
+                            [center, .. end.Reverse(), .. inPath.Reverse().Skip(1).SkipLast(1)],
+                            center,
+                            incoming,
+                            inPath[^1]
+                        );
                     }
                     return;
                 }
@@ -446,16 +525,28 @@ internal sealed unsafe partial class HalfEdgeMesh
                     Vector3 x = outPath[^1].Vertex.Positions.Sharp - origin;
                     Vector3 y = inPath[^1].Vertex.Positions.Sharp - origin;
                     Vector3 diagonal = outgoing.Vertex.Positions.Sharp - origin;
-                    if (x.Cross(diagonal).Dot(diagonal.Cross(y)) > 0f && x.Cross(y).Dot(x.Cross(diagonal)) > 0f
-                        && PlanGrid(outPath, inPath, a, b))
+                    if (
+                        x.Cross(diagonal).Dot(diagonal.Cross(y)) > 0f
+                        && x.Cross(y).Dot(x.Cross(diagonal)) > 0f
+                        && PlanGrid(outPath, inPath, a, b)
+                    )
                     {
                         return;
                     }
 
                     // Split a reflex or warped sector along its face-local miter.
                     FillTriangle([.. outPath, .. a.Skip(1)], center, outPath[^1], outgoing);
-                    FillTriangle([center, incoming, .. b.Reverse().Skip(1), .. inPath.Reverse().Skip(1).SkipLast(1)],
-                        center, incoming, inPath[^1]);
+                    FillTriangle(
+                        [
+                            center,
+                            incoming,
+                            .. b.Reverse().Skip(1),
+                            .. inPath.Reverse().Skip(1).SkipLast(1),
+                        ],
+                        center,
+                        incoming,
+                        inPath[^1]
+                    );
                     return;
                 }
 
@@ -467,18 +558,31 @@ internal sealed unsafe partial class HalfEdgeMesh
                 if (elbow is { } bend)
                 {
                     FillTriangle([.. boundary, bend], center, outgoing, bend);
-                    FillTriangle([center, bend, .. inPath.Reverse().SkipLast(1)], center, bend, incoming);
+                    FillTriangle(
+                        [center, bend, .. inPath.Reverse().SkipLast(1)],
+                        center,
+                        bend,
+                        incoming
+                    );
                     return;
                 }
                 if (before.Selected)
                 {
-                    boundary.AddRange(_ends[(before.Edge, false)].Reverse()
-                        .Skip(incoming.Vertex == outgoing.Vertex ? 1 : 0));
+                    boundary.AddRange(
+                        _ends[(before.Edge, false)]
+                            .Reverse()
+                            .Skip(incoming.Vertex == outgoing.Vertex ? 1 : 0)
+                    );
                     boundary.AddRange(inPath.Reverse().Skip(1).SkipLast(1));
                 }
                 else
                 {
-                    boundary.AddRange(inPath.Reverse().Skip(incoming.Vertex == outgoing.Vertex ? 1 : 0).SkipLast(1));
+                    boundary.AddRange(
+                        inPath
+                            .Reverse()
+                            .Skip(incoming.Vertex == outgoing.Vertex ? 1 : 0)
+                            .SkipLast(1)
+                    );
                 }
                 FillTriangle(boundary, center, outPath[^1], inPath[^1]);
 
@@ -488,8 +592,15 @@ internal sealed unsafe partial class HalfEdgeMesh
                     if (_spokes.TryGetValue(spoke, out var vertices))
                     {
                         Sample terminal = _ends[(side, start)][0];
-                        return vertices.Select((vertex, index) =>
-                            new Sample(vertex, origin.UV.Lerp(terminal.UV, (float)index / Steps))).ToArray();
+                        return vertices
+                            .Select(
+                                (vertex, index) =>
+                                    new Sample(
+                                        vertex,
+                                        origin.UV.Lerp(terminal.UV, (float)index / Steps)
+                                    )
+                            )
+                            .ToArray();
                     }
 
                     List<Sample> samples = [origin];
@@ -502,7 +613,9 @@ internal sealed unsafe partial class HalfEdgeMesh
             private void FillTriangle(IEnumerable<Sample> samples, Sample a, Sample b, Sample c)
             {
                 Sample[] boundary = [.. samples];
-                Positions centroid = a.Vertex.Positions.Lerp(b.Vertex.Positions, 0.5f).Lerp(c.Vertex.Positions, 1f / 3f);
+                Positions centroid = a
+                    .Vertex.Positions.Lerp(b.Vertex.Positions, 0.5f)
+                    .Lerp(c.Vertex.Positions, 1f / 3f);
                 // The center is the only free vertex in this triangular fill. Weight the
                 // pinned displacements by boundary length so Steps does not bias the solve.
                 Vector3 correction = Vector3.Zero;
@@ -522,7 +635,12 @@ internal sealed unsafe partial class HalfEdgeMesh
                 Sample center = new(NewVertex(centroid), (a.UV + b.UV + c.UV) / 3f);
                 for (int index = 0; index < boundary.Length; index++)
                 {
-                    _faces.Add(new(default, [center, boundary[index], boundary[(index + 1) % boundary.Length]]));
+                    _faces.Add(
+                        new(
+                            default,
+                            [center, boundary[index], boundary[(index + 1) % boundary.Length]]
+                        )
+                    );
                 }
 
                 static Vector3 Residual(Positions p) => p.Rounded - p.Flat.Lerp(p.Sharp, 0.5f);
@@ -547,11 +665,20 @@ internal sealed unsafe partial class HalfEdgeMesh
                         float u = (float)col / Steps;
                         float v = (float)row / Steps;
                         Positions p = Coons(
-                            x[col].Vertex.Positions, y[row].Vertex.Positions,
-                            right[row].Vertex.Positions, top[col].Vertex.Positions, u, v,
-                            grid[0, 0].Vertex.Positions, grid[Steps, 0].Vertex.Positions,
-                            grid[0, Steps].Vertex.Positions, grid[Steps, Steps].Vertex.Positions);
-                        Vector2 uv = x[col].UV.Lerp(top[col].UV, v) + y[row].UV.Lerp(right[row].UV, u)
+                            x[col].Vertex.Positions,
+                            y[row].Vertex.Positions,
+                            right[row].Vertex.Positions,
+                            top[col].Vertex.Positions,
+                            u,
+                            v,
+                            grid[0, 0].Vertex.Positions,
+                            grid[Steps, 0].Vertex.Positions,
+                            grid[0, Steps].Vertex.Positions,
+                            grid[Steps, Steps].Vertex.Positions
+                        );
+                        Vector2 uv =
+                            x[col].UV.Lerp(top[col].UV, v)
+                            + y[row].UV.Lerp(right[row].UV, u)
                             - x[0].UV.Lerp(x[^1].UV, u).Lerp(y[^1].UV.Lerp(top[^1].UV, u), v);
                         PlannedVertex vertex = new(p);
                         interior.Add(vertex);
@@ -564,7 +691,13 @@ internal sealed unsafe partial class HalfEdgeMesh
                 {
                     for (int col = 0; col < Steps; col++)
                     {
-                        Sample[] loop = [grid[col, row], grid[col + 1, row], grid[col + 1, row + 1], grid[col, row + 1]];
+                        Sample[] loop =
+                        [
+                            grid[col, row],
+                            grid[col + 1, row],
+                            grid[col + 1, row + 1],
+                            grid[col, row + 1],
+                        ];
                         if (!QuadFitsSweep(loop))
                         {
                             return false;
@@ -577,9 +710,21 @@ internal sealed unsafe partial class HalfEdgeMesh
                 return true;
             }
 
-            private static Positions Coons(Positions x, Positions y, Positions right, Positions top,
-                float u, float v, Positions origin, Positions endX, Positions endY, Positions anchor) =>
-                x.Lerp(top, v).Subtract(origin.Lerp(endX, u).Lerp(endY.Lerp(anchor, u), v)).Add(y.Lerp(right, u));
+            private static Positions Coons(
+                Positions x,
+                Positions y,
+                Positions right,
+                Positions top,
+                float u,
+                float v,
+                Positions origin,
+                Positions endX,
+                Positions endY,
+                Positions anchor
+            ) =>
+                x.Lerp(top, v)
+                    .Subtract(origin.Lerp(endX, u).Lerp(endY.Lerp(anchor, u), v))
+                    .Add(y.Lerp(right, u));
 
             private sealed class PlannedVertex(Positions positions)
             {
@@ -589,21 +734,33 @@ internal sealed unsafe partial class HalfEdgeMesh
 
             private readonly record struct Positions(Vector3 Sharp, Vector3 Rounded, Vector3 Flat)
             {
-                public Positions(Vector3 point) : this(point, point, point) { }
+                public Positions(Vector3 point)
+                    : this(point, point, point) { }
 
-                public Vector3 At(float shape) => shape <= 0.5f
-                    ? Flat.Lerp(Rounded, 2f * shape) : Rounded.Lerp(Sharp, 2f * shape - 1f);
+                public Vector3 At(float shape) =>
+                    shape <= 0.5f
+                        ? Flat.Lerp(Rounded, 2f * shape)
+                        : Rounded.Lerp(Sharp, 2f * shape - 1f);
 
-                public Positions Add(Positions b) => new(Sharp + b.Sharp, Rounded + b.Rounded, Flat + b.Flat);
-                public Positions Subtract(Positions b) => new(Sharp - b.Sharp, Rounded - b.Rounded, Flat - b.Flat);
-                public Positions Scale(float scale) => new(Sharp * scale, Rounded * scale, Flat * scale);
+                public Positions Add(Positions b) =>
+                    new(Sharp + b.Sharp, Rounded + b.Rounded, Flat + b.Flat);
+
+                public Positions Subtract(Positions b) =>
+                    new(Sharp - b.Sharp, Rounded - b.Rounded, Flat - b.Flat);
+
+                public Positions Scale(float scale) =>
+                    new(Sharp * scale, Rounded * scale, Flat * scale);
+
                 public Positions Lerp(Positions b, float t) =>
                     new(Sharp.Lerp(b.Sharp, t), Rounded.Lerp(b.Rounded, t), Flat.Lerp(b.Flat, t));
             }
 
             private readonly record struct Sample(PlannedVertex Vertex, Vector2 UV);
+
             private readonly record struct Cut(double Fraction, PlannedVertex Vertex);
+
             private readonly record struct PlannedFace(FaceID Existing, Sample[] Loop);
+
             private readonly record struct DirectedEdge(PlannedVertex From, PlannedVertex To)
             {
                 public DirectedEdge Reversed => new(To, From);

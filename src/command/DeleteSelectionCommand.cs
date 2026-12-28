@@ -11,14 +11,15 @@ internal sealed class DeleteSelectionCommand : Command
     private readonly DocumentMesh[] _removedMeshes;
     private readonly MeshPatch?[] _patches;
 
-    public override string Name => _before.Mode switch
-    {
-        SelectionMode.Object => "Delete Objects",
-        SelectionMode.Vertex => "Delete Vertices",
-        SelectionMode.Edge => "Delete Edges",
-        SelectionMode.Face => "Delete Faces",
-        _ => throw new UnreachableException(),
-    };
+    public override string Name =>
+        _before.Mode switch
+        {
+            SelectionMode.Object => "Delete Objects",
+            SelectionMode.Vertex => "Delete Vertices",
+            SelectionMode.Edge => "Delete Edges",
+            SelectionMode.Face => "Delete Faces",
+            _ => throw new UnreachableException(),
+        };
 
     public DeleteSelectionCommand(Document document, SelectionState selection)
     {
@@ -26,12 +27,19 @@ internal sealed class DeleteSelectionCommand : Command
         _document = document;
         _selection = selection;
         _before = selection.Capture();
-        _removedMeshes = _before.Mode == SelectionMode.Object
-            ? [.. _before.MeshSelections.Select(group => document.GetDocumentMesh(group.MeshId))]
-            : [];
-        _patches = _before.Mode == SelectionMode.Object
-            ? []
-            : new MeshPatch?[_before.MeshSelections.Length];
+        _removedMeshes =
+            _before.Mode == SelectionMode.Object
+                ?
+                [
+                    .. _before.MeshSelections.Select(group =>
+                        document.GetDocumentMesh(group.MeshId)
+                    ),
+                ]
+                : [];
+        _patches =
+            _before.Mode == SelectionMode.Object
+                ? []
+                : new MeshPatch?[_before.MeshSelections.Length];
     }
 
     public override void Execute()

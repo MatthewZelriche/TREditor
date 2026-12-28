@@ -51,7 +51,9 @@ public sealed class FlipNormalsTest
         tree.Root.AddChild(app);
         using HalfEdgeMesh first = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         using HalfEdgeMesh second = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
-        using HalfEdgeMesh unselected = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
+        using HalfEdgeMesh unselected = PrimitiveMeshFactory.CreateBox(
+            new BoxDescription(Vector3.One)
+        );
         try
         {
             Session session = app.CurrentSession;
@@ -71,16 +73,16 @@ public sealed class FlipNormalsTest
             SidePanelController sidebar = app.GetNode<SidePanelController>(
                 "UI/MainArea/Viewport/SidePanel"
             );
-            Node tools = sidebar.GetNode("MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons");
+            Node tools = sidebar.GetNode(
+                "MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons"
+            );
             Button apply = tools.GetNode<Button>("FlipNormalsTool/Actions/Run");
             int undoCount = session.Commands.UndoCount;
             apply.EmitSignal(BaseButton.SignalName.Pressed);
             AssertThat(session.Commands.UndoCount).IsEqual(undoCount);
 
             MeshSelectionGroup[] selection = [new(firstId), new(secondId)];
-            session.Commands.Execute(
-                new SelectionChangedCommand(session.Selection, selection)
-            );
+            session.Commands.Execute(new SelectionChangedCommand(session.Selection, selection));
             apply.EmitSignal(BaseButton.SignalName.Pressed);
             AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
 

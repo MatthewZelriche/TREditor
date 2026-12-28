@@ -109,13 +109,15 @@ public sealed class BevelTest
             using HalfEdgeMesh mesh = original.Copy();
             using MeshRecording recording = mesh.BeginRecording();
             ulong[] selection = sharp is null ? edges : edges.Reverse().ToArray();
-            AssertThat(mesh.BevelEdges(selection, Basis.Identity, new(steps, shape, width))).IsNull();
+            AssertThat(mesh.BevelEdges(selection, Basis.Identity, new(steps, shape, width)))
+                .IsNull();
             AssertValidBevel(mesh);
             AssertThat(mesh.FaceCount).IsEqual(6 + 24 * steps + 24 * steps * steps);
             AssertThat(edges.All(id => mesh.GetEdge(new HalfEdgeID(id)).Id == id)).IsTrue();
             foreach (MeshEdge edge in mesh.Edges())
             {
-                AssertThat(mesh.GetFace(edge.First).IsValid && mesh.GetFace(edge.Second).IsValid).IsTrue();
+                AssertThat(mesh.GetFace(edge.First).IsValid && mesh.GetFace(edge.Second).IsValid)
+                    .IsTrue();
             }
             var signature = EdgeSignature(mesh);
             topology ??= signature;
@@ -125,8 +127,14 @@ public sealed class BevelTest
                 FindVertex(mesh, anchor);
             }
 
-            var patch = Faces(mesh).Where(face => FacePositions(mesh, face)
-                .All(point => (point - corner).Abs() is var delta && delta[(int)delta.MaxAxisIndex()] <= width + 0.00001f))
+            var patch = Faces(mesh)
+                .Where(face =>
+                    FacePositions(mesh, face)
+                        .All(point =>
+                            (point - corner).Abs() is var delta
+                            && delta[(int)delta.MaxAxisIndex()] <= width + 0.00001f
+                        )
+                )
                 .ToArray();
             AssertThat(patch.Length).IsEqual(3 * steps * steps);
             foreach (FaceID face in patch)
@@ -135,13 +143,21 @@ public sealed class BevelTest
                 AssertThat(points.Length).IsEqual(4);
                 if (shape == 0f)
                 {
-                    AssertThat(points.All(point => Mathf.IsEqualApprox((point - corner).Dot(Vector3.One), 2 * width)))
+                    AssertThat(
+                            points.All(point =>
+                                Mathf.IsEqualApprox((point - corner).Dot(Vector3.One), 2 * width)
+                            )
+                        )
                         .IsTrue();
                 }
                 if (shape == 1f)
                 {
-                    AssertThat(points.All(point => (point - corner).Abs() is var delta
-                        && Mathf.IsZeroApprox(delta[(int)delta.MinAxisIndex()])))
+                    AssertThat(
+                            points.All(point =>
+                                (point - corner).Abs() is var delta
+                                && Mathf.IsZeroApprox(delta[(int)delta.MinAxisIndex()])
+                            )
+                        )
                         .IsTrue();
                 }
             }
@@ -174,7 +190,8 @@ public sealed class BevelTest
         byte[] before = original.Serialize();
         using (MeshRecording recording = original.BeginRecording())
         {
-            AssertThat(original.BevelEdges(edges, Basis.Identity, new(steps, 0.5f, 1f))).IsNotNull();
+            AssertThat(original.BevelEdges(edges, Basis.Identity, new(steps, 0.5f, 1f)))
+                .IsNotNull();
             recording.Commit();
             AssertThat(original.Serialize().SequenceEqual(before)).IsTrue();
         }
@@ -189,7 +206,8 @@ public sealed class BevelTest
         int valence = gaps ? 7 : 6;
         using HalfEdgeMesh original = CreateFan(open, valence);
         ulong[] selection = (gaps ? new[] { 2, 3, 5 } : Enumerable.Range(1, valence))
-            .Select(index => FindEdge(original, 0, (ulong)index).Id).ToArray();
+            .Select(index => FindEdge(original, 0, (ulong)index).Id)
+            .ToArray();
         MeshEdge originalEdge = original.GetEdge(new HalfEdgeID(selection[0]));
         float firstUV = original.Triangulate(original.GetFace(originalEdge.First)).UVs[0].Y;
         float secondUV = original.Triangulate(original.GetFace(originalEdge.Second)).UVs[0].Y;
@@ -201,12 +219,19 @@ public sealed class BevelTest
         {
             using HalfEdgeMesh mesh = original.Copy();
             using MeshRecording recording = mesh.BeginRecording();
-            AssertThat(mesh.BevelEdges(selection, basis, new(steps, shape, limit * 0.35f))).IsNull();
+            AssertThat(mesh.BevelEdges(selection, basis, new(steps, shape, limit * 0.35f)))
+                .IsNull();
             AssertValidBevel(mesh);
             MeshEdge centerline = mesh.GetEdge(originalEdge.First);
-            AssertThat(mesh.Triangulate(mesh.GetFace(centerline.First)).UVs.All(uv => Mathf.IsEqualApprox(uv.Y, firstUV)))
+            AssertThat(
+                    mesh.Triangulate(mesh.GetFace(centerline.First))
+                        .UVs.All(uv => Mathf.IsEqualApprox(uv.Y, firstUV))
+                )
                 .IsTrue();
-            AssertThat(mesh.Triangulate(mesh.GetFace(centerline.Second)).UVs.All(uv => Mathf.IsEqualApprox(uv.Y, secondUV)))
+            AssertThat(
+                    mesh.Triangulate(mesh.GetFace(centerline.Second))
+                        .UVs.All(uv => Mathf.IsEqualApprox(uv.Y, secondUV))
+                )
                 .IsTrue();
             var signature = EdgeSignature(mesh);
             topology ??= signature;
@@ -346,7 +371,8 @@ public sealed class BevelTest
             int next = (index + 1) % outline.Length;
             if (index == 2 && valence == 4)
             {
-                AssertThat(mesh.AddFace([bottom[next], bottom[index], top[index]]).IsValid).IsTrue();
+                AssertThat(mesh.AddFace([bottom[next], bottom[index], top[index]]).IsValid)
+                    .IsTrue();
                 AssertThat(mesh.AddFace([bottom[next], top[index], top[next]]).IsValid).IsTrue();
                 continue;
             }
@@ -371,7 +397,11 @@ public sealed class BevelTest
             FindVertex(mesh, new Vector3(1f - width, 0, 1f - width));
             if (valence == 2)
             {
-                FindEdge(mesh, 3, FindVertex(mesh, new Vector3(1f - width / 2f, 0, 1f - width / 2f)).Value);
+                FindEdge(
+                    mesh,
+                    3,
+                    FindVertex(mesh, new Vector3(1f - width / 2f, 0, 1f - width / 2f)).Value
+                );
                 AssertThat(mesh.FaceCount).IsEqual(16);
             }
             AssertValidBevel(mesh);
@@ -515,9 +545,10 @@ public sealed class BevelTest
             var selectedBeforeApply = session.Selection.Capture();
             MeshInstance3D rendered = app.GetNode<MeshInstance3D>($"%World/Mesh_{firstId:N}");
             Godot.Mesh? originalSurface = rendered.Mesh;
-            var collision = (ConcavePolygonShape3D)app
-                .GetNode<StaticBody3D>($"%World/Picking/Mesh_{firstId:N}")
-                .GetChild<CollisionShape3D>(0).Shape;
+            var collision = (ConcavePolygonShape3D)
+                app.GetNode<StaticBody3D>($"%World/Picking/Mesh_{firstId:N}")
+                    .GetChild<CollisionShape3D>(0)
+                    .Shape;
             Vector3[] originalCollision = collision.Data;
             SidePanelController sidePanel = app.GetNode<SidePanelController>(
                 "UI/MainArea/Viewport/SidePanel"
@@ -549,7 +580,11 @@ public sealed class BevelTest
             app._Input(fillKey);
             AssertThat(sidePanel.CurrentToolSettings == settings).IsTrue();
             AssertThat(commands.RetainedCount).IsEqual(beforeApply + 1);
-            AssertThat(app.GetNode<Label>("UI/MainArea/Viewport/Container/ToolFailureToast/Panel/Message").Text)
+            AssertThat(
+                    app.GetNode<Label>(
+                        "UI/MainArea/Viewport/Container/ToolFailureToast/Panel/Message"
+                    ).Text
+                )
                 .IsEqual("Finish or cancel the current edit first.");
             steps.EmitSignal(Slider.SignalName.DragStarted);
             steps.Value = 2;
@@ -573,7 +608,8 @@ public sealed class BevelTest
             PressKey(Key.Enter);
             AssertThat(width.HasFocus()).IsTrue();
             AssertThat(apply.Disabled).IsTrue();
-            AssertThat(settings.GetChildren().OfType<Label>().Last().Text).Contains("Enter a width");
+            AssertThat(settings.GetChildren().OfType<Label>().Last().Text)
+                .Contains("Enter a width");
             AssertThat(commands.RetainedCount).IsEqual(beforeApply + 1);
             width.Text = "4.12345";
             PressKey(Key.Enter);
@@ -603,7 +639,8 @@ public sealed class BevelTest
             AssertThat(app.CurrentDocument.GetMesh(secondId) == second).IsTrue();
             AssertThat(EdgeSignature(first).SequenceEqual(firstPreview)).IsTrue();
             AssertThat(EdgeSignature(second).SequenceEqual(secondPreview)).IsTrue();
-            AssertThat(changes.Select(change => change.MeshId).SequenceEqual([firstId, secondId])).IsTrue();
+            AssertThat(changes.Select(change => change.MeshId).SequenceEqual([firstId, secondId]))
+                .IsTrue();
             Vector3[] appliedCollision = collision.Data;
             AssertThat(appliedCollision.SequenceEqual(originalCollision)).IsFalse();
             byte[] firstApplied = first.Serialize();
@@ -620,12 +657,15 @@ public sealed class BevelTest
             AssertThat(EdgeSignature(first).SequenceEqual(firstPreview)).IsTrue();
             AssertThat(EdgeSignature(second).SequenceEqual(secondPreview)).IsTrue();
             AssertThat(first.Triangulate().Vertices.SequenceEqual(firstPreviewPositions)).IsTrue();
-            AssertThat(second.Triangulate().Vertices.SequenceEqual(secondPreviewPositions)).IsTrue();
+            AssertThat(second.Triangulate().Vertices.SequenceEqual(secondPreviewPositions))
+                .IsTrue();
             AssertThat(collision.Data.SequenceEqual(appliedCollision)).IsTrue();
             AssertThat(changes.Count).IsEqual(0);
             app.SaveDocument(savePath);
             AssertThat(File.ReadAllBytes(savePath).SequenceEqual(saved)).IsTrue();
-            FileMenuController menu = app.GetNode<FileMenuController>("UI/TitleBarArea/MenuBar/File");
+            FileMenuController menu = app.GetNode<FileMenuController>(
+                "UI/TitleBarArea/MenuBar/File"
+            );
             menu.EmitSignal(PopupMenu.SignalName.IdPressed, menu.GetItemId(2));
             menu.EmitSignal(PopupMenu.SignalName.IdPressed, menu.GetItemId(3));
             AssertThat(menu.GetNode<FileDialog>("SaveDocumentDialog").Visible).IsFalse();
@@ -635,7 +675,9 @@ public sealed class BevelTest
             AssertThat(reopened.GetNode<LineEdit>("Width/Value").Text).IsEqual("0.1");
             AssertThat(commands.Undo()).IsTrue();
             AssertThat(reopened.GetNode<HSlider>("Steps/Slider").Value).IsEqual(1);
-            EditMenuController editMenu = app.GetNode<EditMenuController>("UI/TitleBarArea/MenuBar/Edit");
+            EditMenuController editMenu = app.GetNode<EditMenuController>(
+                "UI/TitleBarArea/MenuBar/Edit"
+            );
             AssertThat(editMenu.GetItemText(0)).IsEqual("Undo Switch to Bevel");
             AssertThat(editMenu.GetItemText(1)).IsEqual("Redo Bevel Settings");
             AssertThat(commands.Undo()).IsTrue();
@@ -668,7 +710,9 @@ public sealed class BevelTest
             AssertThat(sidePanel.CurrentToolSettings is BevelSettings).IsTrue();
             AssertThat(EdgeSignature(first).SequenceEqual(firstPreview)).IsTrue();
 
-            sidePanel.CurrentToolSettings!.GetNode<Button>("Apply").EmitSignal(Button.SignalName.Pressed);
+            sidePanel
+                .CurrentToolSettings!.GetNode<Button>("Apply")
+                .EmitSignal(Button.SignalName.Pressed);
             app.SetSelectionMode(SelectionMode.Face);
             AssertThat(commands.Undo()).IsTrue();
             AssertThat(commands.Undo()).IsTrue();
@@ -705,9 +749,18 @@ public sealed class BevelTest
             CommandStack commands = session.Commands;
             Guid meshId = session.Document.AddMesh(mesh, Transform3D.Identity);
             app.SetSelectionMode(SelectionMode.Edge);
-            commands.Execute(new SelectionChangedCommand(session.Selection, [new(meshId, [FindEdge(mesh, 0, 1).Id])]));
-            SidePanelController sidebar = app.GetNode<SidePanelController>("UI/MainArea/Viewport/SidePanel");
-            EditMenuController editMenu = app.GetNode<EditMenuController>("UI/TitleBarArea/MenuBar/Edit");
+            commands.Execute(
+                new SelectionChangedCommand(
+                    session.Selection,
+                    [new(meshId, [FindEdge(mesh, 0, 1).Id])]
+                )
+            );
+            SidePanelController sidebar = app.GetNode<SidePanelController>(
+                "UI/MainArea/Viewport/SidePanel"
+            );
+            EditMenuController editMenu = app.GetNode<EditMenuController>(
+                "UI/TitleBarArea/MenuBar/Edit"
+            );
             int secondSteps = CommandStack.HistoryLimit / 2;
             int firstSteps = secondSteps + 5;
             int retainedFirstSteps = CommandStack.HistoryLimit - secondSteps - 3;
@@ -722,14 +775,17 @@ public sealed class BevelTest
                 }
             }
 
-            float ReadShape() => (float)sidebar.CurrentToolSettings!.GetNode<HSlider>("Shape/Slider").Value;
+            float ReadShape() =>
+                (float)sidebar.CurrentToolSettings!.GetNode<HSlider>("Shape/Slider").Value;
 
             SelectTool<BevelTool>(sidebar);
             EditShape(0, firstSteps);
             SelectTool<TransformTool>(sidebar);
             SelectTool<BevelTool>(sidebar);
             EditShape(0.2f, secondSteps);
-            sidebar.CurrentToolSettings!.GetNode<Button>("Apply").EmitSignal(Button.SignalName.Pressed);
+            sidebar
+                .CurrentToolSettings!.GetNode<Button>("Apply")
+                .EmitSignal(Button.SignalName.Pressed);
             byte[] applied = mesh.Serialize();
             AssertThat(commands.RetainedCount).IsEqual(CommandStack.HistoryLimit);
 
@@ -749,7 +805,8 @@ public sealed class BevelTest
             {
                 AssertThat(commands.Undo()).IsTrue();
             }
-            AssertThat(Mathf.IsEqualApprox(ReadShape(), (firstSteps - retainedFirstSteps) * 0.001f)).IsTrue();
+            AssertThat(Mathf.IsEqualApprox(ReadShape(), (firstSteps - retainedFirstSteps) * 0.001f))
+                .IsTrue();
             AssertThat(commands.CanUndo).IsFalse();
             AssertThat(commands.Undo()).IsFalse();
             AssertThat(commands.RetainedCount).IsEqual(CommandStack.HistoryLimit);
@@ -778,7 +835,9 @@ public sealed class BevelTest
             EditShape(0.4f, CommandStack.HistoryLimit + 1);
             AssertThat(commands.UndoCount).IsEqual(0);
             float latestShape = ReadShape();
-            sidebar.CurrentToolSettings!.GetNode<Button>("Apply").EmitSignal(Button.SignalName.Pressed);
+            sidebar
+                .CurrentToolSettings!.GetNode<Button>("Apply")
+                .EmitSignal(Button.SignalName.Pressed);
             byte[] latestApplied = mesh.Serialize();
             AssertThat(commands.RetainedCount).IsEqual(CommandStack.HistoryLimit);
             AssertThat(commands.Undo()).IsTrue();
@@ -811,13 +870,20 @@ public sealed class BevelTest
             Document document = app.CurrentDocument;
             CommandStack commands = app.CurrentSession.Commands;
             Guid firstId = document.AddMesh(first, Transform3D.Identity);
-            Guid secondId = document.AddMesh(second, new Transform3D(Basis.Identity, Vector3.Up * 3));
+            Guid secondId = document.AddMesh(
+                second,
+                new Transform3D(Basis.Identity, Vector3.Up * 3)
+            );
             app.SetSelectionMode(SelectionMode.Edge);
-            commands.Execute(new SelectionChangedCommand(app.CurrentSession.Selection,
-            [
-                new(firstId, [FindEdge(first, 0, 1).Id]),
-                new(secondId, [FindEdge(second, 0, 1).Id, FindEdge(second, 4, 5).Id]),
-            ]));
+            commands.Execute(
+                new SelectionChangedCommand(
+                    app.CurrentSession.Selection,
+                    [
+                        new(firstId, [FindEdge(first, 0, 1).Id]),
+                        new(secondId, [FindEdge(second, 0, 1).Id, FindEdge(second, 4, 5).Id]),
+                    ]
+                )
+            );
             SidePanelController sidebar = app.GetNode<SidePanelController>(
                 "UI/MainArea/Viewport/SidePanel"
             );
@@ -900,7 +966,9 @@ public sealed class BevelTest
             SidePanelController sidebar = app.GetNode<SidePanelController>(
                 "UI/MainArea/Viewport/SidePanel"
             );
-            EditMenuController editMenu = app.GetNode<EditMenuController>("UI/TitleBarArea/MenuBar/Edit");
+            EditMenuController editMenu = app.GetNode<EditMenuController>(
+                "UI/TitleBarArea/MenuBar/Edit"
+            );
             int selectionHistoryCount = commands.UndoCount;
             SelectTool<BevelTool>(sidebar);
             AssertThat(commands.UndoCount).IsEqual(selectionHistoryCount + 1);
@@ -941,7 +1009,8 @@ public sealed class BevelTest
             AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
 
             AssertThat(commands.Undo()).IsTrue();
-            AssertThat(sidebar.CurrentToolSettings!.GetNode<HSlider>("Steps/Slider").Value).IsEqual(2);
+            AssertThat(sidebar.CurrentToolSettings!.GetNode<HSlider>("Steps/Slider").Value)
+                .IsEqual(2);
             AssertThat(session.Selection.MeshSelections.Single()).IsEqual(selected);
             AssertThat(commands.Redo()).IsTrue();
             AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
@@ -976,10 +1045,12 @@ public sealed class BevelTest
         }
     }
 
-    private static void SelectTool<TTool>(SidePanelController sidebar) where TTool : EditorTool => sidebar
-        .GetNode("MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons")
-        .GetNode<Button>($"{typeof(TTool).Name}/Actions/Run")
-        .EmitSignal(BaseButton.SignalName.Pressed);
+    private static void SelectTool<TTool>(SidePanelController sidebar)
+        where TTool : EditorTool =>
+        sidebar
+            .GetNode("MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons")
+            .GetNode<Button>($"{typeof(TTool).Name}/Actions/Run")
+            .EmitSignal(BaseButton.SignalName.Pressed);
 
     private static HalfEdgeMesh CreateBox() => PrimitiveMeshFactory.CreateBox(new(Vector3.One * 2));
 
@@ -987,17 +1058,30 @@ public sealed class BevelTest
     {
         HalfEdgeMesh mesh = new();
         VertexID center = mesh.AddVertex(Vector3.Zero);
-        VertexID[] ring = Enumerable.Range(0, valence).Select(index =>
-        {
-            float angle = index * Mathf.Tau / valence + 0.043f * index % 0.072f;
-            float radius = 2f + 0.13f * index;
-            return mesh.AddVertex(new Vector3(radius * Mathf.Cos(angle), 0.9f + index * 0.04f,
-                radius * Mathf.Sin(angle)));
-        }).ToArray();
+        VertexID[] ring = Enumerable
+            .Range(0, valence)
+            .Select(index =>
+            {
+                float angle = index * Mathf.Tau / valence + 0.043f * index % 0.072f;
+                float radius = 2f + 0.13f * index;
+                return mesh.AddVertex(
+                    new Vector3(
+                        radius * Mathf.Cos(angle),
+                        0.9f + index * 0.04f,
+                        radius * Mathf.Sin(angle)
+                    )
+                );
+            })
+            .ToArray();
         for (int index = 0; index < (open ? ring.Length - 1 : ring.Length); index++)
         {
-            AssertThat(mesh.AddFace([center, ring[index], ring[(index + 1) % ring.Length]],
-                [new(0, index), new(1, index), new(2, index)]).IsValid).IsTrue();
+            AssertThat(
+                    mesh.AddFace(
+                        [center, ring[index], ring[(index + 1) % ring.Length]],
+                        [new(0, index), new(1, index), new(2, index)]
+                    ).IsValid
+                )
+                .IsTrue();
         }
         return mesh;
     }

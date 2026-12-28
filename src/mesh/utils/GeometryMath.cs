@@ -103,7 +103,13 @@ internal static class GeometryMath
             && (segment.End - point).Dot(direction) > tolerance * length;
     }
 
-    public static bool HasPositiveArea(Vector2 a, Vector2 b, Vector2 c, double orientation, double epsilon)
+    public static bool HasPositiveArea(
+        Vector2 a,
+        Vector2 b,
+        Vector2 c,
+        double orientation,
+        double epsilon
+    )
     {
         // Use the two shortest sides so a long thin but well-defined triangle survives.
         double ab = a.DistanceSquaredTo(b);

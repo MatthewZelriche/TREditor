@@ -87,8 +87,10 @@ internal sealed unsafe partial class HalfEdgeMesh
                     var (a1, b1) = NormalsAt(start + 0.5f);
                     var (am, bm) = NormalsAt(start + 0.25f);
                     Vector3 axis = a0 + b0 + a1 + b1;
-                    if (!PositiveThroughout(a0.Dot(axis), am.Dot(axis), a1.Dot(axis))
-                        || !PositiveThroughout(b0.Dot(axis), bm.Dot(axis), b1.Dot(axis)))
+                    if (
+                        !PositiveThroughout(a0.Dot(axis), am.Dot(axis), a1.Dot(axis))
+                        || !PositiveThroughout(b0.Dot(axis), bm.Dot(axis), b1.Dot(axis))
+                    )
                     {
                         return false;
                     }
@@ -141,8 +143,16 @@ internal sealed unsafe partial class HalfEdgeMesh
                             }
                             corners.Add(new Corner(point, sample.UV));
                         }
-                        if (corners.Count < 3 || !TryTriangulateCorners(corners.AsSpan(), ref polygon,
-                            ref triangles, out Vector3 normal, out bool fan))
+                        if (
+                            corners.Count < 3
+                            || !TryTriangulateCorners(
+                                corners.AsSpan(),
+                                ref polygon,
+                                ref triangles,
+                                out Vector3 normal,
+                                out bool fan
+                            )
+                        )
                         {
                             return false;
                         }
@@ -150,7 +160,16 @@ internal sealed unsafe partial class HalfEdgeMesh
                         {
                             for (int index = 1; index + 1 < corners.Count; index++)
                             {
-                                if (!AddTriangle(0, index, index + 1, normal, corners.AsReadOnlySpan(), surface))
+                                if (
+                                    !AddTriangle(
+                                        0,
+                                        index,
+                                        index + 1,
+                                        normal,
+                                        corners.AsReadOnlySpan(),
+                                        surface
+                                    )
+                                )
                                 {
                                     return false;
                                 }
@@ -160,8 +179,16 @@ internal sealed unsafe partial class HalfEdgeMesh
                         {
                             for (int index = 0; index < triangles.Count; index += 3)
                             {
-                                if (!AddTriangle(triangles[index], triangles[index + 1], triangles[index + 2],
-                                    normal, corners.AsReadOnlySpan(), surface))
+                                if (
+                                    !AddTriangle(
+                                        triangles[index],
+                                        triangles[index + 1],
+                                        triangles[index + 2],
+                                        normal,
+                                        corners.AsReadOnlySpan(),
+                                        surface
+                                    )
+                                )
                                 {
                                     return false;
                                 }
@@ -178,8 +205,14 @@ internal sealed unsafe partial class HalfEdgeMesh
                 }
             }
 
-            private bool AddTriangle(int a, int b, int c, Vector3 normal, ReadOnlySpan<Corner> corners,
-                List<BevelTriangle> surface)
+            private bool AddTriangle(
+                int a,
+                int b,
+                int c,
+                Vector3 normal,
+                ReadOnlySpan<Corner> corners,
+                List<BevelTriangle> surface
+            )
             {
                 Vector3 p = corners[a].Position;
                 Vector3 q = corners[b].Position;
@@ -205,7 +238,10 @@ internal sealed unsafe partial class HalfEdgeMesh
                     double previous = 0d;
                     foreach (Cut cut in cuts)
                     {
-                        tail = Mesh.SplitEdge(tail, (float)((cut.Fraction - previous) / (1d - previous)));
+                        tail = Mesh.SplitEdge(
+                            tail,
+                            (float)((cut.Fraction - previous) / (1d - previous))
+                        );
                         cut.Vertex.Id = Mesh.GetOrigin(tail);
                         previous = cut.Fraction;
                     }

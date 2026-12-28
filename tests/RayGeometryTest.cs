@@ -1,5 +1,5 @@
-using Godot;
 using GdUnit4;
+using Godot;
 using TREditor.Utils;
 using static GdUnit4.Assertions;
 
@@ -13,11 +13,7 @@ public sealed class RayGeometryTest
     {
         Ray ray = new(new Vector3(2f, 3f, -4f), new Vector3(0f, -2f, 0f));
 
-        HitResult? result = RayGeometry.IntersectRayPlane(
-            ray,
-            Vector3.Zero,
-            Vector3.Up
-        );
+        HitResult? result = RayGeometry.IntersectRayPlane(ray, Vector3.Zero, Vector3.Up);
 
         AssertThat(result.HasValue).IsTrue();
         HitResult hit = result.GetValueOrDefault();
@@ -31,10 +27,7 @@ public sealed class RayGeometryTest
     {
         Ray ray = new(new Vector3(0f, 1f, 0f), Vector3.Forward);
 
-        AssertThat(
-                RayGeometry.IntersectRayPlane(ray, Vector3.Zero, Vector3.Up).HasValue
-            )
-            .IsFalse();
+        AssertThat(RayGeometry.IntersectRayPlane(ray, Vector3.Zero, Vector3.Up).HasValue).IsFalse();
     }
 
     [TestCase]
@@ -42,10 +35,7 @@ public sealed class RayGeometryTest
     {
         Ray ray = new(new Vector3(0f, 1f, 0f), Vector3.Up);
 
-        AssertThat(
-                RayGeometry.IntersectRayPlane(ray, Vector3.Zero, Vector3.Up).HasValue
-            )
-            .IsFalse();
+        AssertThat(RayGeometry.IntersectRayPlane(ray, Vector3.Zero, Vector3.Up).HasValue).IsFalse();
     }
 
     [TestCase]
@@ -71,13 +61,8 @@ public sealed class RayGeometryTest
     {
         Ray ray = new(new Vector3(0f, 1f, 0f), Vector3.Right);
 
-        AssertThat(
-                RayGeometry.IntersectRayPlane(ray, Vector3.Zero, Vector3.Up).HasValue
-            )
-            .IsFalse();
-        AssertThat(
-                RayGeometry.IntersectRayPlane(ray, Vector3.Zero, Vector3.Zero).HasValue
-            )
+        AssertThat(RayGeometry.IntersectRayPlane(ray, Vector3.Zero, Vector3.Up).HasValue).IsFalse();
+        AssertThat(RayGeometry.IntersectRayPlane(ray, Vector3.Zero, Vector3.Zero).HasValue)
             .IsFalse();
     }
 
@@ -134,11 +119,7 @@ public sealed class RayGeometryTest
     {
         Vector3 segmentPoint = new(3f, 1f, 0f);
         RaySegmentClosestPoints points = RayGeometry
-            .ClosestRaySegment(
-                new Ray(Vector3.Zero, Vector3.Right),
-                segmentPoint,
-                segmentPoint
-            )
+            .ClosestRaySegment(new Ray(Vector3.Zero, Vector3.Right), segmentPoint, segmentPoint)
             .GetValueOrDefault();
 
         AssertThat(points.RayDistance).IsEqual(3f);

@@ -114,7 +114,9 @@ public sealed class MergeVerticesTest
             Session session = app.CurrentSession;
             Guid id = app.CurrentDocument.AddMesh(mesh, Transform3D.Identity);
             using InputEventKey mergeKey = new() { PhysicalKeycode = Key.M, Pressed = true };
-            Label toast = app.GetNode<Label>("UI/MainArea/Viewport/Container/ToolFailureToast/Panel/Message");
+            Label toast = app.GetNode<Label>(
+                "UI/MainArea/Viewport/Container/ToolFailureToast/Panel/Message"
+            );
             app._Input(mergeKey);
             AssertThat(toast.IsVisibleInTree()).IsFalse();
             app.SetSelectionMode(SelectionMode.Vertex);
@@ -132,7 +134,12 @@ public sealed class MergeVerticesTest
             Control nextRow = row.GetParent().GetNode<Control>("TransformTool");
             AssertThat(position.GetItemText(position.Selected)).IsEqual("Last Selected");
             AssertThat(settings.Visible).IsFalse();
-            using InputEventKey shiftM = new() { PhysicalKeycode = Key.M, ShiftPressed = true, Pressed = true };
+            using InputEventKey shiftM = new()
+            {
+                PhysicalKeycode = Key.M,
+                ShiftPressed = true,
+                Pressed = true,
+            };
             app._Input(shiftM);
             AssertThat(settings.Visible).IsFalse();
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
@@ -147,9 +154,12 @@ public sealed class MergeVerticesTest
             AssertThat(nextRow.Position.Y).IsEqual(collapsedRowY);
             toggle.ButtonPressed = true;
 
-            session.Commands.Execute(new SelectionChangedCommand(
-                session.Selection, [new MeshSelectionGroup(id, [vertices[0].Value])]
-            ));
+            session.Commands.Execute(
+                new SelectionChangedCommand(
+                    session.Selection,
+                    [new MeshSelectionGroup(id, [vertices[0].Value])]
+                )
+            );
             int invalidUndoCount = session.Commands.UndoCount;
             merge.EmitSignal(BaseButton.SignalName.Pressed);
             AssertThat(toast.IsVisibleInTree()).IsTrue();
@@ -163,9 +173,12 @@ public sealed class MergeVerticesTest
             ulong[] ordered = [first.Value, last.Value];
             Vector3 firstPosition = mesh.GetVertexPosition(first);
             Vector3 lastPosition = mesh.GetVertexPosition(last);
-            session.Commands.Execute(new SelectionChangedCommand(
-                session.Selection, [new MeshSelectionGroup(id, ordered)]
-            ));
+            session.Commands.Execute(
+                new SelectionChangedCommand(
+                    session.Selection,
+                    [new MeshSelectionGroup(id, ordered)]
+                )
+            );
             AssertThat(settings.Visible).IsTrue();
             int undoCount = session.Commands.UndoCount;
             merge.EmitSignal(BaseButton.SignalName.Pressed);
@@ -174,15 +187,20 @@ public sealed class MergeVerticesTest
             AssertThat(toast.IsVisibleInTree()).IsFalse();
             AssertThat(mesh.ContainsVertex(first)).IsFalse();
             AssertThat(mesh.GetVertexPosition(last)).IsEqual(lastPosition);
-            AssertThat(session.Selection.MeshSelections[0].ComponentIds.Single()).IsEqual(last.Value);
+            AssertThat(session.Selection.MeshSelections[0].ComponentIds.Single())
+                .IsEqual(last.Value);
             AssertThat(session.Commands.NextUndo?.Name).IsEqual("Merge Vertices");
 
-            session.Commands.Execute(new TransformComponentsCommand(
-                app.CurrentDocument, [new ComponentVertexChange(id, last, new Vector3(3, 0, 0))]
-            ));
+            session.Commands.Execute(
+                new TransformComponentsCommand(
+                    app.CurrentDocument,
+                    [new ComponentVertexChange(id, last, new Vector3(3, 0, 0))]
+                )
+            );
             AssertThat(session.Commands.Undo()).IsTrue();
             AssertThat(session.Commands.Undo()).IsTrue();
-            AssertThat(session.Selection.MeshSelections[0].ComponentIds.SequenceEqual(ordered)).IsTrue();
+            AssertThat(session.Selection.MeshSelections[0].ComponentIds.SequenceEqual(ordered))
+                .IsTrue();
             AssertThat(mesh.ContainsVertex(first)).IsTrue();
             AssertThat(session.Commands.Redo()).IsTrue();
             AssertThat(session.Commands.Redo()).IsTrue();
@@ -191,7 +209,10 @@ public sealed class MergeVerticesTest
             session.Commands.Undo();
 
             position.EmitSignal(OptionButton.SignalName.ItemSelected, 2L);
-            AssertThat(new ToolPreferences(optionsPath).MergePosition == VertexMergePosition.Centroid).IsTrue();
+            AssertThat(
+                    new ToolPreferences(optionsPath).MergePosition == VertexMergePosition.Centroid
+                )
+                .IsTrue();
             app._Input(mergeKey);
             AssertThat(mesh.GetVertexPosition(last)).IsEqual((firstPosition + lastPosition) / 2f);
             session.Commands.Undo();
@@ -205,15 +226,19 @@ public sealed class MergeVerticesTest
             AssertThat(mesh.GetVertexPosition(first)).IsEqual(firstPosition);
 
             session.Commands.Undo();
-            session.Commands.Execute(new SelectionChangedCommand(
-                session.Selection,
-                [new MeshSelectionGroup(id, vertices.Select(vertex => vertex.Value))]
-            ));
+            session.Commands.Execute(
+                new SelectionChangedCommand(
+                    session.Selection,
+                    [new MeshSelectionGroup(id, vertices.Select(vertex => vertex.Value))]
+                )
+            );
             merge.EmitSignal(BaseButton.SignalName.Pressed);
             AssertThat(mesh.VertexCount).IsEqual(1);
 
-            AppSubViewport viewport = app
-                .GetNode<MainViewportArea>("UI/MainArea/Viewport/Container").Viewports.Single();
+            AppSubViewport viewport = app.GetNode<MainViewportArea>(
+                    "UI/MainArea/Viewport/Container"
+                )
+                .Viewports.Single();
             viewport.GetParent<AppViewport>().Stretch = false;
             viewport.Size = new Vector2I(800, 600);
             Camera3D camera = viewport.GetCamera3D();

@@ -60,6 +60,7 @@ internal abstract class OneShotTool(KeybindAction shortcut) : EditorTool
     internal sealed override KeybindAction Shortcut => shortcut;
 
     internal virtual string? RunHint => null;
+
     internal virtual Control? CreateOptionsPanel(System.Action changed) => null;
 
     // Returns the reason when the operation cannot run on the current selection.

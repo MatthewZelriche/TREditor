@@ -16,7 +16,8 @@ internal sealed unsafe partial class HalfEdgeMesh : IDisposable
     private readonly SlotMap<HalfEdgeMapTag, HalfEdge> _halfEdges = new();
     private readonly SlotMap<FaceMapTag, Face> _faces = new();
 
-    public HalfEdgeMesh() : this(NextRevision()) { }
+    public HalfEdgeMesh()
+        : this(NextRevision()) { }
 
     private HalfEdgeMesh(ulong revision) => _revision = revision;
 

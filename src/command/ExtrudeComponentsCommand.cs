@@ -15,10 +15,14 @@ internal readonly record struct ComponentExtrusion(
         mode switch
         {
             SelectionMode.Edge => mesh.TryExtrudeBoundaryEdges(
-                Selection.ComponentIds.AsSpan(), Positions, result
+                Selection.ComponentIds.AsSpan(),
+                Positions,
+                result
             ),
             SelectionMode.Face => mesh.TryExtrudeFaces(
-                Selection.ComponentIds.AsSpan(), Positions, result
+                Selection.ComponentIds.AsSpan(),
+                Positions,
+                result
             ),
             _ => throw new UnreachableException(),
         };

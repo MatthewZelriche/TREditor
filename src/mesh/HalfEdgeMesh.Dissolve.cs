@@ -59,14 +59,21 @@ internal sealed unsafe partial class HalfEdgeMesh
                 {
                     affectedFaces.Add(twin.Face);
                 }
-                if (data.Face.IsValid && twin.Face.IsValid &&
-                    (!data.UV.IsEqualApprox(_halfEdges.Get(twin.Next)->UV) ||
-                     !twin.UV.IsEqualApprox(_halfEdges.Get(data.Next)->UV)))
+                if (
+                    data.Face.IsValid
+                    && twin.Face.IsValid
+                    && (
+                        !data.UV.IsEqualApprox(_halfEdges.Get(twin.Next)->UV)
+                        || !twin.UV.IsEqualApprox(_halfEdges.Get(data.Next)->UV)
+                    )
+                )
                 {
                     // The replacement polygon has one UV per corner, so removing this edge would
                     // discard the seam and change the texture mapping. Revisit remapping once we can
                     // preview the result on a textured mesh.
-                    throw new ArgumentException("Dissolving this selection would remove a UV seam.");
+                    throw new ArgumentException(
+                        "Dissolving this selection would remove a UV seam."
+                    );
                 }
             }
         }
@@ -100,21 +107,27 @@ internal sealed unsafe partial class HalfEdgeMesh
         {
             if (!AddFace(face.Vertices, face.UVs).IsValid)
             {
-                throw new ArgumentException("The dissolved outline cannot join the surrounding mesh.");
+                throw new ArgumentException(
+                    "The dissolved outline cannot join the surrounding mesh."
+                );
             }
         }
         foreach (VertexID vertex in survivingNeighbors)
         {
             if (IsVertexIsolated(vertex))
             {
-                throw new ArgumentException("Dissolving this selection would leave another vertex isolated.");
+                throw new ArgumentException(
+                    "Dissolving this selection would leave another vertex isolated."
+                );
             }
         }
         return recording.Commit();
     }
 
     private DissolvedFace PlanDissolvedFace(
-        FaceID seed, SortedSet<VertexID> selected, HashSet<FaceID> visited,
+        FaceID seed,
+        SortedSet<VertexID> selected,
+        HashSet<FaceID> visited,
         HashSet<(VertexID, VertexID)> shortcuts
     )
     {
@@ -128,7 +141,10 @@ internal sealed unsafe partial class HalfEdgeMesh
                 HalfEdge data = *_halfEdges.Get(edge);
                 HalfEdge twin = *_halfEdges.Get(data.Twin);
                 // Walk across spokes, retaining the exposed outline and any edges between survivors.
-                if (twin.Face.IsValid && (selected.Contains(data.Origin) || selected.Contains(twin.Origin)))
+                if (
+                    twin.Face.IsValid
+                    && (selected.Contains(data.Origin) || selected.Contains(twin.Origin))
+                )
                 {
                     if (visited.Add(twin.Face))
                     {
@@ -140,7 +156,10 @@ internal sealed unsafe partial class HalfEdgeMesh
                 {
                     throw new ArgumentException(InvalidDissolveOutline);
                 }
-                if (!selected.Contains(data.Origin) && (!start.IsValid || data.Origin.CompareTo(start) < 0))
+                if (
+                    !selected.Contains(data.Origin)
+                    && (!start.IsValid || data.Origin.CompareTo(start) < 0)
+                )
                 {
                     start = data.Origin;
                 }
@@ -182,7 +201,10 @@ internal sealed unsafe partial class HalfEdgeMesh
     }
 
     private void ValidateDissolveBoundaryRun(
-        VertexID start, VertexID end, List<VertexID> run, HashSet<(VertexID, VertexID)> shortcuts
+        VertexID start,
+        VertexID end,
+        List<VertexID> run,
+        HashSet<(VertexID, VertexID)> shortcuts
     )
     {
         if (run.Count == 0)
@@ -193,14 +215,17 @@ internal sealed unsafe partial class HalfEdgeMesh
         Vector3 origin = GetVertexPosition(start);
         Vector3 direction = GetVertexPosition(end) - origin;
         float lengthSquared = direction.LengthSquared();
-        float toleranceSquared = lengthSquared * DissolveRelativeTolerance * DissolveRelativeTolerance;
+        float toleranceSquared =
+            lengthSquared * DissolveRelativeTolerance * DissolveRelativeTolerance;
         float previous = 0f;
         foreach (VertexID vertex in run)
         {
             Vector3 offset = GetVertexPosition(vertex) - origin;
             float fraction = offset.Dot(direction) / lengthSquared;
-            if (!(fraction > previous && fraction < 1f) ||
-                (offset - direction * fraction).LengthSquared() > toleranceSquared)
+            if (
+                !(fraction > previous && fraction < 1f)
+                || (offset - direction * fraction).LengthSquared() > toleranceSquared
+            )
             {
                 throw new ArgumentException("Only straight boundary segments can be dissolved.");
             }
@@ -269,13 +294,19 @@ internal sealed unsafe partial class HalfEdgeMesh
         {
             if (GetFaceAreaNormal(face).Dot(normal) <= 0f)
             {
-                throw new ArgumentException("Only flat, consistently oriented regions can be dissolved.");
+                throw new ArgumentException(
+                    "Only flat, consistently oriented regions can be dissolved."
+                );
             }
             foreach (HalfEdgeID edge in HalfEdges(face))
             {
-                if (MathF.Abs((GetVertexPosition(GetOrigin(edge)) - origin).Dot(normal)) > tolerance)
+                if (
+                    MathF.Abs((GetVertexPosition(GetOrigin(edge)) - origin).Dot(normal)) > tolerance
+                )
                 {
-                    throw new ArgumentException("Only flat, consistently oriented regions can be dissolved.");
+                    throw new ArgumentException(
+                        "Only flat, consistently oriented regions can be dissolved."
+                    );
                 }
             }
         }

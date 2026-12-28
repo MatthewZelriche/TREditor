@@ -67,9 +67,7 @@ public sealed unsafe class PrimitiveMeshFactoryTest
     {
         AssertThat(
                 Throws<ArgumentOutOfRangeException>(() =>
-                    PrimitiveMeshFactory.CreateBox(
-                        new BoxDescription(new Vector3(1f, 0f, 1f))
-                    )
+                    PrimitiveMeshFactory.CreateBox(new BoxDescription(new Vector3(1f, 0f, 1f)))
                 )
             )
             .IsTrue();

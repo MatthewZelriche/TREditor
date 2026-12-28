@@ -15,7 +15,9 @@ internal sealed unsafe partial class HalfEdgeMesh
             {
                 private static readonly IComparer<BevelTriangle>[] Comparers =
                 [
-                    ByAxis(0), ByAxis(1), ByAxis(2),
+                    ByAxis(0),
+                    ByAxis(1),
+                    ByAxis(2),
                 ];
                 private readonly BevelTriangle[] _triangles;
                 private readonly Node _root;
@@ -29,7 +31,9 @@ internal sealed unsafe partial class HalfEdgeMesh
                 public bool HasOverlap() => Overlaps(_root, _root);
 
                 private static IComparer<BevelTriangle> ByAxis(int axis) =>
-                    Comparer<BevelTriangle>.Create((a, b) => a.Center[axis].CompareTo(b.Center[axis]));
+                    Comparer<BevelTriangle>.Create(
+                        (a, b) => a.Center[axis].CompareTo(b.Center[axis])
+                    );
 
                 private Node Build(int first, int count)
                 {
@@ -43,9 +47,20 @@ internal sealed unsafe partial class HalfEdgeMesh
                         return new Node(bounds, first, count);
                     }
 
-                    Array.Sort(_triangles, first, count, Comparers[(int)bounds.Size.MaxAxisIndex()]);
+                    Array.Sort(
+                        _triangles,
+                        first,
+                        count,
+                        Comparers[(int)bounds.Size.MaxAxisIndex()]
+                    );
                     int left = count / 2;
-                    return new Node(bounds, first, count, Build(first, left), Build(first + left, count - left));
+                    return new Node(
+                        bounds,
+                        first,
+                        count,
+                        Build(first, left),
+                        Build(first + left, count - left)
+                    );
                 }
 
                 private bool Overlaps(Node first, Node second)
@@ -57,9 +72,14 @@ internal sealed unsafe partial class HalfEdgeMesh
                     if (first == second && first.Left is { } left)
                     {
                         Node right = first.Right!;
-                        return Overlaps(left, left) || Overlaps(left, right) || Overlaps(right, right);
+                        return Overlaps(left, left)
+                            || Overlaps(left, right)
+                            || Overlaps(right, right);
                     }
-                    if (first.Left is not null && (second.Left is null || first.Count >= second.Count))
+                    if (
+                        first.Left is not null
+                        && (second.Left is null || first.Count >= second.Count)
+                    )
                     {
                         return Overlaps(first.Left, second) || Overlaps(first.Right!, second);
                     }
@@ -84,7 +104,13 @@ internal sealed unsafe partial class HalfEdgeMesh
                     return false;
                 }
 
-                private sealed class Node(Aabb bounds, int first, int count, Node? left = null, Node? right = null)
+                private sealed class Node(
+                    Aabb bounds,
+                    int first,
+                    int count,
+                    Node? left = null,
+                    Node? right = null
+                )
                 {
                     public Aabb Bounds { get; } = bounds;
                     public int First { get; } = first;
@@ -121,18 +147,27 @@ internal sealed unsafe partial class HalfEdgeMesh
                 public bool Overlaps(BevelTriangle other)
                 {
                     float tolerance = MathF.Min(_tolerance, other._tolerance);
-                    Vector3 distances = new(Distance(other._a), Distance(other._b), Distance(other._c));
+                    Vector3 distances = new(
+                        Distance(other._a),
+                        Distance(other._b),
+                        Distance(other._c)
+                    );
                     if (OnOneSide(distances, tolerance))
                     {
                         return false;
                     }
-                    Vector3 reverse = new(other.Distance(_a), other.Distance(_b), other.Distance(_c));
+                    Vector3 reverse = new(
+                        other.Distance(_a),
+                        other.Distance(_b),
+                        other.Distance(_c)
+                    );
                     if (OnOneSide(reverse, tolerance))
                     {
                         return false;
                     }
 
-                    bool coplanar = distances.Abs().LengthSquared() <= 3f * tolerance * tolerance
+                    bool coplanar =
+                        distances.Abs().LengthSquared() <= 3f * tolerance * tolerance
                         && reverse.Abs().LengthSquared() <= 3f * tolerance * tolerance;
                     if (coplanar)
                     {
@@ -140,23 +175,31 @@ internal sealed unsafe partial class HalfEdgeMesh
                     }
 
                     // Noncoplanar triangles sharing an edge meet only along that edge.
-                    int shared = (ContainsCorner(other._a) ? 1 : 0) + (ContainsCorner(other._b) ? 1 : 0)
+                    int shared =
+                        (ContainsCorner(other._a) ? 1 : 0)
+                        + (ContainsCorner(other._b) ? 1 : 0)
                         + (ContainsCorner(other._c) ? 1 : 0);
-                    return shared < 2 && (Crosses(other, reverse, tolerance) || other.Crosses(this, distances, tolerance));
+                    return shared < 2
+                        && (
+                            Crosses(other, reverse, tolerance)
+                            || other.Crosses(this, distances, tolerance)
+                        );
                 }
 
-                private float Distance(Vector3 point) => ContainsCorner(point) ? 0f : _normal.Dot(point - _a);
+                private float Distance(Vector3 point) =>
+                    ContainsCorner(point) ? 0f : _normal.Dot(point - _a);
 
-                private bool ContainsCorner(Vector3 point) => point == _a || point == _b || point == _c;
+                private bool ContainsCorner(Vector3 point) =>
+                    point == _a || point == _b || point == _c;
 
                 private static bool OnOneSide(Vector3 distances, float tolerance) =>
                     distances[(int)distances.MinAxisIndex()] > tolerance
-                        || distances[(int)distances.MaxAxisIndex()] < -tolerance;
+                    || distances[(int)distances.MaxAxisIndex()] < -tolerance;
 
                 private bool Crosses(BevelTriangle target, Vector3 distances, float tolerance) =>
                     target.HitsSegment(_a, _b, distances.X, distances.Y, tolerance)
-                        || target.HitsSegment(_b, _c, distances.Y, distances.Z, tolerance)
-                        || target.HitsSegment(_c, _a, distances.Z, distances.X, tolerance);
+                    || target.HitsSegment(_b, _c, distances.Y, distances.Z, tolerance)
+                    || target.HitsSegment(_c, _a, distances.Z, distances.X, tolerance);
 
                 private bool HitsSegment(Vector3 a, Vector3 b, float da, float db, float tolerance)
                 {
@@ -169,37 +212,55 @@ internal sealed unsafe partial class HalfEdgeMesh
                     if (onA || onB)
                     {
                         Vector3 point = onA ? a : b;
-                        return !ContainsCorner(point) && Inside(Project(point), ProjectEdges(), tolerance, strict: true);
+                        return !ContainsCorner(point)
+                            && Inside(Project(point), ProjectEdges(), tolerance, strict: true);
                     }
                     return MathF.Sign(da) != MathF.Sign(db)
-                        && Inside(Project(a.Lerp(b, da / (da - db))), ProjectEdges(), tolerance, strict: false);
+                        && Inside(
+                            Project(a.Lerp(b, da / (da - db))),
+                            ProjectEdges(),
+                            tolerance,
+                            strict: false
+                        );
                 }
 
                 private bool CoplanarOverlap(BevelTriangle other, float tolerance)
                 {
                     var a = ProjectEdges();
                     var b = (Project(other._a), Project(other._b), Project(other._c));
-                    return CutsTriangle((a.A, a.B), b, tolerance) || CutsTriangle((a.B, a.C), b, tolerance)
-                        || CutsTriangle((a.C, a.A), b, tolerance) || Inside(Project(Center), b, tolerance, strict: true)
+                    return CutsTriangle((a.A, a.B), b, tolerance)
+                        || CutsTriangle((a.B, a.C), b, tolerance)
+                        || CutsTriangle((a.C, a.A), b, tolerance)
+                        || Inside(Project(Center), b, tolerance, strict: true)
                         || Inside(Project(other.Center), a, tolerance, strict: true);
                 }
 
-                private (Vector2 A, Vector2 B, Vector2 C) ProjectEdges() => (Project(_a), Project(_b), Project(_c));
+                private (Vector2 A, Vector2 B, Vector2 C) ProjectEdges() =>
+                    (Project(_a), Project(_b), Project(_c));
 
-                private Vector2 Project(Vector3 point) => GeometryMath.ProjectToPlane(
-                    point - _a, _normal.Abs().MaxAxisIndex(), ProjectionOrder.OrientationPreserving);
+                private Vector2 Project(Vector3 point) =>
+                    GeometryMath.ProjectToPlane(
+                        point - _a,
+                        _normal.Abs().MaxAxisIndex(),
+                        ProjectionOrder.OrientationPreserving
+                    );
 
                 private static bool CutsTriangle(
-                    (Vector2 Start, Vector2 End) segment, (Vector2 A, Vector2 B, Vector2 C) triangle, float tolerance
+                    (Vector2 Start, Vector2 End) segment,
+                    (Vector2 A, Vector2 B, Vector2 C) triangle,
+                    float tolerance
                 ) =>
                     GeometryMath.SegmentsConflict(segment, (triangle.A, triangle.B), tolerance)
-                        || GeometryMath.SegmentsConflict(segment, (triangle.B, triangle.C), tolerance)
-                        || GeometryMath.SegmentsConflict(segment, (triangle.C, triangle.A), tolerance)
-                        || Inside(segment.Start, triangle, tolerance, strict: true)
-                        || Inside(segment.End, triangle, tolerance, strict: true);
+                    || GeometryMath.SegmentsConflict(segment, (triangle.B, triangle.C), tolerance)
+                    || GeometryMath.SegmentsConflict(segment, (triangle.C, triangle.A), tolerance)
+                    || Inside(segment.Start, triangle, tolerance, strict: true)
+                    || Inside(segment.End, triangle, tolerance, strict: true);
 
                 private static bool Inside(
-                    Vector2 point, (Vector2 A, Vector2 B, Vector2 C) triangle, float tolerance, bool strict
+                    Vector2 point,
+                    (Vector2 A, Vector2 B, Vector2 C) triangle,
+                    float tolerance,
+                    bool strict
                 )
                 {
                     int a = GeometryMath.SideOfLine((triangle.A, triangle.B), point, tolerance);

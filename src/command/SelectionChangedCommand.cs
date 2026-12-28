@@ -6,7 +6,9 @@ internal sealed class SelectionChangedCommand : Command
     private readonly SelectionState _selection;
     private readonly SelectionState.Snapshot _after;
     private readonly (
-        ToolController Controller, ToolActivation Before, ToolActivation After
+        ToolController Controller,
+        ToolActivation Before,
+        ToolActivation After
     )? _toolChange;
     private SelectionState.Snapshot? _before;
 

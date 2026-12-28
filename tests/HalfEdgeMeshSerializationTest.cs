@@ -84,8 +84,7 @@ public sealed unsafe class HalfEdgeMeshSerializationTest
         foreach (Vertex vertex in vertices.AsReadOnlySpan())
         {
             positions.Add(vertex.Position);
-            AssertThat(Count(restored.HalfEdges(FindVertex(restored, vertex.Position))))
-                .IsEqual(2);
+            AssertThat(Count(restored.HalfEdges(FindVertex(restored, vertex.Position)))).IsEqual(2);
         }
         AssertThat(positions.SetEquals([Vector3.Zero, Vector3.Right, Vector3.Up])).IsTrue();
     }

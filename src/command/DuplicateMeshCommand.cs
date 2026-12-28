@@ -16,7 +16,9 @@ internal sealed class DuplicateMeshCommand : Command
     public override string Name => _copies.Count == 1 ? "Duplicate Mesh" : "Duplicate Meshes";
 
     public DuplicateMeshCommand(
-        Document document, SelectionState selection, IEnumerable<MeshDuplication> duplicates
+        Document document,
+        SelectionState selection,
+        IEnumerable<MeshDuplication> duplicates
     )
     {
         _document = document;
@@ -27,7 +29,10 @@ internal sealed class DuplicateMeshCommand : Command
         List<MeshSelectionGroup> groups = [];
         foreach (MeshDuplication duplicate in duplicates)
         {
-            DocumentMesh copy = new(document.GetMesh(duplicate.SourceId).Copy(), duplicate.Transform);
+            DocumentMesh copy = new(
+                document.GetMesh(duplicate.SourceId).Copy(),
+                duplicate.Transform
+            );
             _copies.Add((duplicate.MeshId, copy));
             groups.Add(new MeshSelectionGroup(duplicate.MeshId));
         }

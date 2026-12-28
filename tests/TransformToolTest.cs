@@ -1,9 +1,9 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using Godot;
 using GdUnit4;
 using Gizmo3DPlugin;
+using Godot;
 using TREditor.Mesh;
 using static GdUnit4.Assertions;
 
@@ -65,9 +65,7 @@ public sealed partial class TransformToolTest
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         Session session = new(new Document());
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         Guid meshId = session.Document.AddMesh(mesh, Transform3D.Identity);
         Node3D visualRoot = new();
         tree.Root.AddChild(visualRoot);
@@ -88,10 +86,7 @@ public sealed partial class TransformToolTest
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
             tool.ReceiveInput(
-                new ViewportInputEvent(
-                    new Ray(new Vector3(0f, 0f, 2f), Vector3.Forward),
-                    click
-                )
+                new ViewportInputEvent(new Ray(new Vector3(0f, 0f, 2f), Vector3.Forward), click)
             );
 
             AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Object);
@@ -124,10 +119,7 @@ public sealed partial class TransformToolTest
             new Transform3D(Basis.Identity, Vector3.Right * 2f)
         );
         session.Commands.Execute(
-            new SelectionChangedCommand(
-                session.Selection,
-                new[] { new MeshSelectionGroup(first) }
-            )
+            new SelectionChangedCommand(session.Selection, new[] { new MeshSelectionGroup(first) })
         );
         Node3D visualRoot = new();
         tree.Root.AddChild(visualRoot);
@@ -149,10 +141,7 @@ public sealed partial class TransformToolTest
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
             tool.ReceiveInput(
-                new ViewportInputEvent(
-                    new Ray(new Vector3(2f, 0f, 2f), Vector3.Forward),
-                    click
-                )
+                new ViewportInputEvent(new Ray(new Vector3(2f, 0f, 2f), Vector3.Forward), click)
             );
 
             AssertThat(session.Selection.MeshSelections.Length).IsEqual(2);
@@ -172,15 +161,10 @@ public sealed partial class TransformToolTest
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         Session session = new(new Document());
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         Guid meshId = session.Document.AddMesh(mesh, Transform3D.Identity);
         session.Commands.Execute(
-            new SelectionChangedCommand(
-                session.Selection,
-                new[] { new MeshSelectionGroup(meshId) }
-            )
+            new SelectionChangedCommand(session.Selection, new[] { new MeshSelectionGroup(meshId) })
         );
         Node3D visualRoot = new();
         tree.Root.AddChild(visualRoot);
@@ -195,10 +179,7 @@ public sealed partial class TransformToolTest
             );
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 
-            Click(
-                tool,
-                new Ray(new Vector3(10f, 10f, 2f), Vector3.Forward)
-            );
+            Click(tool, new Ray(new Vector3(10f, 10f, 2f), Vector3.Forward));
 
             AssertThat(session.Selection.IsEmpty).IsTrue();
             AssertThat(session.Commands.Undo()).IsTrue();
@@ -218,9 +199,7 @@ public sealed partial class TransformToolTest
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         Session session = new(new Document());
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         Guid meshId = session.Document.AddMesh(mesh, Transform3D.Identity);
         session.Selection.Apply(SelectionState.Snapshot.Empty(SelectionMode.Face));
         Node3D visualRoot = new();
@@ -238,21 +217,16 @@ public sealed partial class TransformToolTest
         );
         tool.Activate(viewportArea);
 
-        MeshInstance3D ReadOverlay() => visualRoot.GetNode<MeshInstance3D>(
-            $"FaceHighlights/FaceHighlight_{meshId:N}"
-        );
+        MeshInstance3D ReadOverlay() =>
+            visualRoot.GetNode<MeshInstance3D>($"FaceHighlights/FaceHighlight_{meshId:N}");
 
         try
         {
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
             Ray frontRay = new(new Vector3(0f, 0f, 2f), Vector3.Forward);
             Ray sideRay = new(new Vector3(2f, 0f, 0f), Vector3.Left);
-            ComponentHitResult front = synchronizer
-                .Picking.PickFace(frontRay)
-                .GetValueOrDefault();
-            ComponentHitResult side = synchronizer
-                .Picking.PickFace(sideRay)
-                .GetValueOrDefault();
+            ComponentHitResult front = synchronizer.Picking.PickFace(frontRay).GetValueOrDefault();
+            ComponentHitResult side = synchronizer.Picking.PickFace(sideRay).GetValueOrDefault();
             AssertThat(front.ComponentId != side.ComponentId).IsTrue();
 
             Hover(tool, frontRay);
@@ -269,8 +243,7 @@ public sealed partial class TransformToolTest
             AssertThat(session.Selection.MeshSelections[0].MeshId).IsEqual(meshId);
             AssertThat(session.Selection.MeshSelections[0].ComponentIds[0])
                 .IsEqual(front.ComponentId);
-            AssertThat(visualRoot.GetNode<Node3D>("FaceHighlights").GetChildCount())
-                .IsEqual(1);
+            AssertThat(visualRoot.GetNode<Node3D>("FaceHighlights").GetChildCount()).IsEqual(1);
 
             MeshInstance3D selected = ReadOverlay();
             float selectedOpacity = ((StandardMaterial3D)selected.MaterialOverride).AlbedoColor.A;
@@ -293,8 +266,7 @@ public sealed partial class TransformToolTest
             AssertThat(session.Commands.Redo()).IsTrue();
             AssertThat(session.Selection.MeshSelections[0].ComponentIds[0])
                 .IsEqual(front.ComponentId);
-            AssertThat(visualRoot.GetNode<Node3D>("FaceHighlights").GetChildCount())
-                .IsEqual(1);
+            AssertThat(visualRoot.GetNode<Node3D>("FaceHighlights").GetChildCount()).IsEqual(1);
 
             Click(tool, sideRay, shiftPressed: true);
 
@@ -304,13 +276,18 @@ public sealed partial class TransformToolTest
                 .IsEqual(front.ComponentId);
             AssertThat(session.Selection.MeshSelections[0].ComponentIds[1])
                 .IsEqual(side.ComponentId);
-            AssertThat(visualRoot.GetNode<Node3D>("FaceHighlights").GetChildCount())
-                .IsEqual(1);
+            AssertThat(visualRoot.GetNode<Node3D>("FaceHighlights").GetChildCount()).IsEqual(1);
             Vector3[] frontTriangles = mesh.Triangulate(new FaceID(front.ComponentId))
-                .ToArrayMesh()!.GetFaces();
+                .ToArrayMesh()!
+                .GetFaces();
             Vector3[] sideTriangles = mesh.Triangulate(new FaceID(side.ComponentId))
-                .ToArrayMesh()!.GetFaces();
-            AssertThat(ReadOverlay().Mesh.GetFaces().SequenceEqual(frontTriangles.Concat(sideTriangles)))
+                .ToArrayMesh()!
+                .GetFaces();
+            AssertThat(
+                    ReadOverlay()
+                        .Mesh.GetFaces()
+                        .SequenceEqual(frontTriangles.Concat(sideTriangles))
+                )
                 .IsTrue();
 
             AssertThat(session.Commands.Undo()).IsTrue();
@@ -360,16 +337,20 @@ public sealed partial class TransformToolTest
             void SelectFace()
             {
                 app.SetSelectionMode(SelectionMode.Face);
-                commands.Execute(new SelectionChangedCommand(
-                    app.CurrentSession.Selection, [new MeshSelectionGroup(meshId, [face.Value])]
-                ));
+                commands.Execute(
+                    new SelectionChangedCommand(
+                        app.CurrentSession.Selection,
+                        [new MeshSelectionGroup(meshId, [face.Value])]
+                    )
+                );
             }
             SelectFace();
             AssertThat(selector.Disabled).IsFalse();
             selector.EmitSignal(OptionButton.SignalName.ItemSelected, 1L);
 
-            AppSubViewport viewport = app
-                .GetNode<MainViewportArea>("UI/MainArea/Viewport/Container")
+            AppSubViewport viewport = app.GetNode<MainViewportArea>(
+                    "UI/MainArea/Viewport/Container"
+                )
                 .Viewports.Single();
             viewport.GetParent<AppViewport>().Stretch = false;
             viewport.Size = new Vector2I(800, 600);
@@ -393,11 +374,16 @@ public sealed partial class TransformToolTest
             Vector3 normalHandle = origin + normal * (1.425f * gizmoScale);
             Vector3 planeHandle = origin + (localBasis.X + localBasis.Z) * (0.4f * gizmoScale);
 
-            DragGizmo(viewport, normalHandle, normal * 0.67f, () =>
-            {
-                GlobalSettings.ComponentTransformSpace = TransformSpace.World;
-                AssertThat(gizmo.UseLocalSpace).IsTrue();
-            });
+            DragGizmo(
+                viewport,
+                normalHandle,
+                normal * 0.67f,
+                () =>
+                {
+                    GlobalSettings.ComponentTransformSpace = TransformSpace.World;
+                    AssertThat(gizmo.UseLocalSpace).IsTrue();
+                }
+            );
             Vector3 normalResult = before + normal * 0.75f;
             AssertThat(mesh.GetVertexPosition(vertex).IsEqualApprox(normalResult)).IsTrue();
             AssertThat(gizmo.UseLocalSpace).IsFalse();
@@ -416,9 +402,12 @@ public sealed partial class TransformToolTest
             AssertThat(app.CurrentDocument.MeshCount).IsEqual(1);
 
             app.SetSelectionMode(SelectionMode.Object);
-            commands.Execute(new SelectionChangedCommand(
-                app.CurrentSession.Selection, [new MeshSelectionGroup(meshId)]
-            ));
+            commands.Execute(
+                new SelectionChangedCommand(
+                    app.CurrentSession.Selection,
+                    [new MeshSelectionGroup(meshId)]
+                )
+            );
             AssertThat(selector.Disabled).IsTrue();
             AssertThat(selector.GetItemText(selector.Selected)).IsEqual("World");
             AssertThat(gizmo.UseLocalSpace).IsFalse();
@@ -454,7 +443,8 @@ public sealed partial class TransformToolTest
             CommandStack commands = app.CurrentSession.Commands;
             Transform3D firstTransform = new(Basis.Identity, Vector3.Left * 2f);
             Transform3D secondTransform = new(
-                Basis.FromScale(new Vector3(1f, 2f, 1f)), Vector3.Right * 2f
+                Basis.FromScale(new Vector3(1f, 2f, 1f)),
+                Vector3.Right * 2f
             );
             Guid firstId = document.AddMesh(first, firstTransform);
             Guid secondId = document.AddMesh(second, secondTransform);
@@ -463,8 +453,9 @@ public sealed partial class TransformToolTest
             int undoCount = commands.UndoCount;
 
             AppSubViewport viewport = app.GetNode<MainViewportArea>(
-                "UI/MainArea/Viewport/Container"
-            ).Viewports.Single();
+                    "UI/MainArea/Viewport/Container"
+                )
+                .Viewports.Single();
             viewport.GetParent<AppViewport>().Stretch = false;
             viewport.Size = new Vector2I(800, 600);
             Node3D world = app.GetNode<Node3D>("%World");
@@ -479,7 +470,8 @@ public sealed partial class TransformToolTest
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
 
             Vector3 origin = pivot.GlobalPosition;
-            Vector3 handle = origin + Vector3.Right * (1.425f * GetGizmoScale(gizmo, camera, origin));
+            Vector3 handle =
+                origin + Vector3.Right * (1.425f * GetGizmoScale(gizmo, camera, origin));
             using InputEventMouseButton button = new()
             {
                 ButtonIndex = MouseButton.Left,
@@ -508,8 +500,13 @@ public sealed partial class TransformToolTest
                 viewport._UnhandledInput(button);
             }
 
-            int RenderedMeshCount() => world.GetChildren().OfType<MeshInstance3D>()
-                .Count(node => node.Name.ToString().StartsWith("Mesh_", StringComparison.Ordinal));
+            int RenderedMeshCount() =>
+                world
+                    .GetChildren()
+                    .OfType<MeshInstance3D>()
+                    .Count(node =>
+                        node.Name.ToString().StartsWith("Mesh_", StringComparison.Ordinal)
+                    );
 
             BeginDrag();
             MoveDrag(0.05f);
@@ -588,7 +585,9 @@ public sealed partial class TransformToolTest
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         TransformSpace previousSpace = GlobalSettings.ComponentTransformSpace;
         float? previousSnap = GlobalSettings.GridSnapSize;
-        GlobalSettings.ComponentTransformSpace = useLocalSpace ? TransformSpace.Local : TransformSpace.World;
+        GlobalSettings.ComponentTransformSpace = useLocalSpace
+            ? TransformSpace.Local
+            : TransformSpace.World;
         GlobalSettings.GridSnapSize = 0.25f;
         App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
@@ -621,8 +620,9 @@ public sealed partial class TransformToolTest
             byte[] original = mesh.Serialize();
 
             AppSubViewport viewport = app.GetNode<MainViewportArea>(
-                "UI/MainArea/Viewport/Container"
-            ).Viewports.Single();
+                    "UI/MainArea/Viewport/Container"
+                )
+                .Viewports.Single();
             viewport.GetParent<AppViewport>().Stretch = false;
             viewport.Size = new Vector2I(800, 600);
             Node3D pivot = viewport.GetNode<Node3D>("TransformPivot");
@@ -639,13 +639,19 @@ public sealed partial class TransformToolTest
             Vector3 origin = pivot.GlobalPosition;
             Vector3 handle = origin + axis * (1.425f * GetGizmoScale(gizmo, camera, origin));
             MeshInstance3D surface = app.GetNode<MeshInstance3D>($"%World/Mesh_{meshId:N}");
-            DragGizmo(viewport, handle, axis * 0.38f, shiftPressed: true, afterMove: () =>
-            {
-                AssertThat(surface.Mesh.GetFaces().Length).IsEqual(12);
-                AssertThat(mesh.FaceCount).IsEqual(2);
-                using InputEventKey escape = new() { Keycode = Key.Escape, Pressed = true };
-                app.GetViewport().PushInput(escape);
-            });
+            DragGizmo(
+                viewport,
+                handle,
+                axis * 0.38f,
+                shiftPressed: true,
+                afterMove: () =>
+                {
+                    AssertThat(surface.Mesh.GetFaces().Length).IsEqual(12);
+                    AssertThat(mesh.FaceCount).IsEqual(2);
+                    using InputEventKey escape = new() { Keycode = Key.Escape, Pressed = true };
+                    app.GetViewport().PushInput(escape);
+                }
+            );
             AssertThat(surface.Mesh.GetFaces().Length).IsEqual(6);
             AssertThat(commands.UndoCount).IsEqual(undoCount);
 
@@ -662,7 +668,8 @@ public sealed partial class TransformToolTest
             (VertexID outerFirst, VertexID outerSecond) = mesh.GetVertices(
                 mesh.GetEdge(new HalfEdgeID(outer))
             );
-            Vector3 center = (mesh.GetVertexPosition(outerFirst) + mesh.GetVertexPosition(outerSecond)) * 0.5f;
+            Vector3 center =
+                (mesh.GetVertexPosition(outerFirst) + mesh.GetVertexPosition(outerSecond)) * 0.5f;
             AssertThat((transform * center).IsEqualApprox(origin + axis * 0.5f)).IsTrue();
             AssertThat(mesh.GetVertexPosition(first)).IsEqual(Vector3.Zero);
             AssertThat(mesh.GetVertexPosition(second)).IsEqual(Vector3.Right);
@@ -676,11 +683,14 @@ public sealed partial class TransformToolTest
             AssertThat(mesh.Serialize().SequenceEqual(after)).IsTrue();
             AssertThat(commands.Undo()).IsTrue();
 
-            commands.Execute(new SelectionChangedCommand(selection, [new(meshId, [boundary, interior])]));
+            commands.Execute(
+                new SelectionChangedCommand(selection, [new(meshId, [boundary, interior])])
+            );
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             Vector3 rejectedAxis = useLocalSpace ? pivot.GlobalBasis.X : Vector3.Up;
-            Vector3 rejectedHandle = pivot.GlobalPosition
+            Vector3 rejectedHandle =
+                pivot.GlobalPosition
                 + rejectedAxis * (1.425f * GetGizmoScale(gizmo, camera, pivot.GlobalPosition));
             int beforeRejectedDrag = commands.UndoCount;
             DragGizmo(viewport, rejectedHandle, rejectedAxis * 0.5f, shiftPressed: true);
@@ -705,7 +715,9 @@ public sealed partial class TransformToolTest
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         TransformSpace previousSpace = GlobalSettings.ComponentTransformSpace;
         float? previousSnap = GlobalSettings.GridSnapSize;
-        GlobalSettings.ComponentTransformSpace = local ? TransformSpace.Local : TransformSpace.World;
+        GlobalSettings.ComponentTransformSpace = local
+            ? TransformSpace.Local
+            : TransformSpace.World;
         GlobalSettings.GridSnapSize = 0.25f;
         App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
@@ -720,22 +732,24 @@ public sealed partial class TransformToolTest
             FaceID second = mesh.AddFace([a, c, d]);
             Basis rotation = new(Vector3.Right, Mathf.Pi / 6f);
             Transform3D transform = new(
-                rotation * Basis.FromScale(new Vector3(1.5f, 2f, 1f)), new Vector3(4f, 5f, 2f)
+                rotation * Basis.FromScale(new Vector3(1.5f, 2f, 1f)),
+                new Vector3(4f, 5f, 2f)
             );
             Guid meshId = app.CurrentDocument.AddMesh(mesh, transform);
             app.SetSelectionMode(SelectionMode.Face);
             SelectionState selection = app.CurrentSession.Selection;
             CommandStack commands = app.CurrentSession.Commands;
-            commands.Execute(new SelectionChangedCommand(
-                selection, [new(meshId, [first.Value, second.Value])]
-            ));
+            commands.Execute(
+                new SelectionChangedCommand(selection, [new(meshId, [first.Value, second.Value])])
+            );
             SelectionState.Snapshot before = selection.Capture();
             byte[] original = mesh.Serialize();
             int undoCount = commands.UndoCount;
 
             AppSubViewport viewport = app.GetNode<MainViewportArea>(
-                "UI/MainArea/Viewport/Container"
-            ).Viewports.Single();
+                    "UI/MainArea/Viewport/Container"
+                )
+                .Viewports.Single();
             viewport.GetParent<AppViewport>().Stretch = false;
             viewport.Size = new Vector2I(800, 600);
             Node3D pivot = viewport.GetNode<Node3D>("TransformPivot");
@@ -752,21 +766,28 @@ public sealed partial class TransformToolTest
             Vector3 origin = pivot.GlobalPosition;
             Vector3 handle = origin + axis * (1.425f * GetGizmoScale(gizmo, camera, origin));
             MeshInstance3D surface = app.GetNode<MeshInstance3D>($"%World/Mesh_{meshId:N}");
-            Vector3 ReadHighlightedCorner() => transform * app.GetNode<MeshInstance3D>(
-                $"%World/FaceHighlights/FaceHighlight_{meshId:N}"
-            ).Mesh.GetFaces()[0];
+            Vector3 ReadHighlightedCorner() =>
+                transform
+                * app.GetNode<MeshInstance3D>($"%World/FaceHighlights/FaceHighlight_{meshId:N}")
+                    .Mesh.GetFaces()[0];
             Vector3 originalCorner = ReadHighlightedCorner();
             Vector3 targetCorner = originalCorner + axis * 0.5f;
 
-            DragGizmo(viewport, handle, axis * 0.38f, shiftPressed: true, afterMove: () =>
-            {
-                AssertThat(mesh.FaceCount).IsEqual(2);
-                AssertThat(surface.Mesh.GetFaces().Length).IsEqual(30);
-                AssertThat(pivot.GlobalPosition.IsEqualApprox(origin + axis * 0.5f)).IsTrue();
-                AssertThat(ReadHighlightedCorner().DistanceTo(targetCorner)).IsLess(0.0001f);
-                using InputEventKey escape = new() { Keycode = Key.Escape, Pressed = true };
-                app.GetViewport().PushInput(escape);
-            });
+            DragGizmo(
+                viewport,
+                handle,
+                axis * 0.38f,
+                shiftPressed: true,
+                afterMove: () =>
+                {
+                    AssertThat(mesh.FaceCount).IsEqual(2);
+                    AssertThat(surface.Mesh.GetFaces().Length).IsEqual(30);
+                    AssertThat(pivot.GlobalPosition.IsEqualApprox(origin + axis * 0.5f)).IsTrue();
+                    AssertThat(ReadHighlightedCorner().DistanceTo(targetCorner)).IsLess(0.0001f);
+                    using InputEventKey escape = new() { Keycode = Key.Escape, Pressed = true };
+                    app.GetViewport().PushInput(escape);
+                }
+            );
             AssertThat(surface.Mesh.GetFaces().Length).IsEqual(6);
             AssertThat(ReadHighlightedCorner().IsEqualApprox(originalCorner)).IsTrue();
             AssertThat(commands.UndoCount).IsEqual(undoCount);
@@ -817,13 +838,16 @@ public sealed partial class TransformToolTest
             FaceID rightFace = new(5);
             CommandStack commands = app.CurrentSession.Commands;
             app.SetSelectionMode(SelectionMode.Face);
-            commands.Execute(new SelectionChangedCommand(
-                app.CurrentSession.Selection,
-                [new MeshSelectionGroup(meshId, [leftFace.Value, rightFace.Value])]
-            ));
+            commands.Execute(
+                new SelectionChangedCommand(
+                    app.CurrentSession.Selection,
+                    [new MeshSelectionGroup(meshId, [leftFace.Value, rightFace.Value])]
+                )
+            );
 
-            AppSubViewport viewport = app
-                .GetNode<MainViewportArea>("UI/MainArea/Viewport/Container")
+            AppSubViewport viewport = app.GetNode<MainViewportArea>(
+                    "UI/MainArea/Viewport/Container"
+                )
                 .Viewports.Single();
             viewport.GetParent<AppViewport>().Stretch = false;
             viewport.Size = new Vector2I(800, 600);
@@ -835,7 +859,8 @@ public sealed partial class TransformToolTest
             camera.GlobalPosition = pivot.GlobalPosition + pivot.GlobalBasis * new Vector3(4, 6, 3);
             camera.LookAt(pivot.GlobalPosition);
 
-            Vector3[] before = Enumerable.Range(0, 8)
+            Vector3[] before = Enumerable
+                .Range(0, 8)
                 .Select(index => mesh.GetVertexPosition(new VertexID((ulong)index)))
                 .ToArray();
             AssertThat(pivot.GlobalBasis.Y.IsEqualApprox(Vector3.Left)).IsTrue();
@@ -856,7 +881,8 @@ public sealed partial class TransformToolTest
                 Vector3 snappedOffset = direction * (sign * 0.5f);
                 for (int index = 0; index < before.Length; index++)
                 {
-                    Vector3 offset = axis == 2 || before[index].X < 0 ? snappedOffset : -snappedOffset;
+                    Vector3 offset =
+                        axis == 2 || before[index].X < 0 ? snappedOffset : -snappedOffset;
                     Vector3 after = mesh.GetVertexPosition(new VertexID((ulong)index));
                     AssertThat(after.IsEqualApprox(before[index] + offset)).IsTrue();
                 }
@@ -865,7 +891,8 @@ public sealed partial class TransformToolTest
                 AssertThat(commands.Undo()).IsTrue();
                 for (int index = 0; index < before.Length; index++)
                 {
-                    AssertThat(mesh.GetVertexPosition(new VertexID((ulong)index))).IsEqual(before[index]);
+                    AssertThat(mesh.GetVertexPosition(new VertexID((ulong)index)))
+                        .IsEqual(before[index]);
                 }
             }
         }
@@ -914,13 +941,17 @@ public sealed partial class TransformToolTest
             void Select(SelectionMode mode, params ulong[] components)
             {
                 app.SetSelectionMode(mode);
-                commands.Execute(new SelectionChangedCommand(
-                    app.CurrentSession.Selection, [new MeshSelectionGroup(meshId, components)]
-                ));
+                commands.Execute(
+                    new SelectionChangedCommand(
+                        app.CurrentSession.Selection,
+                        [new MeshSelectionGroup(meshId, components)]
+                    )
+                );
             }
 
-            AppSubViewport viewport = app
-                .GetNode<MainViewportArea>("UI/MainArea/Viewport/Container")
+            AppSubViewport viewport = app.GetNode<MainViewportArea>(
+                    "UI/MainArea/Viewport/Container"
+                )
                 .Viewports.Single();
             viewport.GetParent<AppViewport>().Stretch = false;
             viewport.Size = new Vector2I(800, 600);
@@ -970,11 +1001,19 @@ public sealed partial class TransformToolTest
             AssertThat(pivot.GlobalBasis.Z.IsEqualApprox(frontNormal)).IsTrue();
 
             await DragAlongY();
-            AssertThat(mesh.GetVertexPosition(first).IsEqualApprox(firstPosition + (slope + Vector3.Right) * 0.25f))
+            AssertThat(
+                    mesh.GetVertexPosition(first)
+                        .IsEqualApprox(firstPosition + (slope + Vector3.Right) * 0.25f)
+                )
                 .IsTrue();
-            AssertThat(mesh.GetVertexPosition(slopedEnd).IsEqualApprox(slopedPosition + slope * 0.5f))
+            AssertThat(
+                    mesh.GetVertexPosition(slopedEnd).IsEqualApprox(slopedPosition + slope * 0.5f)
+                )
                 .IsTrue();
-            AssertThat(mesh.GetVertexPosition(horizontalEnd).IsEqualApprox(horizontalPosition + Vector3.Right * 0.5f))
+            AssertThat(
+                    mesh.GetVertexPosition(horizontalEnd)
+                        .IsEqualApprox(horizontalPosition + Vector3.Right * 0.5f)
+                )
                 .IsTrue();
             AssertThat(commands.Undo()).IsTrue();
 
@@ -983,12 +1022,17 @@ public sealed partial class TransformToolTest
             AssertThat(selector.GetItemText(selector.Selected)).IsEqual("Local");
             AssertThat(pivot.GlobalPosition.IsEqualApprox(firstPosition)).IsTrue();
             AssertThat(pivot.GlobalBasis.Y.IsEqualApprox(slope)).IsTrue();
-            Vector3 projectedSecondEdge = (Vector3.Back - slope * slope.Dot(Vector3.Back)).Normalized();
+            Vector3 projectedSecondEdge = (
+                Vector3.Back - slope * slope.Dot(Vector3.Back)
+            ).Normalized();
             AssertThat(pivot.GlobalBasis.Z.IsEqualApprox(projectedSecondEdge)).IsTrue();
 
             await DragAlongY();
-            AssertThat(mesh.GetVertexPosition(first).IsEqualApprox(firstPosition + slope * 0.5f)).IsTrue();
-            AssertThat(mesh.GetVertexPosition(otherVertex).IsEqualApprox(otherPosition - slope * 0.5f))
+            AssertThat(mesh.GetVertexPosition(first).IsEqualApprox(firstPosition + slope * 0.5f))
+                .IsTrue();
+            AssertThat(
+                    mesh.GetVertexPosition(otherVertex).IsEqualApprox(otherPosition - slope * 0.5f)
+                )
                 .IsTrue();
             AssertThat(commands.Undo()).IsTrue();
             AssertThat(mesh.GetVertexPosition(first)).IsEqual(firstPosition);
@@ -1072,14 +1116,19 @@ public sealed partial class TransformToolTest
         EditorVisualService visuals = new(visualRoot, viewportArea);
         DocumentSceneSynchronizer synchronizer = new(visualRoot, session.Document, visuals);
         TestTransformTool tool = new(
-            session.Document, session.Commands, session.Selection, synchronizer, visuals
+            session.Document,
+            session.Commands,
+            session.Selection,
+            synchronizer,
+            visuals
         );
         tool.Activate(viewportArea);
 
-        int CountHighlights() => mode == SelectionMode.Face
-            ? (visualRoot.HasNode("FaceHighlightHover") ? 1 : 0)
-                + (visualRoot.GetNodeOrNull<Node3D>("FaceHighlights")?.GetChildCount() ?? 0)
-            : visuals.ActiveComponentHighlightCount;
+        int CountHighlights() =>
+            mode == SelectionMode.Face
+                ? (visualRoot.HasNode("FaceHighlightHover") ? 1 : 0)
+                    + (visualRoot.GetNodeOrNull<Node3D>("FaceHighlights")?.GetChildCount() ?? 0)
+                : visuals.ActiveComponentHighlightCount;
 
         try
         {
@@ -1156,9 +1205,7 @@ public sealed partial class TransformToolTest
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         Session session = new(new Document());
-        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(
-            new BoxDescription(Vector3.One)
-        );
+        using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         Guid meshId = session.Document.AddMesh(mesh, Transform3D.Identity);
         using HalfEdgeMesh otherMesh = PrimitiveMeshFactory.CreateBox(
             new BoxDescription(Vector3.One)
@@ -1183,7 +1230,8 @@ public sealed partial class TransformToolTest
         {
             await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
             Guid otherMeshId = session.Document.AddMesh(
-                otherMesh, new Transform3D(Basis.Identity, new Vector3(5f, 0f, 0f))
+                otherMesh,
+                new Transform3D(Basis.Identity, new Vector3(5f, 0f, 0f))
             );
             MultiMeshInstance3D firstEdges = visualRoot.GetNode<MultiMeshInstance3D>(
                 $"MeshEdges_{meshId:N}"
@@ -1201,10 +1249,7 @@ public sealed partial class TransformToolTest
             Click(tool, vertexPick);
             Hover(
                 tool,
-                CreatePickQuery(
-                    visualRoot,
-                    new Ray(new Vector3(10f, 10f, 2f), Vector3.Forward)
-                )
+                CreatePickQuery(visualRoot, new Ray(new Vector3(10f, 10f, 2f), Vector3.Forward))
             );
 
             AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Vertex);
@@ -1223,10 +1268,7 @@ public sealed partial class TransformToolTest
             Click(tool, edgePick);
             Hover(
                 tool,
-                CreatePickQuery(
-                    visualRoot,
-                    new Ray(new Vector3(10f, 10f, 2f), Vector3.Forward)
-                )
+                CreatePickQuery(visualRoot, new Ray(new Vector3(10f, 10f, 2f), Vector3.Forward))
             );
 
             AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Edge);
@@ -1258,11 +1300,7 @@ public sealed partial class TransformToolTest
         }
     }
 
-    private static void Click(
-        TestTransformTool tool,
-        Ray ray,
-        bool shiftPressed = false
-    )
+    private static void Click(TestTransformTool tool, Ray ray, bool shiftPressed = false)
     {
         using InputEventMouseButton click = new()
         {
@@ -1310,9 +1348,7 @@ public sealed partial class TransformToolTest
         }
 
         Vector3 direction = ray.Direction.Normalized();
-        Vector3 up = Mathf.Abs(direction.Dot(Vector3.Up)) > 0.99f
-            ? Vector3.Right
-            : Vector3.Up;
+        Vector3 up = Mathf.Abs(direction.Dot(Vector3.Up)) > 0.99f ? Vector3.Right : Vector3.Up;
         camera.GlobalPosition = ray.Origin;
         camera.LookAt(ray.Origin + direction, up);
         Vector2 screenPosition = camera.GetViewport().GetVisibleRect().Size / 2f;

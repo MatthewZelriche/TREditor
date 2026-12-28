@@ -60,7 +60,7 @@ class EditorVisualService : IDisposable
         {
             Dictionary<ulong, (int Start, int Count)> ranges = [];
             // Triangulate emits each face's triangles consecutively.
-            for (int start = 0; start < _triangleFaceIds.Length;)
+            for (int start = 0; start < _triangleFaceIds.Length; )
             {
                 ulong faceId = _triangleFaceIds[start];
                 int end = start + 1;
@@ -179,14 +179,8 @@ class EditorVisualService : IDisposable
         _transformGizmos = new TransformGizmoVisuals(_viewportLayers);
 
         Shader shader = GD.Load<Shader>(ComponentHighlightShaderPath);
-        _vertexHighlightMaterial = CreateComponentHighlightMaterial(
-            shader,
-            preserveYAxis: false
-        );
-        _edgeHighlightMaterial = CreateComponentHighlightMaterial(
-            shader,
-            preserveYAxis: true
-        );
+        _vertexHighlightMaterial = CreateComponentHighlightMaterial(shader, preserveYAxis: false);
+        _edgeHighlightMaterial = CreateComponentHighlightMaterial(shader, preserveYAxis: true);
     }
 
     public void ShowTransformGizmos(Transform3D pivot, TransformSpace space)
@@ -270,8 +264,10 @@ class EditorVisualService : IDisposable
             root ??= new Node3D { Name = "FaceHighlights" };
             root.AddChild(
                 CreateFaceHighlight(
-                    $"FaceHighlight_{group.MeshId:N}", mesh,
-                    document.GetMeshTransform(group.MeshId), _faceHighlightMaterial
+                    $"FaceHighlight_{group.MeshId:N}",
+                    mesh,
+                    document.GetMeshTransform(group.MeshId),
+                    _faceHighlightMaterial
                 )
             );
         }
@@ -297,32 +293,39 @@ class EditorVisualService : IDisposable
         if (highlight is { } face)
         {
             _faceHover = CreateFaceHighlight(
-                "FaceHighlightHover", face.Mesh.Triangulate(face.Face).ToArrayMesh(),
-                face.Transform, _faceHoverMaterial
+                "FaceHighlightHover",
+                face.Mesh.Triangulate(face.Face).ToArrayMesh(),
+                face.Transform,
+                _faceHoverMaterial
             );
             _visualRoot.AddChild(_faceHover);
         }
     }
 
-    private static StandardMaterial3D CreateFaceHighlightMaterial(float opacity) => new()
-    {
-        AlbedoColor = new Color(ActiveComponentColor, opacity),
-        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        DisableFog = true,
-    };
+    private static StandardMaterial3D CreateFaceHighlightMaterial(float opacity) =>
+        new()
+        {
+            AlbedoColor = new Color(ActiveComponentColor, opacity),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            DisableFog = true,
+        };
 
     private static MeshInstance3D CreateFaceHighlight(
-        string name, ArrayMesh? mesh, Transform3D transform, StandardMaterial3D material
-    ) => new()
-    {
-        Name = name,
-        Mesh = mesh,
-        MaterialOverride = material,
-        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        Transform = transform,
-    };
+        string name,
+        ArrayMesh? mesh,
+        Transform3D transform,
+        StandardMaterial3D material
+    ) =>
+        new()
+        {
+            Name = name,
+            Mesh = mesh,
+            MaterialOverride = material,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Transform = transform,
+        };
 
     public void ShowMeshVertices(Document document, Func<Guid, ulong, bool>? isActive = null)
     {
@@ -457,7 +460,10 @@ class EditorVisualService : IDisposable
     }
 
     public void SetComponentHighlightActive(
-        SelectionMode mode, Guid meshId, ulong componentId, bool active
+        SelectionMode mode,
+        Guid meshId,
+        ulong componentId,
+        bool active
     )
     {
         if (mode == SelectionMode.Edge)
@@ -489,7 +495,9 @@ class EditorVisualService : IDisposable
 
     private void SetEdgeHighlightActive(MeshEdgeVisuals visuals, ulong edgeId, bool active)
     {
-        bool changed = active ? visuals.ActiveEdges.Add(edgeId) : visuals.ActiveEdges.Remove(edgeId);
+        bool changed = active
+            ? visuals.ActiveEdges.Add(edgeId)
+            : visuals.ActiveEdges.Remove(edgeId);
         if (!changed)
         {
             return;
@@ -523,7 +531,12 @@ class EditorVisualService : IDisposable
         );
     }
 
-    private static void SetHighlightVisual(MultiMesh multiMesh, int index, bool active, float radius)
+    private static void SetHighlightVisual(
+        MultiMesh multiMesh,
+        int index,
+        bool active,
+        float radius
+    )
     {
         multiMesh.SetInstanceCustomData(index, new Color(radius, 0f, 0f, 0f));
         multiMesh.SetInstanceColor(index, active ? ActiveComponentColor : MutedComponentColor);
@@ -579,11 +592,7 @@ class EditorVisualService : IDisposable
         float length = offset.Length();
         if (Mathf.IsZeroApprox(length))
         {
-            Basis degenerateBasis = new(
-                Vector3.Right,
-                Vector3.Zero,
-                Vector3.Back
-            );
+            Basis degenerateBasis = new(Vector3.Right, Vector3.Zero, Vector3.Back);
             return new Transform3D(degenerateBasis, first);
         }
 
@@ -604,7 +613,11 @@ class EditorVisualService : IDisposable
             {
                 foreach (ulong edgeId in visuals.ActiveEdges)
                 {
-                    SetEdgeHighlightVisual(visuals.Instance.Multimesh, visuals.Indices[edgeId], false);
+                    SetEdgeHighlightVisual(
+                        visuals.Instance.Multimesh,
+                        visuals.Indices[edgeId],
+                        false
+                    );
                 }
                 visuals.ActiveEdges.Clear();
             }

@@ -55,7 +55,12 @@ public partial class BevelSettings : VBoxContainer
         );
         _status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         AddChild(_status);
-        _apply = new Button { Name = "Apply", Text = "Apply", Disabled = true };
+        _apply = new Button
+        {
+            Name = "Apply",
+            Text = "Apply",
+            Disabled = true,
+        };
         _apply.Pressed += () => ApplyRequested?.Invoke();
         AddChild(_apply);
         GlobalSettings.Changed += RefreshWidthSnap;
@@ -92,7 +97,8 @@ public partial class BevelSettings : VBoxContainer
         string? error = _numberError ?? _previewError;
         _status.Text = error ?? "";
         _status.Visible = error is not null;
-        _apply.Disabled = !_canApplyPreview
+        _apply.Disabled =
+            !_canApplyPreview
             || _numberError is not null
             || _steps.HasUnsubmittedText
             || _shape.HasUnsubmittedText

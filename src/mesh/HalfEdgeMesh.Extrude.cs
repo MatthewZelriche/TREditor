@@ -95,9 +95,14 @@ internal sealed unsafe partial class HalfEdgeMesh
 
                 VertexID start = halfEdge.Origin;
                 VertexID end = GetOrigin(halfEdge.Twin);
-                if (!CanExtrudeSide(
-                    GetVertexPosition(start), GetVertexPosition(end), positions[start], positions[end]
-                ))
+                if (
+                    !CanExtrudeSide(
+                        GetVertexPosition(start),
+                        GetVertexPosition(end),
+                        positions[start],
+                        positions[end]
+                    )
+                )
                 {
                     return false;
                 }
@@ -157,7 +162,10 @@ internal sealed unsafe partial class HalfEdgeMesh
     private readonly record struct ExtrudedCorner(VertexID Vertex, HalfEdgeID Up, HalfEdgeID Down);
 
     private void AddExtrusionWall(
-        HalfEdgeID capEdge, HalfEdge edge, ExtrudedCorner start, ExtrudedCorner end
+        HalfEdgeID capEdge,
+        HalfEdge edge,
+        ExtrudedCorner start,
+        ExtrudedCorner end
     )
     {
         VertexID originalEnd = GetOrigin(edge.Twin);
@@ -167,18 +175,22 @@ internal sealed unsafe partial class HalfEdgeMesh
         Debug.Assert(generatedUVs);
 
         FaceID wall = _faces.Add();
-        HalfEdgeID bottom = _halfEdges.Add(new HalfEdge
-        {
-            Origin = edge.Origin,
-            Twin = edge.Twin,
-            UV = uvs[0],
-        });
-        HalfEdgeID top = _halfEdges.Add(new HalfEdge
-        {
-            Origin = end.Vertex,
-            Twin = capEdge,
-            UV = uvs[2],
-        });
+        HalfEdgeID bottom = _halfEdges.Add(
+            new HalfEdge
+            {
+                Origin = edge.Origin,
+                Twin = edge.Twin,
+                UV = uvs[0],
+            }
+        );
+        HalfEdgeID top = _halfEdges.Add(
+            new HalfEdge
+            {
+                Origin = end.Vertex,
+                Twin = capEdge,
+                UV = uvs[2],
+            }
+        );
         _halfEdges.GetMutable(edge.Twin)->Twin = bottom;
         _halfEdges.GetMutable(capEdge)->Twin = top;
         _halfEdges.GetMutable(end.Up)->UV = uvs[1];

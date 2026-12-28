@@ -21,11 +21,7 @@ public sealed class SelectionStateTest
         commands.Execute(
             new SelectionChangedCommand(
                 session.Selection,
-                new[]
-                {
-                    new MeshSelectionGroup(first),
-                    new MeshSelectionGroup(second),
-                }
+                new[] { new MeshSelectionGroup(first), new MeshSelectionGroup(second) }
             )
         );
 
@@ -50,12 +46,7 @@ public sealed class SelectionStateTest
         MeshSelectionGroup second = new(secondMesh, new ulong[] { 7 });
         session.Selection.Apply(new SelectionState.Snapshot(SelectionMode.Vertex, [previous]));
 
-        commands.Execute(
-            new SelectionChangedCommand(
-                session.Selection,
-                new[] { first, second }
-            )
-        );
+        commands.Execute(new SelectionChangedCommand(session.Selection, new[] { first, second }));
 
         AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Vertex);
         AssertThat(session.Selection.Count).IsEqual(4);
@@ -117,7 +108,10 @@ public sealed class SelectionStateTest
             Session session = app.CurrentSession;
             Guid selectedObject = session.Document.AddMesh(mesh, Transform3D.Identity);
             session.Commands.Execute(
-                new SelectionChangedCommand(session.Selection, [new MeshSelectionGroup(selectedObject)])
+                new SelectionChangedCommand(
+                    session.Selection,
+                    [new MeshSelectionGroup(selectedObject)]
+                )
             );
 
             app.SetSelectionMode(SelectionMode.Face);

@@ -16,10 +16,7 @@ internal sealed class TransformMeshCommand : Command
 
     public override string Name => _changes.Length == 1 ? "Transform Mesh" : "Transform Meshes";
 
-    public TransformMeshCommand(
-        Document document,
-        IEnumerable<MeshTransformChange> changes
-    )
+    public TransformMeshCommand(Document document, IEnumerable<MeshTransformChange> changes)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(changes);

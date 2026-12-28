@@ -119,7 +119,11 @@ internal sealed class BevelTool(
         }
 
         bool hadPreview = visit.RollbackRecording();
-        string? error = BevelRecording.TryBegin(visit.Targets, options, out BevelRecording? candidate);
+        string? error = BevelRecording.TryBegin(
+            visit.Targets,
+            options,
+            out BevelRecording? candidate
+        );
         visit.Recording = candidate;
         if (candidate is not null)
         {
@@ -172,7 +176,12 @@ internal sealed class BevelPreviewSession(
 ) : InteractivePreviewSession
 {
     private readonly List<BevelOptions> _history =
-        [BevelOptions.Default with { Width = MathF.Min(BevelOptions.Default.Width, widthLimit) }];
+    [
+        BevelOptions.Default with
+        {
+            Width = MathF.Min(BevelOptions.Default.Width, widthLimit),
+        },
+    ];
     private int _start;
     private int _cursor;
 
@@ -214,7 +223,8 @@ internal sealed class BevelPreviewSession(
 
     internal override void MoveToHistoryStart() => _cursor = 0;
 
-    internal override void DiscardRedo() => _history.RemoveRange(_cursor + 1, _history.Count - _cursor - 1);
+    internal override void DiscardRedo() =>
+        _history.RemoveRange(_cursor + 1, _history.Count - _cursor - 1);
 
     internal override bool TrimOldestUndo()
     {

@@ -97,10 +97,7 @@ public sealed class Keybindings
             DisplayServer.GetName() == "headless"
                 ? Key.None
                 : DisplayServer.KeyboardGetLabelFromPhysical(key.PhysicalKeycode);
-        InputEventKey display = new()
-        {
-            Keycode = label == Key.None ? key.PhysicalKeycode : label,
-        };
+        InputEventKey display = new() { Keycode = label == Key.None ? key.PhysicalKeycode : label };
         CopyModifiers(key, display);
         return display;
     }
@@ -126,10 +123,13 @@ public sealed class Keybindings
     }
 
     public KeybindAction[] FindConflicts(KeybindAction action, InputEventWithModifiers binding) =>
-        [.. _actions.Where(other =>
-            other.Id != action.Id && (other.Modes & action.Modes) != 0
-            && _bindings[other.Id]?.IsMatch(binding, exactMatch: true) == true
-        )];
+        [
+            .. _actions.Where(other =>
+                other.Id != action.Id
+                && (other.Modes & action.Modes) != 0
+                && _bindings[other.Id]?.IsMatch(binding, exactMatch: true) == true
+            ),
+        ];
 
     public void ResetToDefaults()
     {
@@ -211,7 +211,10 @@ public sealed class Keybindings
                 or InputEventKey { Keycode: Key.None, PhysicalKeycode: not Key.None };
     }
 
-    private static void CopyModifiers(InputEventWithModifiers source, InputEventWithModifiers target)
+    private static void CopyModifiers(
+        InputEventWithModifiers source,
+        InputEventWithModifiers target
+    )
     {
         target.CtrlPressed = source.CtrlPressed;
         target.ShiftPressed = source.ShiftPressed;

@@ -44,7 +44,9 @@ sealed class DocumentSceneSynchronizer : IDisposable
     }
 
     public DocumentSceneSynchronizer(
-        Node3D worldRoot, Document document, EditorVisualService? editorVisuals = null
+        Node3D worldRoot,
+        Document document,
+        EditorVisualService? editorVisuals = null
     )
     {
         ArgumentNullException.ThrowIfNull(worldRoot);
@@ -105,7 +107,9 @@ sealed class DocumentSceneSynchronizer : IDisposable
                 _renderer.UpdateTransform(change.MeshId, transform);
                 _picking.UpdateTransform(change.MeshId, transform);
                 _editorVisuals?.UpdateMeshEdges(
-                    change.MeshId, _document.GetMesh(change.MeshId), transform
+                    change.MeshId,
+                    _document.GetMesh(change.MeshId),
+                    transform
                 );
                 break;
         }

@@ -62,7 +62,9 @@ public partial class App : Node
         _world = GetNode<Node3D>("%World");
         _editorVisuals = new EditorVisualService(_world, _viewport);
         _documentSceneSynchronizer = new DocumentSceneSynchronizer(
-            _world, CurrentDocument, _editorVisuals
+            _world,
+            CurrentDocument,
+            _editorVisuals
         );
         CurrentSession.Selection.Changed += OnSelectionChanged;
 
@@ -94,16 +96,25 @@ public partial class App : Node
             AppActions.SelectionVertex.Id,
             () => SetSelectionMode(SelectionMode.Vertex)
         );
-        _shortcuts.Register(AppActions.SelectionEdge.Id, () => SetSelectionMode(SelectionMode.Edge));
-        _shortcuts.Register(AppActions.SelectionFace.Id, () => SetSelectionMode(SelectionMode.Face));
+        _shortcuts.Register(
+            AppActions.SelectionEdge.Id,
+            () => SetSelectionMode(SelectionMode.Edge)
+        );
+        _shortcuts.Register(
+            AppActions.SelectionFace.Id,
+            () => SetSelectionMode(SelectionMode.Face)
+        );
     }
 
     // Dispatch global shortcuts before offering key input to the active tool.
     public override void _Input(InputEvent @event)
     {
         Control? focus = GetViewport().GuiGetFocusOwner();
-        if (_keybindMenu.Visible || _errorDialog.Visible
-            || focus is OptionButton option && option.GetPopup().Visible)
+        if (
+            _keybindMenu.Visible
+            || _errorDialog.Visible
+            || focus is OptionButton option && option.GetPopup().Visible
+        )
         {
             return;
         }
@@ -124,8 +135,11 @@ public partial class App : Node
 
         if (
             _shortcuts.TryDispatch(@event)
-            || (@event is InputEventKey key && !_viewport.IsCameraLooking
-                && (_tools.TryHandleKeyInput(key, focus) || _tools.TryDispatchToolShortcut(key)))
+            || (
+                @event is InputEventKey key
+                && !_viewport.IsCameraLooking
+                && (_tools.TryHandleKeyInput(key, focus) || _tools.TryDispatchToolShortcut(key))
+            )
         )
         {
             GetViewport().SetInputAsHandled();
@@ -218,7 +232,11 @@ public partial class App : Node
         CurrentSession.Commands.Changed -= UpdateEditMenu;
         _documentSceneSynchronizer.Dispose();
         CurrentSession = new Session(document);
-        _documentSceneSynchronizer = new DocumentSceneSynchronizer(_world, document, _editorVisuals);
+        _documentSceneSynchronizer = new DocumentSceneSynchronizer(
+            _world,
+            document,
+            _editorVisuals
+        );
         CurrentSession.Selection.Changed += OnSelectionChanged;
         CurrentSession.Commands.Changed += UpdateEditMenu;
         CurrentDocumentPath = path;

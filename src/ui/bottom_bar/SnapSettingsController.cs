@@ -49,10 +49,7 @@ public partial class SnapSettingsController : HBoxContainer
 
     private void OnAngleSnapSelected(long id)
     {
-        GlobalSettings.AngleSnapDegrees = GetSelectedValue(
-            id,
-            GlobalSettings.AngleSnapPresets
-        );
+        GlobalSettings.AngleSnapDegrees = GetSelectedValue(id, GlobalSettings.AngleSnapPresets);
     }
 
     private void Refresh()

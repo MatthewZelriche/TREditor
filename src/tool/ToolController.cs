@@ -64,12 +64,11 @@ internal sealed class ToolController : IDisposable
         }
 
         ToolActivation before = CaptureActivation();
-        ToolActivation after = (_activeTool!.SupportedModes & mode) == mode
-            ? before
-            : new ToolActivation(typeof(TransformTool));
-        _session.Commands.Execute(
-            new SelectionChangedCommand(this, mode, before, after)
-        );
+        ToolActivation after =
+            (_activeTool!.SupportedModes & mode) == mode
+                ? before
+                : new ToolActivation(typeof(TransformTool));
+        _session.Commands.Execute(new SelectionChangedCommand(this, mode, before, after));
     }
 
     public bool TryHandleKeyInput(InputEventKey key, Control? focus) =>
@@ -98,7 +97,10 @@ internal sealed class ToolController : IDisposable
 
     internal void PrepareCommand(Command command, bool recordPreviewExit)
     {
-        if (ActivePreview is not { } preview || command.HandlesActivePreview(preview.PreviewSession))
+        if (
+            ActivePreview is not { } preview
+            || command.HandlesActivePreview(preview.PreviewSession)
+        )
         {
             return;
         }
@@ -225,7 +227,9 @@ internal sealed class ToolController : IDisposable
         }
         else if (!ReferenceEquals(_activeTool, tool))
         {
-            _session.Commands.Execute(new ChangeToolCommand(this, CaptureActivation(), (ToolBase)tool));
+            _session.Commands.Execute(
+                new ChangeToolCommand(this, CaptureActivation(), (ToolBase)tool)
+            );
         }
     }
 
@@ -241,7 +245,9 @@ internal sealed class ToolController : IDisposable
     }
 
     private ToolRegistry CreateRegistry(
-        Session session, DocumentSceneSynchronizer scene, EditorVisualService visuals,
+        Session session,
+        DocumentSceneSynchronizer scene,
+        EditorVisualService visuals,
         ToolPreferences preferences
     )
     {
@@ -253,9 +259,9 @@ internal sealed class ToolController : IDisposable
         registry.Register(() => new BevelTool(session, scene, visuals, this));
         registry.Register(() => new FillFaceTool(session));
         registry.Register(() => new FlipNormalsTool(session));
-        registry.Register(() => new TransformTool(
-            session.Document, session.Commands, session.Selection, scene, visuals
-        ));
+        registry.Register(() =>
+            new TransformTool(session.Document, session.Commands, session.Selection, scene, visuals)
+        );
         return registry;
     }
 }

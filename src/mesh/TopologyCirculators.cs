@@ -101,14 +101,13 @@ internal sealed unsafe partial class HalfEdgeMesh
             return vertexData->Outgoing;
         }
 
-        private static HalfEdgeID Next(
-            HalfEdgeMesh mesh,
-            HalfEdgeID halfEdge,
-            HalfEdgeID first
-        )
+        private static HalfEdgeID Next(HalfEdgeMesh mesh, HalfEdgeID halfEdge, HalfEdgeID first)
         {
             HalfEdge* halfEdgeData = mesh._halfEdges.Get(halfEdge);
-            Debug.Assert(halfEdgeData is not null, "Vertex circulator contains an invalid half-edge.");
+            Debug.Assert(
+                halfEdgeData is not null,
+                "Vertex circulator contains an invalid half-edge."
+            );
             Debug.Assert(halfEdgeData->Twin.IsValid, "Half-edge has no twin.");
 
             HalfEdge* twin = mesh._halfEdges.Get(halfEdgeData->Twin);
@@ -205,14 +204,13 @@ internal sealed unsafe partial class HalfEdgeMesh
             return faceData->Boundary;
         }
 
-        private static HalfEdgeID Next(
-            HalfEdgeMesh mesh,
-            HalfEdgeID halfEdge,
-            HalfEdgeID first
-        )
+        private static HalfEdgeID Next(HalfEdgeMesh mesh, HalfEdgeID halfEdge, HalfEdgeID first)
         {
             HalfEdge* halfEdgeData = mesh._halfEdges.Get(halfEdge);
-            Debug.Assert(halfEdgeData is not null, "Face circulator contains an invalid half-edge.");
+            Debug.Assert(
+                halfEdgeData is not null,
+                "Face circulator contains an invalid half-edge."
+            );
 
             HalfEdgeID nextHalfEdge = halfEdgeData->Next;
             HalfEdge* nextData = mesh._halfEdges.Get(nextHalfEdge);

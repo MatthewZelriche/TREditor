@@ -19,9 +19,10 @@ class TransformTool : ToolBase
     public TransformMode Mode { get; private set; } = TransformMode.Translate;
     internal override bool HasLiveEdit => _extrusion is not null || _activeBehavior.IsTransforming;
     private bool IsShiftDrag => _extrusion is not null || _activeBehavior.IsShiftDrag;
-    private TransformSpace CurrentSpace => _activeBehavior.SelectionMode == SelectionMode.Object
-        ? TransformSpace.World
-        : GlobalSettings.ComponentTransformSpace;
+    private TransformSpace CurrentSpace =>
+        _activeBehavior.SelectionMode == SelectionMode.Object
+            ? TransformSpace.World
+            : GlobalSettings.ComponentTransformSpace;
 
     public TransformTool(
         Document document,
@@ -137,10 +138,7 @@ class TransformTool : ToolBase
 
     internal override bool TryHandleAppKeyInput(InputEventKey key, Control? focus)
     {
-        if (
-            key is { Keycode: Key.Escape, Pressed: true, Echo: false }
-            && IsShiftDrag
-        )
+        if (key is { Keycode: Key.Escape, Pressed: true, Echo: false } && IsShiftDrag)
         {
             CancelTransform();
             RefreshVisuals();
@@ -194,11 +192,7 @@ class TransformTool : ToolBase
 
     public void SetMode(TransformMode mode)
     {
-        if (
-            HasLiveEdit
-            || Mode == mode
-            || !_activeBehavior.Supports(mode)
-        )
+        if (HasLiveEdit || Mode == mode || !_activeBehavior.Supports(mode))
         {
             return;
         }
@@ -305,8 +299,8 @@ class TransformTool : ToolBase
                 case ObjectTransformBehavior objects:
                     objects.BeginDuplicate(pivotTransform, scene);
                     return;
-                case ComponentTransformBehavior components when
-                    components.SelectionMode is SelectionMode.Edge or SelectionMode.Face:
+                case ComponentTransformBehavior components
+                    when components.SelectionMode is SelectionMode.Edge or SelectionMode.Face:
                     _extrusion = new ExtrusionPreview(
                         _document,
                         scene,

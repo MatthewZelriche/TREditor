@@ -21,10 +21,11 @@ public partial class MergeVerticesSettings : VBoxContainer
             PositionSelected?.Invoke((VertexMergePosition)position.GetItemId((int)index));
     }
 
-    internal static string PositionLabel(VertexMergePosition position) => position switch
-    {
-        VertexMergePosition.First => "First Selected",
-        VertexMergePosition.Last => "Last Selected",
-        _ => "Centroid",
-    };
+    internal static string PositionLabel(VertexMergePosition position) =>
+        position switch
+        {
+            VertexMergePosition.First => "First Selected",
+            VertexMergePosition.Last => "Last Selected",
+            _ => "Centroid",
+        };
 }

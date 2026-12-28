@@ -14,9 +14,5 @@ public readonly record struct PrimitiveToolOptions(
 )
 {
     public static PrimitiveToolOptions Default =>
-        new(
-            PrimitiveKind.Box,
-            new BoxDescription(Vector3.One),
-            new CylinderDescription(1, 2, 16)
-        );
+        new(PrimitiveKind.Box, new BoxDescription(Vector3.One), new CylinderDescription(1, 2, 16));
 }

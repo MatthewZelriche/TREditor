@@ -62,8 +62,12 @@ internal sealed unsafe partial class HalfEdgeMesh
             {
                 foreach (HalfEdgeID spoke in junction.Spokes)
                 {
-                    Vector3 leg = basis * (mesh.GetVertexPosition(mesh.GetDestination(spoke))
-                        - mesh.GetVertexPosition(vertex));
+                    Vector3 leg =
+                        basis
+                        * (
+                            mesh.GetVertexPosition(mesh.GetDestination(spoke))
+                            - mesh.GetVertexPosition(vertex)
+                        );
                     float length = leg.Length();
                     if (!(length > 0f) || !float.IsFinite(length))
                     {
@@ -77,8 +81,10 @@ internal sealed unsafe partial class HalfEdgeMesh
                         Vector3 direction = leg / length;
                         float setback = MathF.Max(
                             1f,
-                            MathF.Max(direction.Dot(basis * RailOffset(front.Start)),
-                                direction.Dot(basis * RailOffset(back.End)))
+                            MathF.Max(
+                                direction.Dot(basis * RailOffset(front.Start)),
+                                direction.Dot(basis * RailOffset(back.End))
+                            )
                         );
                         _stations.Add(spoke, setback / length);
                     }
@@ -133,13 +139,27 @@ internal sealed unsafe partial class HalfEdgeMesh
                     {
                         if (corner.Selected)
                         {
-                            cuts.Add(new(anchor, new MovingPoint(corner.Point,
-                                (after.Point - corner.Point) * (float)_stations[corner.Edge])));
+                            cuts.Add(
+                                new(
+                                    anchor,
+                                    new MovingPoint(
+                                        corner.Point,
+                                        (after.Point - corner.Point) * (float)_stations[corner.Edge]
+                                    )
+                                )
+                            );
                         }
                         if (before.Selected)
                         {
-                            cuts.Add(new(anchor, new MovingPoint(corner.Point,
-                                (before.Point - corner.Point) * (float)_stations[incoming])));
+                            cuts.Add(
+                                new(
+                                    anchor,
+                                    new MovingPoint(
+                                        corner.Point,
+                                        (before.Point - corner.Point) * (float)_stations[incoming]
+                                    )
+                                )
+                            );
                         }
                         if (corner.SupportChord)
                         {
@@ -153,7 +173,10 @@ internal sealed unsafe partial class HalfEdgeMesh
 
                     Vector2 toNext = after.Point - corner.Point;
                     Vector2 toPrevious = before.Point - corner.Point;
-                    MovingPoint outgoing = new(corner.Point, toNext * (float)_gapRates[corner.Edge]);
+                    MovingPoint outgoing = new(
+                        corner.Point,
+                        toNext * (float)_gapRates[corner.Edge]
+                    );
                     MovingPoint back = new(corner.Point, toPrevious * (float)_gapRates[incoming]);
                     if (GeometryMath.Cross(toNext.Normalized(), toPrevious.Normalized()) > 0.000001)
                     {
@@ -162,8 +185,13 @@ internal sealed unsafe partial class HalfEdgeMesh
                     else
                     {
                         // A chord across a reflex corner would leave the original face.
-                        if (!GeometryMath.TryMiterOffset(
-                            LeftNormal(toNext), LeftNormal(-toPrevious), out Vector2 offset))
+                        if (
+                            !GeometryMath.TryMiterOffset(
+                                LeftNormal(toNext),
+                                LeftNormal(-toPrevious),
+                                out Vector2 offset
+                            )
+                        )
                         {
                             return false;
                         }
@@ -186,7 +214,8 @@ internal sealed unsafe partial class HalfEdgeMesh
                     {
                         MovingSegment boundary = new(
                             new(face.Corners[edge].Point, Vector2.Zero),
-                            new(face.Next(edge).Point, Vector2.Zero));
+                            new(face.Next(edge).Point, Vector2.Zero)
+                        );
                         MeasureContact(cut, boundary, face.Extent);
                     }
                     for (int other = 0; other < index; other++)
@@ -264,7 +293,13 @@ internal sealed unsafe partial class HalfEdgeMesh
                 void CheckRoot(double root)
                 {
                     float width = (float)root;
-                    if (!(width > extent * 0.0000001f && width <= WidthBound && width < _firstCollision))
+                    if (
+                        !(
+                            width > extent * 0.0000001f
+                            && width <= WidthBound
+                            && width < _firstCollision
+                        )
+                    )
                     {
                         return;
                     }
@@ -279,8 +314,10 @@ internal sealed unsafe partial class HalfEdgeMesh
                             _firstCollision = width;
                         }
                     }
-                    else if ((p - start).Dot(delta) >= -tolerance * delta.Length()
-                        && (end - p).Dot(delta) >= -tolerance * delta.Length())
+                    else if (
+                        (p - start).Dot(delta) >= -tolerance * delta.Length()
+                        && (end - p).Dot(delta) >= -tolerance * delta.Length()
+                    )
                     {
                         _firstCollision = width;
                     }
@@ -342,9 +379,14 @@ internal sealed unsafe partial class HalfEdgeMesh
                 {
                     var cut = cuts[index].At(width);
                     Vector2 original = cuts[index].End.Origin - cuts[index].Start.Origin;
-                    if ((original != Vector2.Zero && (cut.End - cut.Start).Dot(original.Normalized()) <= tolerance)
+                    if (
+                        (
+                            original != Vector2.Zero
+                            && (cut.End - cut.Start).Dot(original.Normalized()) <= tolerance
+                        )
                         || cut.Start.DistanceTo(cut.End) <= tolerance
-                        || !face.ContainsPoint(cut.Start.Lerp(cut.End, 0.5f)))
+                        || !face.ContainsPoint(cut.Start.Lerp(cut.End, 0.5f))
+                    )
                     {
                         return false;
                     }
@@ -353,11 +395,18 @@ internal sealed unsafe partial class HalfEdgeMesh
                         var boundary = (face.Corners[edge].Point, face.Next(edge).Point);
                         // A cut may end on the original boundary, but cannot pass through it.
                         int startSide = GeometryMath.SideOfLine(cut, boundary.Item1, tolerance);
-                        if (startSide * GeometryMath.SideOfLine(cut, boundary.Item2, tolerance) < 0
-                            && GeometryMath.SideOfLine(boundary, cut.Start, tolerance)
-                                * GeometryMath.SideOfLine(boundary, cut.End, tolerance) < 0
+                        if (
+                            startSide * GeometryMath.SideOfLine(cut, boundary.Item2, tolerance) < 0
+                                && GeometryMath.SideOfLine(boundary, cut.Start, tolerance)
+                                    * GeometryMath.SideOfLine(boundary, cut.End, tolerance)
+                                    < 0
                             || startSide == 0
-                                && GeometryMath.ProjectsInsideSegment(cut, boundary.Item1, tolerance))
+                                && GeometryMath.ProjectsInsideSegment(
+                                    cut,
+                                    boundary.Item1,
+                                    tolerance
+                                )
+                        )
                         {
                             return false;
                         }

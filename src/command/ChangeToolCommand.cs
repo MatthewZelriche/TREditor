@@ -2,8 +2,7 @@ internal sealed class ChangeToolCommand(
     ToolController tools,
     ToolActivation before,
     ToolBase nextTool
-)
-    : Command
+) : Command
 {
     private ToolActivation _after = new(nextTool.GetType());
 
