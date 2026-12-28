@@ -9,7 +9,8 @@ public partial class TitleBar : PanelContainer
     {
         GetNode<Control>("Contents").MouseFilter = MouseFilterEnum.Ignore;
         GetNode<Control>("Contents/LeftSpacer").MouseFilter = MouseFilterEnum.Ignore;
-        GetNode<Control>("Contents/Title").MouseFilter = MouseFilterEnum.Ignore;
+        Label title = GetNode<Label>("Contents/Title");
+        title.MouseFilter = MouseFilterEnum.Ignore;
         GetNode<Control>("Contents/RightSpacer").MouseFilter = MouseFilterEnum.Ignore;
         GuiInput += OnGuiInput;
 
@@ -19,6 +20,10 @@ public partial class TitleBar : PanelContainer
         GetNode<Button>("Contents/Buttons/Close").Pressed += OnClosePressed;
 
         _window = GetWindow();
+        if (_window != GetTree().Root)
+        {
+            title.Text = _window.Title;
+        }
         _window.SizeChanged += UpdateMaximizeButton;
         UpdateMaximizeButton();
     }
@@ -98,7 +103,14 @@ public partial class TitleBar : PanelContainer
 
     private void OnClosePressed()
     {
-        GetTree().Quit();
+        if (_window == GetTree().Root)
+        {
+            GetTree().Quit();
+        }
+        else
+        {
+            _window?.EmitSignal(Window.SignalName.CloseRequested);
+        }
     }
 
     private static bool IsFullScreenMode(Window.ModeEnum currentMode)

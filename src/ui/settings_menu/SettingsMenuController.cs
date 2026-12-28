@@ -10,6 +10,7 @@ public partial class SettingsMenuController : PopupMenu
     }
 
     public event Action? KeybindingsRequested;
+    public event Action? PreferencesRequested;
 
     public override void _Ready()
     {
@@ -22,6 +23,9 @@ public partial class SettingsMenuController : PopupMenu
         {
             case SettingsMenuItem.Keybindings:
                 KeybindingsRequested?.Invoke();
+                break;
+            case SettingsMenuItem.Preferences:
+                PreferencesRequested?.Invoke();
                 break;
         }
     }

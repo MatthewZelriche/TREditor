@@ -1,0 +1,132 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://d23bvsqipp2t6" path="res://src/ui/settings_menu/PreferencesWindow.cs" id="1_script"]
+[ext_resource type="PackedScene" uid="uid://bh6ijx2xa5pf4" path="res://scenes/TitleBar.tscn" id="2_title_bar"]
+[ext_resource type="PackedScene" uid="uid://b7kqm4wndrs0e" path="res://scenes/WindowResizeBorder.tscn" id="3_resize_frame"]
+
+[node name="PreferencesWindow" type="Window"]
+title = "Settings"
+size = Vector2i(780, 560)
+min_size = Vector2i(540, 340)
+visible = false
+borderless = true
+force_native = true
+script = ExtResource("1_script")
+
+[node name="Background" type="Panel" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Layout" type="VBoxContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 0
+
+[node name="TitleBar" parent="Layout" instance=ExtResource("2_title_bar")]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+
+[node name="Minimize" parent="Layout/TitleBar/Contents/Buttons" index="0"]
+visible = false
+
+[node name="Maximize" parent="Layout/TitleBar/Contents/Buttons" index="1"]
+visible = false
+
+[node name="Body" type="MarginContainer" parent="Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="Columns" type="HBoxContainer" parent="Layout/Body"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Sections" type="ItemList" parent="Layout/Body/Columns"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(170, 0)
+layout_mode = 2
+item_count = 1
+item_0/text = "Game Configuration"
+
+[node name="Settings" type="PanelContainer" parent="Layout/Body/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Inset" type="MarginContainer" parent="Layout/Body/Columns/Settings"]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 18
+
+[node name="Scroll" type="ScrollContainer" parent="Layout/Body/Columns/Settings/Inset"]
+layout_mode = 2
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="GameConfiguration" type="VBoxContainer" parent="Layout/Body/Columns/Settings/Inset/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="DirectoryLabel" type="Label" parent="Layout/Body/Columns/Settings/Inset/Scroll/GameConfiguration"]
+layout_mode = 2
+text = "Texture folder"
+
+[node name="DirectoryRow" type="HBoxContainer" parent="Layout/Body/Columns/Settings/Inset/Scroll/GameConfiguration"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TextureDirectory" type="LineEdit" parent="Layout/Body/Columns/Settings/Inset/Scroll/GameConfiguration/DirectoryRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+accessibility_name = "Texture folder"
+
+[node name="Browse" type="Button" parent="Layout/Body/Columns/Settings/Inset/Scroll/GameConfiguration/DirectoryRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Browse…"
+accessibility_name = "Browse for texture folder"
+
+[node name="Status" type="Label" parent="Layout/Body/Columns/Settings/Inset/Scroll/GameConfiguration"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Footer" type="MarginContainer" parent="Layout"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="Save" type="Button" parent="Layout/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 8
+disabled = true
+text = "Save"
+
+[node name="WindowResizeFrame" parent="." instance=ExtResource("3_resize_frame")]
+
+[node name="DirectoryPicker" type="FileDialog" parent="."]
+title = "Select Texture Folder"
+mode_overrides_title = false
+size = Vector2i(600, 420)
+transient = true
+exclusive = true
+file_mode = 2
+access = 2
+use_native_dialog = true
+
+[editable path="Layout/TitleBar"]

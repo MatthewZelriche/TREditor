@@ -13,6 +13,7 @@ public partial class App : Node
     private SettingsMenuController _settingsMenuController = null!;
     private SidePanelController _sidePanelController = null!;
     private KeybindMenu _keybindMenu = null!;
+    private PreferencesWindow _preferencesWindow = null!;
     private AcceptDialog _errorDialog = null!;
     private OptionButton _transformSpaceSelector = null!;
     public SelectionMode CurrentSelectionMode => CurrentSession.Selection.Mode;
@@ -31,6 +32,8 @@ public partial class App : Node
     private EditorVisualService _editorVisuals = null!;
     private MainViewportArea _viewport = null!;
     internal ToolPreferences ToolPreferences { get; set; } = null!;
+    internal GameConfigurationPreferences GameConfigurationPreferences { get; set; } = null!;
+    internal TextureCatalog TextureCatalog { get; } = new();
 
     public override void _Ready()
     {
@@ -41,15 +44,22 @@ public partial class App : Node
         );
         _sidePanelController = GetNode<SidePanelController>("UI/MainArea/Viewport/SidePanel");
         _keybindMenu = GetNode<KeybindMenu>("KeybindMenu");
+        _preferencesWindow = GetNode<PreferencesWindow>("PreferencesWindow");
         _errorDialog = GetNode<AcceptDialog>("ErrorDialog");
         _viewport = GetNode<MainViewportArea>("UI/MainArea/Viewport/Container");
         ToolPreferences ??= new ToolPreferences("user://tool-options.cfg");
+        GameConfigurationPreferences ??= new GameConfigurationPreferences("user://preferences.cfg");
+        GameConfigurationPreferences.Changed += RefreshTextureCatalog;
+        _preferencesWindow.Preferences = GameConfigurationPreferences;
+        _preferencesWindow.TextureCatalog = TextureCatalog;
+        RefreshTextureCatalog();
         _fileMenuController.NewRequested += NewDocument;
         _fileMenuController.OpenRequested += TryLoadDocument;
         _fileMenuController.CanSave = () => !_tools.HasActivePreview;
         _fileMenuController.SaveRequested += TrySaveDocument;
         _fileMenuController.QuitRequested += OnQuitRequested;
         _settingsMenuController.KeybindingsRequested += () => _keybindMenu.PopupCentered();
+        _settingsMenuController.PreferencesRequested += _preferencesWindow.Open;
 
         _keybindMenu.CurrentBindings.Changed += () =>
             _editMenuController.RefreshShortcuts(_keybindMenu.CurrentBindings);
@@ -75,6 +85,7 @@ public partial class App : Node
 
     public override void _ExitTree()
     {
+        GameConfigurationPreferences.Changed -= RefreshTextureCatalog;
         GlobalSettings.ComponentTransformSpaceChanged -= OnComponentTransformSpaceChanged;
         CurrentSession.Selection.Changed -= OnSelectionChanged;
         CurrentSession.Commands.Changed -= UpdateEditMenu;
@@ -82,6 +93,9 @@ public partial class App : Node
         _documentSceneSynchronizer?.Dispose();
         _editorVisuals?.Dispose();
     }
+
+    private void RefreshTextureCatalog() =>
+        TextureCatalog.Rescan(GameConfigurationPreferences.Current.TextureDirectory);
 
     private void RegisterShortcutBehavior()
     {
