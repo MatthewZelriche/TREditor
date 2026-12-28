@@ -318,7 +318,7 @@ public sealed partial class TransformToolTest
         float? previousSnap = GlobalSettings.GridSnapSize;
         GlobalSettings.ComponentTransformSpace = TransformSpace.World;
         GlobalSettings.GridSnapSize = 0.25f;
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
         using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateCylinder(new(1f, 2f, 8));
         try
@@ -432,7 +432,7 @@ public sealed partial class TransformToolTest
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         float? previousSnap = GlobalSettings.GridSnapSize;
         GlobalSettings.GridSnapSize = 0.25f;
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
         using HalfEdgeMesh first = PrimitiveMeshFactory.CreateBox(new(Vector3.One));
         using HalfEdgeMesh second = PrimitiveMeshFactory.CreateBox(new(new Vector3(2f, 1f, 1f)));
@@ -589,7 +589,7 @@ public sealed partial class TransformToolTest
             ? TransformSpace.Local
             : TransformSpace.World;
         GlobalSettings.GridSnapSize = 0.25f;
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
         using HalfEdgeMesh mesh = new();
         try
@@ -719,7 +719,7 @@ public sealed partial class TransformToolTest
             ? TransformSpace.Local
             : TransformSpace.World;
         GlobalSettings.GridSnapSize = 0.25f;
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
         using HalfEdgeMesh mesh = new();
         try
@@ -828,7 +828,7 @@ public sealed partial class TransformToolTest
         float? previousSnap = GlobalSettings.GridSnapSize;
         GlobalSettings.ComponentTransformSpace = TransformSpace.Local;
         GlobalSettings.GridSnapSize = 0.25f;
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
         using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new(Vector3.One * 2f));
         try
@@ -915,7 +915,7 @@ public sealed partial class TransformToolTest
         float? previousSnap = GlobalSettings.GridSnapSize;
         GlobalSettings.ComponentTransformSpace = TransformSpace.World;
         GlobalSettings.GridSnapSize = 0.25f;
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
         using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new(new Vector3(4, 2, 2)));
         try

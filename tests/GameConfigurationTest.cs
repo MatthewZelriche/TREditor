@@ -91,7 +91,7 @@ public sealed class GameConfigurationTest
     public async Task PreferencesWindowAppliesAndReloadsTheChosenFolder()
     {
         DirectoryInfo temp = Directory.CreateTempSubdirectory("treditor_preferences_window_");
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         try
         {
             string configPath = Path.Combine(temp.FullName, "preferences.cfg");

@@ -149,7 +149,7 @@ public sealed partial class PrimitiveToolTest
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly SceneTree _tree = (SceneTree)Engine.GetMainLoop();
-        public App App { get; } = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        public App App { get; } = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         public AppViewport Viewport { get; }
         public SidePanelController SidePanel { get; }
         public bool HasMeshGhost => App.GetNode<Node3D>("%World").HasNode("MeshGhost");

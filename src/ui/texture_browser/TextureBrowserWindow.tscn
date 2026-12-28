@@ -1,8 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://src/ui/texture_browser/TextureBrowserWindow.cs" id="1_script"]
-[ext_resource type="PackedScene" uid="uid://bh6ijx2xa5pf4" path="res://scenes/TitleBar.tscn" id="2_title_bar"]
-[ext_resource type="PackedScene" uid="uid://b7kqm4wndrs0e" path="res://scenes/WindowResizeBorder.tscn" id="3_resize_frame"]
+[ext_resource type="PackedScene" uid="uid://bh6ijx2xa5pf4" path="res://src/ui/window/TitleBar.tscn" id="2_title_bar"]
+[ext_resource type="PackedScene" uid="uid://b7kqm4wndrs0e" path="res://src/ui/window/WindowResizeBorder.tscn" id="3_resize_frame"]
 
 [node name="TextureBrowserWindow" type="Window"]
 title = "Texture Browser"

@@ -47,7 +47,7 @@ public sealed class FlipNormalsTest
     public async Task SidebarFlipsMultipleSelectedObjectsInOneUndoStep()
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
         using HalfEdgeMesh first = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
         using HalfEdgeMesh second = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));

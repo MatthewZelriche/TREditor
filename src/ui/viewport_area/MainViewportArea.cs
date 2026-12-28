@@ -82,7 +82,7 @@ public partial class MainViewportArea : TilingPaneContainer<AppViewport>
 
     private static AppViewport CreateViewport()
     {
-        PackedScene scene = GD.Load<PackedScene>("res://scenes/Viewport.tscn");
+        PackedScene scene = GD.Load<PackedScene>("res://src/ui/viewport_area/Viewport.tscn");
         return scene.Instantiate<AppViewport>();
     }
 

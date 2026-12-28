@@ -100,7 +100,7 @@ public sealed class SelectionStateTest
     public async Task ChangingModeClearsSelectionAndIsUndoable()
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
         using HalfEdgeMesh mesh = PrimitiveMeshFactory.CreateBox(new(Vector3.One));
         try

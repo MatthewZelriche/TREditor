@@ -202,7 +202,7 @@ public sealed class InteractivePreviewToolTest
         );
         private readonly VertexID _vertex;
 
-        public App App { get; } = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        public App App { get; } = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         public TestPreview Preview { get; private set; } = null!;
         public EditorVisualService Visuals => GetField<EditorVisualService>(App, "_editorVisuals");
         public DocumentSceneSynchronizer Scene =>

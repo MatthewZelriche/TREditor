@@ -579,7 +579,7 @@ public sealed class BevelTest
     public async Task ApplyAndHistoryUseOneBevelAcrossMeshes(bool junctions)
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
         using HalfEdgeMesh first = CreateBox();
         using HalfEdgeMesh second = CreateBox();
@@ -815,7 +815,7 @@ public sealed class BevelTest
     public async Task SharedHistoryLimitRetainsAReplayableTailAcrossBevelVisits()
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
         using HalfEdgeMesh mesh = CreateBox();
         byte[] original = mesh.Serialize();
@@ -933,7 +933,7 @@ public sealed class BevelTest
     public async Task FailureOnLaterMeshRollsBackEveryPreviewTarget()
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
         using HalfEdgeMesh first = CreateBox();
         using HalfEdgeMesh second = CreateBox();
@@ -1021,7 +1021,7 @@ public sealed class BevelTest
     public async Task BevelLocksSelectionAndRestoresTheVisitThroughToolHistory()
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         tree.Root.AddChild(app);
         using HalfEdgeMesh mesh = CreateBox();
         byte[] original = mesh.Serialize();

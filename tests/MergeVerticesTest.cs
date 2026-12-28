@@ -104,7 +104,7 @@ public sealed class MergeVerticesTest
     public async Task SidebarMergeRestoresOrderedSelectionAndComposesWithTranslationUndo()
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         string optionsPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         app.ToolPreferences = new ToolPreferences(optionsPath);
         tree.Root.AddChild(app);

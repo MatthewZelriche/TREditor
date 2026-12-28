@@ -5,7 +5,8 @@ using TREditor.Mesh;
 
 class DocumentRenderer : IDisposable
 {
-    private const string DefaultSurfaceShaderPath = "res://src/services/DefaultSurface.gdshader";
+    private const string DefaultSurfaceShaderPath =
+        "res://src/services/viewport/DefaultSurface.gdshader";
 
     private readonly Node3D _renderRoot;
     private readonly MaterialTable _materials;

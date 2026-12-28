@@ -82,7 +82,7 @@ class EditorVisualService : IDisposable
     private readonly record struct ComponentHighlightEntry(int Index, bool Active);
 
     private const string ComponentHighlightShaderPath =
-        "res://src/services/editor_visuals/ComponentHighlight.gdshader";
+        "res://src/services/viewport/editor_visuals/ComponentHighlight.gdshader";
     private const float ComponentHighlightCullMargin = 1_000f;
 
     private static readonly Color MutedComponentColor = new(0.20f, 0.55f, 1.00f, 0.75f);

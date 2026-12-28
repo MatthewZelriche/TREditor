@@ -25,7 +25,7 @@ public sealed class TextureToolTest
     {
         DirectoryInfo temp = Directory.CreateTempSubdirectory("treditor_texture_browser_");
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         try
         {
             const int unreadableItem = 0;
@@ -226,7 +226,7 @@ public sealed class TextureToolTest
     {
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
         DirectoryInfo temp = Directory.CreateTempSubdirectory("treditor_texture_selection_");
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         app.GameConfigurationPreferences = new GameConfigurationPreferences(
             Path.Combine(temp.FullName, "preferences.cfg")
         );
@@ -305,7 +305,7 @@ public sealed class TextureToolTest
     {
         DirectoryInfo temp = Directory.CreateTempSubdirectory("treditor_texture_paint_");
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
-        App app = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        App app = GD.Load<PackedScene>("res://src/Root.tscn").Instantiate<App>();
         using HalfEdgeMesh mesh = new();
         VertexID a = mesh.AddVertex(new Vector3(0, 0, 0));
         VertexID b = mesh.AddVertex(new Vector3(1, 0, 0));
