@@ -51,6 +51,57 @@ public sealed partial class PrimitiveToolTest
             .IsTrue();
     }
 
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task CommitSelectsOnlyThePrimitiveAndUndoRestoresThePreviewAndSelection()
+    {
+        GlobalSettings.GridSnapSize = null;
+        using HalfEdgeMesh original = PrimitiveMeshFactory.CreateBox(new BoxDescription(Vector3.One));
+        await using Fixture fixture = new();
+        Session session = fixture.App.CurrentSession;
+        Guid originalId = session.Document.AddMesh(
+            original, new Transform3D(Basis.Identity, new Vector3(10f, 0f, 0f))
+        );
+        session.Selection.Apply(new SelectionState.Snapshot(SelectionMode.Object, [new(originalId)]));
+        SelectionState.Snapshot previousSelection = session.Selection.Capture();
+        await fixture.WaitForPhysics();
+        fixture.EnterPreview();
+        Ray heightRay = fixture.PlaceBase(Vector3.Zero, new Vector3(1f, 0f, 1f), 1f);
+        using InputEventMouseMotion motion = new();
+        fixture.Viewport.BroadcastInput(new ViewportInputEvent(heightRay, motion));
+
+        AssertThat(session.Document.MeshCount).IsEqual(1);
+        AssertThat(previousSelection.Matches(session.Selection)).IsTrue();
+        AssertThat(fixture.HasMeshGhost).IsTrue();
+        using InputEventKey enter = new() { Keycode = Key.Enter, Pressed = true };
+        fixture.App._Input(enter);
+
+        AssertThat(session.Document.MeshCount).IsEqual(2);
+        Guid primitiveId = session.Document.GetMeshes().Single(entry => entry.Key != originalId).Key;
+        AssertThat(session.Selection.Mode).IsEqual(SelectionMode.Object);
+        AssertThat(session.Selection.MeshSelections.Single().MeshId).IsEqual(primitiveId);
+        AssertThat(fixture.SidePanel.CurrentToolSettings).IsNull();
+        AssertThat(fixture.HasMeshGhost).IsFalse();
+
+        AssertThat(session.Commands.Undo()).IsTrue();
+        AssertThat(session.Document.MeshCount).IsEqual(1);
+        AssertThat(previousSelection.Matches(session.Selection)).IsTrue();
+        AssertThat(fixture.SidePanel.CurrentToolSettings is PrimitiveToolSettings).IsTrue();
+        AssertThat(fixture.HasMeshGhost).IsTrue();
+
+        AssertThat(session.Commands.Redo()).IsTrue();
+        AssertThat(session.Document.MeshCount).IsEqual(2);
+        AssertThat(session.Selection.MeshSelections.Single().MeshId).IsEqual(primitiveId);
+
+        AssertThat(session.Commands.Undo()).IsTrue();
+        using InputEventKey escape = new() { Keycode = Key.Escape, Pressed = true };
+        fixture.App._Input(escape);
+        AssertThat(fixture.SidePanel.CurrentToolSettings).IsNull();
+        AssertThat(fixture.HasMeshGhost).IsFalse();
+        AssertThat(session.Document.MeshCount).IsEqual(1);
+        AssertThat(previousSelection.Matches(session.Selection)).IsTrue();
+    }
+
     private static async Task<DocumentMesh> CreateBox(
         float? gridSnap,
         Vector3 baseAnchor,
@@ -59,44 +110,13 @@ public sealed partial class PrimitiveToolTest
     )
     {
         GlobalSettings.GridSnapSize = gridSnap;
-        SceneTree tree = (SceneTree)Engine.GetMainLoop();
-        Document document = new();
-        CommandStack commands = new();
-        Node3D root = new();
-        TestMainViewportArea viewportArea = new();
-        tree.Root.AddChild(root);
-        tree.Root.AddChild(viewportArea);
-        PickingService picking = new(root);
-        EditorVisualService visuals = new(root, viewportArea);
-        TestPrimitiveTool tool = new(document, commands, picking, visuals);
+        await using Fixture fixture = new();
+        await fixture.WaitForPhysics();
+        fixture.EnterPreview();
+        fixture.Click(fixture.PlaceBase(baseAnchor, baseEnd, height));
 
-        try
-        {
-            await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
-            Click(tool, new Ray(baseAnchor + Vector3.Up * 10f, Vector3.Down));
-
-            Vector3 baseDirection = new Vector3(0.2f, -1f, 0f).Normalized();
-            Click(tool, new Ray(baseEnd - baseDirection * 10f, baseDirection));
-
-            float heightPlaneX = gridSnap is { } snap
-                ? Mathf.Snapped(baseEnd.X, snap)
-                : baseEnd.X;
-            Click(
-                tool,
-                new Ray(new Vector3(heightPlaneX + 5f, height, baseEnd.Z), Vector3.Left)
-            );
-
-            AssertThat(document.MeshCount).IsEqual(1);
-            return document.GetMeshes().Single().Value;
-        }
-        finally
-        {
-            visuals.Dispose();
-            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-            picking.Dispose();
-            viewportArea.Free();
-            root.Free();
-        }
+        AssertThat(fixture.App.CurrentDocument.MeshCount).IsEqual(1);
+        return fixture.App.CurrentDocument.GetMeshes().Single().Value;
     }
 
     private static Vector3 GetDimensions(HalfEdgeMesh mesh)
@@ -113,34 +133,54 @@ public sealed partial class PrimitiveToolTest
         return maximum - minimum;
     }
 
-    private static void Click(TestPrimitiveTool tool, Ray ray)
+    private sealed class Fixture : IAsyncDisposable
     {
-        using InputEventMouseButton click = new()
-        {
-            ButtonIndex = MouseButton.Left,
-            Pressed = true,
-        };
-        tool.ReceiveInput(new ViewportInputEvent(ray, click));
-    }
+        private readonly SceneTree _tree = (SceneTree)Engine.GetMainLoop();
+        public App App { get; } = GD.Load<PackedScene>("res://scenes/Root.tscn").Instantiate<App>();
+        public AppViewport Viewport { get; }
+        public SidePanelController SidePanel { get; }
+        public bool HasMeshGhost => App.GetNode<Node3D>("%World").HasNode("MeshGhost");
 
-    private sealed class TestPrimitiveTool : PrimitiveTool
-    {
-        public TestPrimitiveTool(
-            Document document,
-            CommandStack commands,
-            PickingService picking,
-            EditorVisualService editorVisuals
-        )
-            : base(document, commands, picking, editorVisuals) { }
-
-        public void ReceiveInput(ViewportInputEvent @event)
+        public Fixture()
         {
-            base.OnViewportInputReceived(@event);
+            _tree.Root.AddChild(App);
+            MainViewportArea area = App.GetNode<MainViewportArea>("UI/MainArea/Viewport/Container");
+            Viewport = (AppViewport)area.Viewports.Single().GetParent();
+            SidePanel = App.GetNode<SidePanelController>("UI/MainArea/Viewport/SidePanel");
         }
-    }
 
-    private sealed partial class TestMainViewportArea : MainViewportArea
-    {
-        public override void _Ready() { }
+        public async Task WaitForPhysics() =>
+            await _tree.ToSignal(_tree, SceneTree.SignalName.PhysicsFrame);
+
+        public void EnterPreview()
+        {
+            SidePanel.GetNode<Button>(
+                "MarginContainer/MainArea/ToolListScroll/ToolList/ToolButtons/PrimitiveTool/Actions/Run"
+            ).EmitSignal(Button.SignalName.Pressed);
+        }
+
+        public Ray PlaceBase(Vector3 anchor, Vector3 end, float height)
+        {
+            Click(new Ray(anchor + Vector3.Up * 10f, Vector3.Down));
+            Vector3 direction = new Vector3(0.2f, -1f, 0f).Normalized();
+            Click(new Ray(end - direction * 10f, direction));
+
+            float heightPlaneX = GlobalSettings.GridSnapSize is { } snap
+                ? Mathf.Snapped(end.X, snap)
+                : end.X;
+            return new Ray(new Vector3(heightPlaneX + 5f, height, end.Z), Vector3.Left);
+        }
+
+        public void Click(Ray ray)
+        {
+            using InputEventMouseButton click = new() { ButtonIndex = MouseButton.Left, Pressed = true };
+            Viewport.BroadcastInput(new ViewportInputEvent(ray, click));
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            App.Free();
+            await _tree.ToSignal(_tree, SceneTree.SignalName.ProcessFrame);
+        }
     }
 }

@@ -32,7 +32,10 @@ internal abstract class ApplyInteractivePreviewCommand(
     protected abstract void CommitPreviewGeometry();
     protected abstract void RevertAppliedGeometry();
     protected abstract void ReplayAppliedGeometry();
-    protected abstract void PublishCommittedGeometry();
+
+    protected virtual void PublishCommittedGeometry() { }
+
+    protected void RestoreOriginalSelection() => tools.Selection.Apply(_originalSelection);
 
     private void FinishApply()
     {

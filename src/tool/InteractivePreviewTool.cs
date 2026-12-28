@@ -21,6 +21,7 @@ internal abstract class InteractivePreviewTool(Session session, EditorVisualServ
     internal sealed override bool HasLiveEdit => true;
 
     protected Session Session { get; } = session;
+    protected EditorVisualService Visuals { get; } = visuals;
     protected internal InteractivePreviewSession PreviewSession => _previewSession!;
 
     internal void OpenSession(InteractivePreviewSession? previous) =>
@@ -51,24 +52,17 @@ internal abstract class InteractivePreviewTool(Session session, EditorVisualServ
 
     internal virtual bool TryRedoPreview() => false;
 
-    protected sealed override void OnActivate()
-    {
-        OnPreviewActivated();
-        if (Session.Selection.Mode == SelectionMode.Vertex)
-        {
-            visuals.ShowMeshVertices(Session.Document);
-        }
-    }
+    protected sealed override void OnActivate() => OnPreviewActivated();
 
     protected virtual void OnPreviewActivated() { }
 
     protected sealed override void OnDeactivate()
     {
         RollbackPreview();
-        visuals.ClearComponentHighlights();
+        Visuals.ClearComponentHighlights();
     }
 
-    protected sealed override void OnViewportInputReceived(ViewportInputEvent @event) { }
+    protected override void OnViewportInputReceived(ViewportInputEvent @event) { }
 
     internal sealed override bool TryHandleAppKeyInput(InputEventKey key, Control? focus)
     {

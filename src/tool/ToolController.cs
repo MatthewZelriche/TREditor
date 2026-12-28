@@ -247,7 +247,7 @@ internal sealed class ToolController : IDisposable
     {
         PickingService picking = scene.Picking;
         ToolRegistry registry = new();
-        registry.Register(() => new PrimitiveTool(session.Document, session.Commands, picking, visuals));
+        registry.Register(() => new PrimitiveTool(session, picking, visuals, this));
         registry.Register(() => new MergeVerticesTool(session, preferences));
         registry.Register(() => new DissolveVerticesTool(session));
         registry.Register(() => new BevelTool(session, scene, visuals, this));
