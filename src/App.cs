@@ -35,6 +35,7 @@ public partial class App : Node
     internal ToolPreferences ToolPreferences { get; set; } = null!;
     internal GameConfigurationPreferences GameConfigurationPreferences { get; set; } = null!;
     internal TextureCatalog TextureCatalog { get; } = new();
+    private string _scannedTextureDirectory = string.Empty;
 
     public override void _Ready()
     {
@@ -51,7 +52,7 @@ public partial class App : Node
         _viewport = GetNode<MainViewportArea>("UI/MainArea/Viewport/Container");
         ToolPreferences ??= new ToolPreferences("user://tool-options.cfg");
         GameConfigurationPreferences ??= new GameConfigurationPreferences("user://preferences.cfg");
-        GameConfigurationPreferences.Changed += RefreshTextureCatalog;
+        GameConfigurationPreferences.Changed += OnGameConfigurationChanged;
         _preferencesWindow.Preferences = GameConfigurationPreferences;
         _preferencesWindow.TextureCatalog = TextureCatalog;
         _textureBrowser.Initialize(TextureCatalog, RefreshTextureCatalog, _preferencesWindow.Open);
@@ -60,6 +61,7 @@ public partial class App : Node
         _fileMenuController.OpenRequested += TryLoadDocument;
         _fileMenuController.CanSave = () => !_tools.HasActivePreview;
         _fileMenuController.SaveRequested += TrySaveDocument;
+        _fileMenuController.ExportRequested += TryExportDocument;
         _fileMenuController.QuitRequested += OnQuitRequested;
         _settingsMenuController.KeybindingsRequested += () => _keybindMenu.PopupCentered();
         _settingsMenuController.PreferencesRequested += _preferencesWindow.Open;
@@ -85,11 +87,12 @@ public partial class App : Node
         InitializeSelectionModeButtons();
         RegisterShortcutBehavior();
         _tools = CreateToolController();
+        RefreshExportMenu();
     }
 
     public override void _ExitTree()
     {
-        GameConfigurationPreferences.Changed -= RefreshTextureCatalog;
+        GameConfigurationPreferences.Changed -= OnGameConfigurationChanged;
         GlobalSettings.ComponentTransformSpaceChanged -= OnComponentTransformSpaceChanged;
         CurrentSession.Selection.Changed -= OnSelectionChanged;
         CurrentSession.Commands.Changed -= UpdateEditMenu;
@@ -98,8 +101,27 @@ public partial class App : Node
         _editorVisuals?.Dispose();
     }
 
-    private void RefreshTextureCatalog() =>
-        TextureCatalog.Rescan(GameConfigurationPreferences.Current.TextureDirectory);
+    private void RefreshTextureCatalog()
+    {
+        _scannedTextureDirectory = GameConfigurationPreferences.Current.TextureDirectory;
+        TextureCatalog.Rescan(_scannedTextureDirectory);
+    }
+
+    private void OnGameConfigurationChanged()
+    {
+        if (_scannedTextureDirectory != GameConfigurationPreferences.Current.TextureDirectory)
+        {
+            RefreshTextureCatalog();
+        }
+        RefreshExportMenu();
+    }
+
+    private void RefreshExportMenu() =>
+        _fileMenuController.SetExportPlugin(
+            _tools.HasActivePreview
+                ? null
+                : ExportPluginRegistry.Find(GameConfigurationPreferences.Current.ExportPluginId)
+        );
 
     private void RegisterShortcutBehavior()
     {
@@ -232,6 +254,7 @@ public partial class App : Node
         {
             GetSelectionModeButton(mode).Disabled = _tools.HasActivePreview;
         }
+        RefreshExportMenu();
     }
 
     // Starts a new, empty document.
@@ -306,6 +329,26 @@ public partial class App : Node
         catch (Exception exception) when (IsDocumentError(exception))
         {
             ShowError("File Error", "Could not save the document.", exception);
+        }
+    }
+
+    private void TryExportDocument(IExportPlugin plugin, string path)
+    {
+        try
+        {
+            string[] missingTextures = plugin.Export(CurrentDocument, TextureCatalog, path);
+            if (missingTextures.Length > 0)
+            {
+                _errorDialog.Title = "Map Exported";
+                _errorDialog.DialogText =
+                    $"The following textures were unavailable and exported in gray:\n\n{string.Join('\n', missingTextures)}";
+                _errorDialog.PopupCentered();
+            }
+        }
+        catch (Exception exception)
+            when (IsDocumentError(exception) || exception is UnauthorizedAccessException)
+        {
+            ShowError("File Error", "Could not export the map.", exception);
         }
     }
 

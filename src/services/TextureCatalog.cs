@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using Godot;
 
 internal enum TextureCatalogStatus
 {
@@ -28,6 +29,21 @@ internal sealed class TextureCatalog
         ReadOnlyDictionary<string, TextureCatalogEntry>.Empty;
     public TextureCatalogStatus Status { get; private set; }
     public event Action? Rescanned;
+
+    public bool TryLoadBaseColor(string key, Image image)
+    {
+        if (
+            !Entries.TryGetValue(key, out TextureCatalogEntry? entry)
+            || image.Load(entry.BaseColorPath) != Error.Ok
+            || image.IsEmpty()
+        )
+        {
+            return false;
+        }
+
+        image.GenerateMipmaps();
+        return true;
+    }
 
     public void Rescan(string root)
     {

@@ -53,7 +53,7 @@ class DocumentRenderer : IDisposable
         TriangulatedMesh triangulated
     )
     {
-        AddMesh(id, transform, BuildRenderMesh(mesh, triangulated));
+        AddMesh(id, transform, triangulated.ToArrayMesh(mesh, GetSurfaceMaterial));
     }
 
     public void ShowMeshCopyPreview(Guid id, Guid sourceId, Transform3D transform)
@@ -90,87 +90,12 @@ class DocumentRenderer : IDisposable
 
     public void UpdateMesh(Guid id, HalfEdgeMesh mesh, TriangulatedMesh triangulated)
     {
-        _renderedMeshes[id].Mesh = BuildRenderMesh(mesh, triangulated);
+        _renderedMeshes[id].Mesh = triangulated.ToArrayMesh(mesh, GetSurfaceMaterial);
     }
 
     public void UpdateTransform(Guid id, Transform3D transform)
     {
         _renderedMeshes[id].Transform = transform;
-    }
-
-    private ArrayMesh? BuildRenderMesh(HalfEdgeMesh mesh, TriangulatedMesh triangulated)
-    {
-        if (triangulated.TriangleFaceIds.Length == 0)
-        {
-            return null;
-        }
-
-        // Triangles for a face are consecutive, and each face owns its corner vertices.
-        uint firstMaterialId = mesh.GetFaceMaterialId(new FaceID(triangulated.TriangleFaceIds[0]));
-        Dictionary<uint, List<int>> indicesByMaterial = [];
-        ulong previousFaceId = triangulated.TriangleFaceIds[0];
-        uint materialId = firstMaterialId;
-        for (int triangle = 0; triangle < triangulated.TriangleFaceIds.Length; triangle++)
-        {
-            ulong faceId = triangulated.TriangleFaceIds[triangle];
-            if (faceId != previousFaceId)
-            {
-                previousFaceId = faceId;
-                materialId = mesh.GetFaceMaterialId(new FaceID(faceId));
-            }
-
-            int start = triangle * 3;
-            if (indicesByMaterial.Count == 0)
-            {
-                if (materialId == firstMaterialId)
-                {
-                    continue;
-                }
-                indicesByMaterial.Add(firstMaterialId, [.. triangulated.Indices.AsSpan(0, start)]);
-            }
-
-            if (!indicesByMaterial.TryGetValue(materialId, out List<int>? indices))
-            {
-                indices = [];
-                indicesByMaterial.Add(materialId, indices);
-            }
-            indices.AddRange(triangulated.Indices.AsSpan(start, 3));
-        }
-
-        if (indicesByMaterial.Count == 0)
-        {
-            ArrayMesh singleSurface = triangulated.ToArrayMesh()!;
-            singleSurface.SurfaceSetMaterial(0, GetSurfaceMaterial(firstMaterialId));
-            return singleSurface;
-        }
-
-        ArrayMesh renderMesh = new();
-        // Corner indices belong to just one surface. Zero denotes a corner not yet copied.
-        int[] remappedIndices = new int[triangulated.Vertices.Length];
-        foreach ((uint surfaceMaterialId, List<int> sourceIndices) in indicesByMaterial)
-        {
-            List<Vector3> vertices = [];
-            List<Vector3> normals = [];
-            List<Vector2> uvs = [];
-            int[] indices = new int[sourceIndices.Count];
-            for (int i = 0; i < indices.Length; i++)
-            {
-                int sourceIndex = sourceIndices[i];
-                if (remappedIndices[sourceIndex] == 0)
-                {
-                    vertices.Add(triangulated.Vertices[sourceIndex]);
-                    normals.Add(triangulated.Normals[sourceIndex]);
-                    uvs.Add(triangulated.UVs[sourceIndex]);
-                    remappedIndices[sourceIndex] = vertices.Count;
-                }
-                indices[i] = remappedIndices[sourceIndex] - 1;
-            }
-
-            int surface = renderMesh.GetSurfaceCount();
-            TriangulatedMesh.AddSurface(renderMesh, [.. vertices], [.. normals], [.. uvs], indices);
-            renderMesh.SurfaceSetMaterial(surface, GetSurfaceMaterial(surfaceMaterialId));
-        }
-        return renderMesh;
     }
 
     private ShaderMaterial GetSurfaceMaterial(uint id)
@@ -201,16 +126,10 @@ class DocumentRenderer : IDisposable
 
     private void UpdateTexture(string key, ShaderMaterial material)
     {
-        ImageTexture? texture = null;
-        if (_textureCatalog.Entries.TryGetValue(key, out TextureCatalogEntry? entry))
-        {
-            using Image image = new();
-            if (image.Load(entry.BaseColorPath) == Error.Ok && !image.IsEmpty())
-            {
-                image.GenerateMipmaps();
-                texture = ImageTexture.CreateFromImage(image);
-            }
-        }
+        using Image image = new();
+        ImageTexture? texture = _textureCatalog.TryLoadBaseColor(key, image)
+            ? ImageTexture.CreateFromImage(image)
+            : null;
 
         material.SetShaderParameter(
             "base_color_texture",

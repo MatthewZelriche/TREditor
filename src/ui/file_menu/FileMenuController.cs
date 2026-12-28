@@ -14,11 +14,14 @@ public partial class FileMenuController : PopupMenu
         Save,
         SaveAs,
         Quit,
+        Export,
     }
 
     private string? _currentDocumentPath;
     private FileDialog _openDialog = null!;
     private FileDialog _saveDialog = null!;
+    private FileDialog _exportDialog = null!;
+    private IExportPlugin? _exportPlugin;
 
     internal Func<bool>? CanSave { private get; set; }
 
@@ -26,20 +29,29 @@ public partial class FileMenuController : PopupMenu
     public event Action<string>? OpenRequested;
     public event Action<string>? SaveRequested;
     public event Action? QuitRequested;
+    internal event Action<IExportPlugin, string>? ExportRequested;
 
     public override void _Ready()
     {
         IdPressed += OnFileMenuItemPressed;
         _openDialog = GetNode<FileDialog>("OpenDocumentDialog");
         _saveDialog = GetNode<FileDialog>("SaveDocumentDialog");
+        _exportDialog = GetNode<FileDialog>("ExportDocumentDialog");
 
         _openDialog.FileSelected += path => OpenRequested?.Invoke(path);
         _saveDialog.FileSelected += path => SaveRequested?.Invoke(path);
+        _exportDialog.FileSelected += OnExportPathSelected;
     }
 
     public void SetDocumentPath(string? path)
     {
         _currentDocumentPath = path;
+    }
+
+    internal void SetExportPlugin(IExportPlugin? plugin)
+    {
+        _exportPlugin = plugin;
+        SetItemDisabled(GetItemIndex((int)FileMenuItem.Export), plugin is null);
     }
 
     private void OnFileMenuItemPressed(long id)
@@ -63,6 +75,12 @@ public partial class FileMenuController : PopupMenu
                 break;
             case FileMenuItem.SaveAs:
                 ShowSaveDialog();
+                break;
+            case FileMenuItem.Export:
+                if (_exportPlugin is { } plugin)
+                {
+                    ShowExportDialog(plugin);
+                }
                 break;
             case FileMenuItem.Quit:
                 QuitRequested?.Invoke();
@@ -94,6 +112,23 @@ public partial class FileMenuController : PopupMenu
             ? DefaultDocumentName
             : Path.GetFileName(_currentDocumentPath);
         _saveDialog.PopupCenteredRatio();
+    }
+
+    private void ShowExportDialog(IExportPlugin plugin)
+    {
+        SetDialogDirectory(_exportDialog);
+        _exportDialog.Filters = [plugin.FileFilter];
+        string name = Path.GetFileNameWithoutExtension(_currentDocumentPath) ?? "Untitled";
+        _exportDialog.CurrentFile = name + plugin.Extension;
+        _exportDialog.PopupCenteredRatio();
+    }
+
+    private void OnExportPathSelected(string path)
+    {
+        if (_exportPlugin is { } plugin)
+        {
+            ExportRequested?.Invoke(plugin, path);
+        }
     }
 
     private void SetDialogDirectory(FileDialog dialog)

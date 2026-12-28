@@ -4,6 +4,7 @@ using Godot;
 public partial class PreferencesWindow : Window
 {
     private LineEdit _textureDirectory = null!;
+    private OptionButton _exportPlugin = null!;
     private FileDialog _directoryPicker = null!;
     private Button _save = null!;
     private Label _status = null!;
@@ -14,6 +15,12 @@ public partial class PreferencesWindow : Window
     public override void _Ready()
     {
         _textureDirectory = GetNode<LineEdit>("%TextureDirectory");
+        _exportPlugin = GetNode<OptionButton>("%ExportPlugin");
+        AddExportPluginOption("None", ExportPluginRegistry.NoneId);
+        foreach (IExportPlugin plugin in ExportPluginRegistry.Available)
+        {
+            AddExportPluginOption(plugin.Name, plugin.Id);
+        }
         _directoryPicker = GetNode<FileDialog>("DirectoryPicker");
         _save = GetNode<Button>("%Save");
         _status = GetNode<Label>("%Status");
@@ -22,7 +29,8 @@ public partial class PreferencesWindow : Window
         CloseRequested += Hide;
         GetNode<Button>("%Browse").Pressed += Browse;
         _directoryPicker.DirSelected += SetDirectoryField;
-        _textureDirectory.TextChanged += UpdateDraft;
+        _textureDirectory.TextChanged += _ => UpdateDraft();
+        _exportPlugin.ItemSelected += _ => UpdateDraft();
         _textureDirectory.TextSubmitted += _ => Save();
         _save.Pressed += Save;
     }
@@ -40,7 +48,7 @@ public partial class PreferencesWindow : Window
         }
 
         TextureCatalog.Rescan(Preferences.Current.TextureDirectory);
-        SetDirectoryField(Preferences.Current.TextureDirectory);
+        LoadDraft();
         PopupCentered();
     }
 
@@ -62,12 +70,37 @@ public partial class PreferencesWindow : Window
     private void SetDirectoryField(string directory)
     {
         _textureDirectory.Text = directory;
-        UpdateDraft(directory);
+        UpdateDraft();
     }
 
-    private void UpdateDraft(string directory)
+    private void AddExportPluginOption(string name, string id)
     {
-        _save.Disabled = directory == Preferences.Current.TextureDirectory;
+        _exportPlugin.AddItem(name);
+        _exportPlugin.SetItemMetadata(_exportPlugin.ItemCount - 1, id);
+    }
+
+    private string SelectedExportPlugin => _exportPlugin.GetSelectedMetadata().AsString();
+
+    private void LoadDraft()
+    {
+        GameConfiguration current = Preferences.Current;
+        for (int index = 0; index < _exportPlugin.ItemCount; index++)
+        {
+            if (_exportPlugin.GetItemMetadata(index).AsString() == current.ExportPluginId)
+            {
+                _exportPlugin.Select(index);
+                break;
+            }
+        }
+        SetDirectoryField(current.TextureDirectory);
+    }
+
+    private void UpdateDraft()
+    {
+        GameConfiguration current = Preferences.Current;
+        _save.Disabled =
+            _textureDirectory.Text == current.TextureDirectory
+            && SelectedExportPlugin == current.ExportPluginId;
         _status.Text = _save.Disabled ? GetCatalogStatus() : string.Empty;
     }
 
@@ -91,11 +124,11 @@ public partial class PreferencesWindow : Window
         {
             return;
         }
-        if (Preferences.SaveTextureDirectory(_textureDirectory.Text) is { } error)
+        if (Preferences.Save(_textureDirectory.Text, SelectedExportPlugin) is { } error)
         {
             _status.Text = error;
             return;
         }
-        SetDirectoryField(Preferences.Current.TextureDirectory);
+        LoadDraft();
     }
 }

@@ -73,11 +73,10 @@ public sealed class GameConfigurationTest
 
             int changes = 0;
             preferences.Changed += () => changes++;
-            AssertThat(
-                    preferences.SaveTextureDirectory(Path.Combine(temp.FullName, "other")) is null
-                )
+            AssertThat(preferences.Save(Path.Combine(temp.FullName, "other"), "godot") is null)
                 .IsFalse();
             AssertThat(preferences.Current.TextureDirectory).IsEqual(original);
+            AssertThat(preferences.Current.ExportPluginId).IsEqual(ExportPluginRegistry.NoneId);
             AssertThat(changes).IsEqual(0);
             AssertThat(Directory.GetFileSystemEntries(temp.FullName).Length).IsEqual(2);
         }
@@ -103,10 +102,13 @@ public sealed class GameConfigurationTest
             tree.Root.AddChild(app);
 
             PopupMenu menu = app.GetNode<PopupMenu>("UI/TitleBarArea/MenuBar/Settings");
+            PopupMenu fileMenu = app.GetNode<PopupMenu>("UI/TitleBarArea/MenuBar/File");
+            int exportIndex = fileMenu.GetItemIndex(5);
             PreferencesWindow window = app.GetNode<PreferencesWindow>("PreferencesWindow");
             Button close = window.GetNode<Button>("Layout/TitleBar/Contents/Buttons/Close");
             Button save = window.GetNode<Button>("%Save");
             LineEdit field = window.GetNode<LineEdit>("%TextureDirectory");
+            OptionButton exporter = window.GetNode<OptionButton>("%ExportPlugin");
             FileDialog picker = window.GetNode<FileDialog>("DirectoryPicker");
 
             AssertThat(menu.IsItemDisabled(menu.GetItemIndex(1))).IsFalse();
@@ -123,6 +125,9 @@ public sealed class GameConfigurationTest
                 .IsTrue();
             AssertThat(picker.FileMode).IsEqual(FileDialog.FileModeEnum.OpenDir);
             AssertThat(picker.Access).IsEqual(FileDialog.AccessEnum.Filesystem);
+            AssertThat(fileMenu.GetItemText(exportIndex)).IsEqual("Export...");
+            AssertThat(fileMenu.IsItemDisabled(exportIndex)).IsTrue();
+            AssertThat(exporter.GetItemText(exporter.Selected)).IsEqual("None");
 
             picker.EmitSignal(FileDialog.SignalName.DirSelected, textures);
             AssertThat(field.Text).IsEqual(textures);
@@ -135,12 +140,23 @@ public sealed class GameConfigurationTest
             picker.EmitSignal(FileDialog.SignalName.DirSelected, textures);
             picker.EmitSignal(FileDialog.SignalName.Canceled);
             AssertThat(field.Text).IsEqual(textures);
+            exporter.Select(1);
+            exporter.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
+            AssertThat(fileMenu.IsItemDisabled(exportIndex)).IsTrue();
             save.EmitSignal(Button.SignalName.Pressed);
 
-            AssertThat(new GameConfigurationPreferences(configPath).Current.TextureDirectory)
-                .IsEqual(textures);
+            GameConfiguration saved = new GameConfigurationPreferences(configPath).Current;
+            AssertThat(saved.TextureDirectory).IsEqual(textures);
+            AssertThat(saved.ExportPluginId).IsEqual("godot");
+            AssertThat(fileMenu.IsItemDisabled(exportIndex)).IsFalse();
             AssertThat(app.TextureCatalog.Entries.Count).IsEqual(1);
             AssertThat(window.GetNode<Label>("%Status").Text).IsEqual("1 image file found.");
+            FileDialog exportDialog = fileMenu.GetNode<FileDialog>("ExportDocumentDialog");
+            fileMenu.EmitSignal(PopupMenu.SignalName.IdPressed, 5);
+            AssertThat(exportDialog.FileMode).IsEqual(FileDialog.FileModeEnum.SaveFile);
+            AssertThat(exportDialog.CurrentFile).IsEqual("Untitled.tscn");
+            AssertThat(exportDialog.Filters).ContainsExactly("*.tscn;Godot Scene");
+            exportDialog.Hide();
 
             ScrollContainer scroll = window.GetNode<ScrollContainer>(
                 "Layout/Body/Columns/Settings/Inset/Scroll"

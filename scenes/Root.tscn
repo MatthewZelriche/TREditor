@@ -48,7 +48,7 @@ layout_mode = 2
 theme_override_constants/h_separation = 0
 
 [node name="File" type="PopupMenu" parent="UI/TitleBarArea/MenuBar" unique_id=1096335035]
-item_count = 6
+item_count = 7
 item_0/text = "New"
 item_0/id = 0
 item_1/text = "Open..."
@@ -57,10 +57,13 @@ item_2/text = "Save"
 item_2/id = 2
 item_3/text = "Save As..."
 item_3/id = 3
-item_4/id = -1
-item_4/separator = true
-item_5/text = "Quit"
-item_5/id = 4
+item_4/text = "Export..."
+item_4/id = 5
+item_4/disabled = true
+item_5/id = -1
+item_5/separator = true
+item_6/text = "Quit"
+item_6/id = 4
 script = ExtResource("2_file_menu")
 
 [node name="OpenDocumentDialog" type="FileDialog" parent="UI/TitleBarArea/MenuBar/File" unique_id=2033021157]
@@ -73,6 +76,12 @@ use_native_dialog = true
 [node name="SaveDocumentDialog" type="FileDialog" parent="UI/TitleBarArea/MenuBar/File" unique_id=1324519408]
 access = 2
 filters = PackedStringArray("*.treditor;TREditor Document")
+use_native_dialog = true
+
+[node name="ExportDocumentDialog" type="FileDialog" parent="UI/TitleBarArea/MenuBar/File"]
+title = "Export Map"
+mode_overrides_title = false
+access = 2
 use_native_dialog = true
 
 [node name="Edit" type="PopupMenu" parent="UI/TitleBarArea/MenuBar" unique_id=1713408954]
