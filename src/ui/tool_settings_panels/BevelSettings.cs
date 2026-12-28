@@ -69,6 +69,20 @@ public partial class BevelSettings : VBoxContainer
 
     public override void _ExitTree() => GlobalSettings.Changed -= RefreshWidthSnap;
 
+    internal static float GetInitialWidth(float widthLimit, float? gridSnapSize)
+    {
+        double width = (BevelOptions.MinWidth + widthLimit) * 0.5;
+        if (gridSnapSize is { } snap)
+        {
+            (double first, double last) = GetSnappedWidthBounds(widthLimit, snap);
+            if (first <= last)
+            {
+                width = Math.Clamp(Mathf.Snapped(width, snap), first, last);
+            }
+        }
+        return (float)width;
+    }
+
     internal void SetOptions(BevelOptions options, float widthLimit)
     {
         _settingOptions = true;
@@ -152,7 +166,7 @@ public partial class BevelSettings : VBoxContainer
             }
             if (row == _width && GlobalSettings.GridSnapSize is { } snap)
             {
-                (double first, double last) = GetSnappedWidthBounds(snap);
+                (double first, double last) = GetSnappedWidthBounds(slider.MaxValue, snap);
                 if (first > last)
                 {
                     return;
@@ -198,7 +212,7 @@ public partial class BevelSettings : VBoxContainer
         bool hasSnappedWidth = true;
         if (editable && GlobalSettings.GridSnapSize is { } snap)
         {
-            (double first, double last) = GetSnappedWidthBounds(snap);
+            (double first, double last) = GetSnappedWidthBounds(_width.Slider.MaxValue, snap);
             hasSnappedWidth = first <= last;
         }
         _width.Slider.Editable = editable && hasSnappedWidth;
@@ -207,11 +221,10 @@ public partial class BevelSettings : VBoxContainer
             : "The grid increment exceeds the available width. Enter a width in the number box.";
     }
 
-    private (double First, double Last) GetSnappedWidthBounds(double snap) =>
-        (
-            Math.Ceiling(_width.Slider.MinValue / snap) * snap,
-            Math.Floor(_width.Slider.MaxValue / snap) * snap
-        );
+    private static (double First, double Last) GetSnappedWidthBounds(
+        double widthLimit,
+        double snap
+    ) => (Math.Ceiling(BevelOptions.MinWidth / snap) * snap, Math.Floor(widthLimit / snap) * snap);
 
     private void SubmitNumber(string label, OptionRow row, string input)
     {

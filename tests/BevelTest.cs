@@ -78,7 +78,7 @@ public sealed class BevelTest
         using (mesh.BeginRecording())
         {
             ulong[] branch = [.. opposite, FindEdge(mesh, 0, 4).Id, FindEdge(mesh, 0, 3).Id];
-            AssertThat(mesh.BevelEdges(branch, Basis.Identity, BevelOptions.Default)).IsNull();
+            AssertThat(mesh.BevelEdges(branch, Basis.Identity, new(1, 0.5f, 0.1f))).IsNull();
             AssertValidBevel(mesh);
         }
         AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
@@ -447,7 +447,7 @@ public sealed class BevelTest
         try
         {
             GlobalSettings.GridSnapSize = 0.25f;
-            settings.SetOptions(BevelOptions.Default, 1.93f);
+            settings.SetOptions(new(1, 0.5f, 0.1f), 1.93f);
             settings.SetStatus(editable: true, canApply: true, message: null);
             BevelOptions? preview = null;
             List<BevelOptions> edits = [];
@@ -515,8 +515,10 @@ public sealed class BevelTest
         byte[] originalFirst = first.Serialize();
         byte[] originalSecond = second.Serialize();
         string savePath = Path.Combine(Path.GetTempPath(), $"bevel-{Guid.NewGuid():N}.treditor");
+        float? previousSnap = GlobalSettings.GridSnapSize;
         try
         {
+            GlobalSettings.GridSnapSize = 0.25f;
             Session session = app.CurrentSession;
             CommandStack commands = session.Commands;
             Guid firstId = app.CurrentDocument.AddMesh(
@@ -565,6 +567,8 @@ public sealed class BevelTest
 
             double mixedLimit = widthSlider.MaxValue;
             AssertThat(mixedLimit is > 9.99 and < 10).IsTrue();
+            AssertThat(Mathf.Snapped(widthSlider.Value, widthSlider.Step)).IsEqual(5);
+            AssertThat(width.Text).IsEqual("5");
             int beforeApply = commands.UndoCount;
             List<DocumentMeshChange> changes = [];
             app.CurrentDocument.MeshChanged += changes.Add;
@@ -672,7 +676,7 @@ public sealed class BevelTest
 
             AssertThat(commands.Undo()).IsTrue();
             AssertThat(reopened.GetNode<HSlider>("Steps/Slider").Value).IsEqual(3);
-            AssertThat(reopened.GetNode<LineEdit>("Width/Value").Text).IsEqual("0.1");
+            AssertThat(reopened.GetNode<LineEdit>("Width/Value").Text).IsEqual("5");
             AssertThat(commands.Undo()).IsTrue();
             AssertThat(reopened.GetNode<HSlider>("Steps/Slider").Value).IsEqual(1);
             EditMenuController editMenu = app.GetNode<EditMenuController>(
@@ -730,6 +734,7 @@ public sealed class BevelTest
         {
             app.QueueFree();
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            GlobalSettings.GridSnapSize = previousSnap;
             File.Delete(savePath);
         }
     }
@@ -795,7 +800,7 @@ public sealed class BevelTest
             {
                 AssertThat(commands.Undo()).IsTrue();
             }
-            AssertThat(ReadShape()).IsEqual(BevelOptions.Default.Shape);
+            AssertThat(ReadShape()).IsEqual(0.5f);
             AssertThat(commands.Undo()).IsTrue();
             AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
             AssertThat(mesh.Serialize().SequenceEqual(original)).IsTrue();
@@ -820,7 +825,7 @@ public sealed class BevelTest
             AssertThat(commands.Redo()).IsTrue();
             AssertThat(sidebar.CurrentToolSettings is null).IsTrue();
             AssertThat(commands.Redo()).IsTrue();
-            AssertThat(ReadShape()).IsEqual(BevelOptions.Default.Shape);
+            AssertThat(ReadShape()).IsEqual(0.5f);
             for (int index = 0; index < secondSteps; index++)
             {
                 AssertThat(commands.Redo()).IsTrue();

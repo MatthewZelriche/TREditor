@@ -9,7 +9,9 @@ internal readonly record struct BevelOptions(int Steps, float Shape, float Width
 {
     public const int MaxSteps = 32;
     public const double MinWidth = 0.001;
-    public static BevelOptions Default => new(1, 0.5f, 0.1f);
+
+    public static BevelOptions Default(float widthLimit, float? gridSnapSize) =>
+        new(1, 0.5f, BevelSettings.GetInitialWidth(widthLimit, gridSnapSize));
 }
 
 internal sealed unsafe partial class HalfEdgeMesh

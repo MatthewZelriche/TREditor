@@ -47,7 +47,8 @@ internal sealed class BevelTool(
             targets[index] = new BevelTarget(group, mesh.Mesh, mesh.Transform.Basis);
         }
         string? error = FindWidthLimit(targets, out float widthLimit);
-        return new BevelPreviewSession(targets, widthLimit, error);
+        BevelOptions initialOptions = BevelOptions.Default(widthLimit, GlobalSettings.GridSnapSize);
+        return new BevelPreviewSession(targets, widthLimit, error, initialOptions);
     }
 
     protected override void OnPreviewActivated()
@@ -172,16 +173,11 @@ internal sealed class BevelTool(
 internal sealed class BevelPreviewSession(
     BevelTarget[] targets,
     float widthLimit,
-    string? selectionError
+    string? selectionError,
+    BevelOptions initialOptions
 ) : InteractivePreviewSession
 {
-    private readonly List<BevelOptions> _history =
-    [
-        BevelOptions.Default with
-        {
-            Width = MathF.Min(BevelOptions.Default.Width, widthLimit),
-        },
-    ];
+    private readonly List<BevelOptions> _history = [initialOptions];
     private int _start;
     private int _cursor;
 
