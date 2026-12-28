@@ -74,7 +74,8 @@ public partial class App : Node
         _documentSceneSynchronizer = new DocumentSceneSynchronizer(
             _world,
             CurrentDocument,
-            _editorVisuals
+            _editorVisuals,
+            TextureCatalog
         );
         CurrentSession.Selection.Changed += OnSelectionChanged;
 
@@ -249,7 +250,8 @@ public partial class App : Node
         _documentSceneSynchronizer = new DocumentSceneSynchronizer(
             _world,
             document,
-            _editorVisuals
+            _editorVisuals,
+            TextureCatalog
         );
         CurrentSession.Selection.Changed += OnSelectionChanged;
         CurrentSession.Commands.Changed += UpdateEditMenu;

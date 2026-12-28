@@ -36,15 +36,25 @@ internal sealed class TriangulatedMesh
             return null;
         }
 
-        Godot.Collections.Array arrays = [];
-        arrays.Resize((int)Godot.Mesh.ArrayType.Max);
-        arrays[(int)Godot.Mesh.ArrayType.Vertex] = Vertices;
-        arrays[(int)Godot.Mesh.ArrayType.Normal] = Normals;
-        arrays[(int)Godot.Mesh.ArrayType.TexUV] = UVs;
-        arrays[(int)Godot.Mesh.ArrayType.Index] = Indices;
-
         ArrayMesh mesh = new();
-        mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays);
+        AddSurface(mesh, Vertices, Normals, UVs, Indices);
         return mesh;
+    }
+
+    internal static void AddSurface(
+        ArrayMesh mesh,
+        Vector3[] vertices,
+        Vector3[] normals,
+        Vector2[] uvs,
+        int[] indices
+    )
+    {
+        using Godot.Collections.Array arrays = [];
+        arrays.Resize((int)Godot.Mesh.ArrayType.Max);
+        arrays[(int)Godot.Mesh.ArrayType.Vertex] = vertices;
+        arrays[(int)Godot.Mesh.ArrayType.Normal] = normals;
+        arrays[(int)Godot.Mesh.ArrayType.TexUV] = uvs;
+        arrays[(int)Godot.Mesh.ArrayType.Index] = indices;
+        mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays);
     }
 }

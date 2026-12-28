@@ -17,6 +17,7 @@ public enum DocumentMeshChangeKind
     Removed,
     Geometry,
     Transform,
+    Surface,
 }
 
 public readonly record struct DocumentMeshChange(Guid MeshId, DocumentMeshChangeKind Kind);
@@ -87,14 +88,20 @@ public partial class Document
         MeshChanged?.Invoke(new DocumentMeshChange(id, DocumentMeshChangeKind.Transform));
     }
 
-    public void MarkMeshGeometryDirty(Guid id)
+    public void MarkMeshGeometryDirty(Guid id) =>
+        MarkMeshDirty(id, DocumentMeshChangeKind.Geometry);
+
+    // Use for material and corner UV edits that leave positions and topology intact.
+    public void MarkMeshSurfaceDirty(Guid id) => MarkMeshDirty(id, DocumentMeshChangeKind.Surface);
+
+    private void MarkMeshDirty(Guid id, DocumentMeshChangeKind kind)
     {
         if (!Meshes.ContainsKey(id))
         {
             throw new KeyNotFoundException($"The document does not contain mesh {id}.");
         }
 
-        MeshChanged?.Invoke(new DocumentMeshChange(id, DocumentMeshChangeKind.Geometry));
+        MeshChanged?.Invoke(new DocumentMeshChange(id, kind));
     }
 
     internal DocumentMesh GetDocumentMesh(Guid id)

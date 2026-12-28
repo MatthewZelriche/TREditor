@@ -27,12 +27,14 @@ internal sealed class TextureCatalog
     public IReadOnlyDictionary<string, TextureCatalogEntry> Entries { get; private set; } =
         ReadOnlyDictionary<string, TextureCatalogEntry>.Empty;
     public TextureCatalogStatus Status { get; private set; }
+    public event Action? Rescanned;
 
     public void Rescan(string root)
     {
         SortedDictionary<string, TextureCatalogEntry> entries = new(StringComparer.Ordinal);
         Status = root.Length == 0 ? TextureCatalogStatus.Unset : Scan(root, entries);
         Entries = new ReadOnlyDictionary<string, TextureCatalogEntry>(entries);
+        Rescanned?.Invoke();
     }
 
     private static TextureCatalogStatus Scan(

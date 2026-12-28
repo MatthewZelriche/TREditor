@@ -227,7 +227,12 @@ class TransformTool : ToolBase
 
     private void OnMeshChanged(DocumentMeshChange change)
     {
-        // Any mesh change can invalidate the face pick or change which face is visible.
+        if (change.Kind == DocumentMeshChangeKind.Surface)
+        {
+            return;
+        }
+
+        // Geometry and transform changes can invalidate the face pick or change which face is visible.
         if (_activeBehavior.SelectionMode == SelectionMode.Face)
         {
             _activeBehavior.ClearHover();

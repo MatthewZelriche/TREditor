@@ -3,8 +3,7 @@ using Godot;
 using TREditor.Mesh;
 
 // Projects the authoritative document into render and picking representations.
-// It is the sole document-change subscriber and triangulates each geometry update once.
-// Owns services that need automatic synchronization with document state
+// Triangulates each geometry update once for the services that need it.
 sealed class DocumentSceneSynchronizer : IDisposable
 {
     private readonly Document _document;
@@ -30,7 +29,7 @@ sealed class DocumentSceneSynchronizer : IDisposable
     public void ShowGeometryPreview(Guid id, HalfEdgeMesh mesh)
     {
         TriangulatedMesh triangulated = mesh.Triangulate();
-        _renderer.UpdateGeometry(id, triangulated);
+        _renderer.UpdateMesh(id, mesh, triangulated);
         _editorVisuals?.UpdateFaceHighlightGeometry(id, triangulated);
         _editorVisuals?.UpdateMeshEdges(id, mesh, _document.GetMeshTransform(id));
     }
@@ -46,7 +45,8 @@ sealed class DocumentSceneSynchronizer : IDisposable
     public DocumentSceneSynchronizer(
         Node3D worldRoot,
         Document document,
-        EditorVisualService? editorVisuals = null
+        EditorVisualService? editorVisuals = null,
+        TextureCatalog? textureCatalog = null
     )
     {
         ArgumentNullException.ThrowIfNull(worldRoot);
@@ -54,7 +54,7 @@ sealed class DocumentSceneSynchronizer : IDisposable
 
         _document = document;
         _editorVisuals = editorVisuals;
-        _renderer = new DocumentRenderer(worldRoot);
+        _renderer = new DocumentRenderer(worldRoot, document.Materials, textureCatalog ?? new());
         _picking = new PickingService(worldRoot);
         _document.MeshChanged += OnMeshChanged;
         BuildDocument();
@@ -102,6 +102,10 @@ sealed class DocumentSceneSynchronizer : IDisposable
             case DocumentMeshChangeKind.Geometry:
                 UpdateGeometry(change.MeshId, _document.GetMesh(change.MeshId));
                 break;
+            case DocumentMeshChangeKind.Surface:
+                HalfEdgeMesh mesh = _document.GetMesh(change.MeshId);
+                _renderer.UpdateMesh(change.MeshId, mesh, mesh.Triangulate());
+                break;
             case DocumentMeshChangeKind.Transform:
                 Transform3D transform = _document.GetMeshTransform(change.MeshId);
                 _renderer.UpdateTransform(change.MeshId, transform);
@@ -118,7 +122,7 @@ sealed class DocumentSceneSynchronizer : IDisposable
     private void AddMesh(Guid id, DocumentMesh mesh)
     {
         TriangulatedMesh triangulated = mesh.Mesh.Triangulate();
-        _renderer.AddMesh(id, mesh.Transform, triangulated);
+        _renderer.AddMesh(id, mesh.Transform, mesh.Mesh, triangulated);
         _picking.AddMesh(id, mesh.Transform, mesh.Mesh, triangulated);
         _editorVisuals?.UpdateFaceHighlightGeometry(id, triangulated);
         _editorVisuals?.UpdateMeshEdges(id, mesh.Mesh, mesh.Transform);
@@ -127,7 +131,7 @@ sealed class DocumentSceneSynchronizer : IDisposable
     private void UpdateGeometry(Guid id, HalfEdgeMesh mesh)
     {
         TriangulatedMesh triangulated = mesh.Triangulate();
-        _renderer.UpdateGeometry(id, triangulated);
+        _renderer.UpdateMesh(id, mesh, triangulated);
         _picking.UpdateGeometry(id, mesh, triangulated);
         _editorVisuals?.UpdateFaceHighlightGeometry(id, triangulated);
         _editorVisuals?.UpdateMeshEdges(id, mesh, _document.GetMeshTransform(id));
