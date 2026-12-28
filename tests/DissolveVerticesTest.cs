@@ -22,14 +22,22 @@ public sealed class DissolveVerticesTest
         VertexID first = mesh.AddVertex(new Vector3(1, 1, 0));
         VertexID second = mesh.AddVertex(new Vector3(2, 1, 0));
         VertexID outside = mesh.AddVertex(new Vector3(1, -1, 0));
-        FaceID triangle = AddMappedFace(mesh, a, b, first);
-        AddMappedFace(mesh, b, second, first);
-        AddMappedFace(mesh, b, c, second);
-        AddMappedFace(mesh, c, d, second);
-        AddMappedFace(mesh, d, first, second);
-        AddMappedFace(mesh, d, a, first);
+        FaceID[] region =
+        [
+            AddMappedFace(mesh, a, b, first),
+            AddMappedFace(mesh, b, second, first),
+            AddMappedFace(mesh, b, c, second),
+            AddMappedFace(mesh, c, d, second),
+            AddMappedFace(mesh, d, first, second),
+            AddMappedFace(mesh, d, a, first),
+        ];
+        foreach (FaceID face in region)
+        {
+            mesh.SetFaceMaterialId(face, 1);
+        }
         FaceID neighbor = AddMappedFace(mesh, b, a, outside);
-        var corners = mesh.HalfEdges(triangle).GetEnumerator();
+        mesh.SetFaceMaterialId(neighbor, 2);
+        var corners = mesh.HalfEdges(region[0]).GetEnumerator();
         corners.MoveNext();
         HalfEdgeID shared = corners.Current;
         byte[] original = mesh.Serialize();
@@ -37,6 +45,8 @@ public sealed class DissolveVerticesTest
         MeshPatch patch = mesh.DissolveVertices([second, first]);
 
         FaceID dissolved = mesh.GetFace(shared);
+        AssertThat(mesh.GetFaceMaterialId(dissolved) == 1).IsTrue();
+        AssertThat(mesh.GetFaceMaterialId(neighbor) == 2).IsTrue();
         MeshEdge sharedEdge = mesh.GetEdge(shared);
         HalfEdgeID neighborSide = sharedEdge.First == shared ? sharedEdge.Second : sharedEdge.First;
         AssertThat(mesh.GetFace(neighborSide) == neighbor).IsTrue();
@@ -84,23 +94,28 @@ public sealed class DissolveVerticesTest
             .IsTrue();
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public void DissolveRejectsFoldsAndUVSeams(bool seam)
+    [TestCase("Only flat")]
+    [TestCase("UV seam")]
+    [TestCase("material boundary")]
+    public void DissolveRejectsFoldsUVSeamsAndMaterialBoundaries(string reason)
     {
         using HalfEdgeMesh mesh = new();
         VertexID a = mesh.AddVertex(Vector3.Zero);
         VertexID b = mesh.AddVertex(new Vector3(2, 0, 0));
         VertexID c = mesh.AddVertex(new Vector3(2, 2, 0));
         VertexID d = mesh.AddVertex(new Vector3(0, 2, 0));
-        VertexID center = mesh.AddVertex(new Vector3(1, 1, seam ? 0 : 1));
+        VertexID center = mesh.AddVertex(new Vector3(1, 1, reason == "Only flat" ? 1 : 0));
         AddMappedFace(mesh, a, b, center);
         AddMappedFace(mesh, b, c, center);
         AddMappedFace(mesh, c, d, center);
-        mesh.AddFace(
+        FaceID last = mesh.AddFace(
             [d, a, center],
-            [UV(mesh, d), UV(mesh, a), seam ? Vector2.Zero : UV(mesh, center)]
+            [UV(mesh, d), UV(mesh, a), reason == "UV seam" ? Vector2.Zero : UV(mesh, center)]
         );
+        if (reason == "material boundary")
+        {
+            mesh.SetFaceMaterialId(last, 1);
+        }
         byte[] before = mesh.Serialize();
 
         try
@@ -110,7 +125,7 @@ public sealed class DissolveVerticesTest
         }
         catch (ArgumentException exception)
         {
-            AssertThat(exception.Message).Contains(seam ? "UV seam" : "Only flat");
+            AssertThat(exception.Message).Contains(reason);
         }
         AssertThat(mesh.Serialize().SequenceEqual(before)).IsTrue();
     }

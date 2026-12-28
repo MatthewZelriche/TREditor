@@ -85,6 +85,7 @@ public sealed unsafe class HalfEdgeMeshTest
         {
             FaceID face = faces[index];
             faceIds[index] = face.Value;
+            mesh.SetFaceMaterialId(face, (uint)(index + 1));
             foreach (HalfEdgeID edge in mesh.HalfEdges(face))
             {
                 VertexID vertex = mesh.GetOrigin(edge);
@@ -102,6 +103,18 @@ public sealed unsafe class HalfEdgeMeshTest
         AssertThat(mesh.EdgeCount).IsEqual(12 + 2 * perimeterSize);
         AssertThat(mesh.FaceCount).IsEqual(6 + perimeterSize);
         AssertThat(mesh.FindTopologyError()).IsNull();
+        for (int index = 0; index < faces.Length; index++)
+        {
+            AssertThat(mesh.GetFaceMaterialId(new FaceID(caps[index])) == (uint)(index + 1))
+                .IsTrue();
+        }
+        foreach (ulong id in mesh.Triangulate().TriangleFaceIds)
+        {
+            if (!caps.AsSpan().Contains(id))
+            {
+                AssertThat(mesh.GetFaceMaterialId(new FaceID(id)) == 0).IsTrue();
+            }
+        }
         foreach (MeshEdge edge in mesh.Edges())
         {
             AssertThat(mesh.GetBoundaryHalfEdge(edge.First).IsValid).IsFalse();
@@ -257,6 +270,30 @@ public sealed unsafe class HalfEdgeMeshTest
             AssertThat(first != second).IsTrue();
         }
         AssertThat(mesh.GetVertexPosition(d)).IsEqual(new Vector3(1f, 1f, 0f));
+    }
+
+    [TestCase]
+    public void FacesEnumeratesOnlyLiveFaceHandles()
+    {
+        using HalfEdgeMesh mesh = new();
+        AssertThat(mesh.Faces().GetEnumerator().MoveNext()).IsFalse();
+
+        VertexID a = mesh.AddVertex(Vector3.Zero);
+        VertexID b = mesh.AddVertex(Vector3.Right);
+        VertexID c = mesh.AddVertex(Vector3.Up);
+        VertexID d = mesh.AddVertex(Vector3.Down);
+        FaceID first = mesh.AddFace([a, b, c]);
+        FaceID second = mesh.AddFace([b, a, d]);
+
+        HalfEdgeMesh.FacesView.Enumerator faces = mesh.Faces().GetEnumerator();
+        AssertThat(faces.MoveNext() && faces.Current == first).IsTrue();
+        AssertThat(faces.MoveNext() && faces.Current == second).IsTrue();
+        AssertThat(faces.MoveNext()).IsFalse();
+
+        mesh.DeleteFaces([first]);
+        faces = mesh.Faces().GetEnumerator();
+        AssertThat(faces.MoveNext() && faces.Current == second).IsTrue();
+        AssertThat(faces.MoveNext()).IsFalse();
     }
 
     [TestCase]

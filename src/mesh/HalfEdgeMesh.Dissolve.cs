@@ -105,12 +105,14 @@ internal sealed unsafe partial class HalfEdgeMesh
         }
         foreach (DissolvedFace face in replacements)
         {
-            if (!AddFace(face.Vertices, face.UVs).IsValid)
+            FaceID replacement = AddFace(face.Vertices, face.UVs);
+            if (!replacement.IsValid)
             {
                 throw new ArgumentException(
                     "The dissolved outline cannot join the surrounding mesh."
                 );
             }
+            SetFaceMaterialId(replacement, face.MaterialId);
         }
         foreach (VertexID vertex in survivingNeighbors)
         {
@@ -132,11 +134,20 @@ internal sealed unsafe partial class HalfEdgeMesh
     )
     {
         List<FaceID> region = [seed];
+        uint materialId = GetFaceMaterialId(seed);
         Dictionary<VertexID, HalfEdgeID> outline = [];
         VertexID start = default;
         for (int index = 0; index < region.Count; index++)
         {
-            foreach (HalfEdgeID edge in HalfEdges(region[index]))
+            FaceID face = region[index];
+            if (GetFaceMaterialId(face) != materialId)
+            {
+                throw new ArgumentException(
+                    "Dissolving this selection would remove a material boundary."
+                );
+            }
+
+            foreach (HalfEdgeID edge in HalfEdges(face))
             {
                 HalfEdge data = *_halfEdges.Get(edge);
                 HalfEdge twin = *_halfEdges.Get(data.Twin);
@@ -197,7 +208,7 @@ internal sealed unsafe partial class HalfEdgeMesh
         }
         ValidateDissolveBoundaryRun(previous, start, boundaryRun, shortcuts);
         ValidateDissolvedFace(region, vertices);
-        return new DissolvedFace(vertices.ToArray(), uvs.ToArray());
+        return new DissolvedFace([.. vertices], [.. uvs], materialId);
     }
 
     private void ValidateDissolveBoundaryRun(
@@ -312,5 +323,9 @@ internal sealed unsafe partial class HalfEdgeMesh
         }
     }
 
-    private readonly record struct DissolvedFace(VertexID[] Vertices, Vector2[] UVs);
+    private readonly record struct DissolvedFace(
+        VertexID[] Vertices,
+        Vector2[] UVs,
+        uint MaterialId
+    );
 }

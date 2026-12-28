@@ -78,6 +78,28 @@ public sealed unsafe class MeshRecordingTest
     }
 
     [TestCase]
+    public void FaceMaterialEditsRollBackAndCopiesKeepTheirAssignments()
+    {
+        using HalfEdgeMesh mesh = new();
+        Triangle triangle = AddTriangle(mesh);
+        AssertThat(mesh.GetFaceMaterialId(triangle.Face) == 0).IsTrue();
+
+        using (mesh.BeginRecording())
+        {
+            mesh.SetFaceMaterialId(triangle.Face, 1);
+        }
+        AssertThat(mesh.GetFaceMaterialId(triangle.Face) == 0).IsTrue();
+
+        using MeshRecording recording = mesh.BeginRecording();
+        mesh.SetFaceMaterialId(triangle.Face, 2);
+        MeshPatch patch = recording.Commit();
+        using HalfEdgeMesh copy = mesh.Copy();
+        mesh.Revert(patch);
+        AssertThat(mesh.GetFaceMaterialId(triangle.Face) == 0).IsTrue();
+        AssertThat(copy.GetFaceMaterialId(triangle.Face) == 2).IsTrue();
+    }
+
+    [TestCase]
     public void RevertRestoresTopologyChangedByAdjacentFace()
     {
         using HalfEdgeMesh mesh = new();

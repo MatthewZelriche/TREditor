@@ -62,6 +62,49 @@ internal sealed unsafe partial class HalfEdgeMesh
         }
     }
 
+    // Enumerates each live face handle in dense storage order.
+    public readonly struct FacesView
+    {
+        private readonly HalfEdgeMesh? _mesh;
+
+        internal FacesView(HalfEdgeMesh mesh)
+        {
+            _mesh = mesh;
+        }
+
+        public Enumerator GetEnumerator()
+        {
+            return _mesh is null ? default : new Enumerator(_mesh);
+        }
+
+        public struct Enumerator
+        {
+            private readonly HalfEdgeMesh? _mesh;
+            private int _index;
+
+            internal Enumerator(HalfEdgeMesh mesh)
+            {
+                _mesh = mesh;
+                _index = 0;
+                Current = default;
+            }
+
+            public FaceID Current { get; private set; }
+
+            public bool MoveNext()
+            {
+                if (_mesh is null || _index >= _mesh._faces.Count)
+                {
+                    Current = default;
+                    return false;
+                }
+
+                Current = _mesh._faces.HandleAt(_index++);
+                return true;
+            }
+        }
+    }
+
     // Enumerates every outgoing half-edge in a vertex's connected fan,
     // including boundary half-edges whose face is invalid.
     public readonly struct HalfEdgesAroundVertexView

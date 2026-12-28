@@ -11,7 +11,7 @@ namespace TREditor.Mesh;
 //   header:    8-byte magic, u32 version, u32 vertex count, u32 half-edge count, u32 face count
 //   vertex:    u32 outgoing, 3 f32 position
 //   half-edge: u32 origin, u32 twin, u32 previous, u32 next, u32 face, 2 f32 UV
-//   face:      u32 boundary
+//   face:      u32 boundary, u32 material ID (0 for the default surface)
 //   trailer:   u32 CRC-32 of every preceding byte
 // Handles are written as dense row indices, with NullHandle for an absent handle.
 internal sealed unsafe partial class HalfEdgeMesh
@@ -20,7 +20,7 @@ internal sealed unsafe partial class HalfEdgeMesh
     private const int HeaderSize = 24;
     private const int VertexRecordSize = 16;
     private const int HalfEdgeRecordSize = 28;
-    private const int FaceRecordSize = 4;
+    private const int FaceRecordSize = 8;
     private const int ChecksumSize = 4;
     private const uint NullHandle = uint.MaxValue;
 
@@ -95,6 +95,7 @@ internal sealed unsafe partial class HalfEdgeMesh
         foreach (Face face in _faces.AsReadOnlySpan())
         {
             writer.WriteHandle(face.Boundary, halfEdgeIndices);
+            writer.WriteUInt32(face.MaterialId);
         }
 
         writer.WriteUInt32(Crc32(data.AsSpan(0, data.Length - ChecksumSize)));
@@ -174,6 +175,7 @@ internal sealed unsafe partial class HalfEdgeMesh
                 Face face = new()
                 {
                     Boundary = reader.ReadHandle<HalfEdgeMapTag>(halfEdgeCount, nullable: false),
+                    MaterialId = reader.ReadUInt32(),
                 };
                 FaceID handle = mesh._faces.Add(face);
                 Debug.Assert(handle.Value == index);

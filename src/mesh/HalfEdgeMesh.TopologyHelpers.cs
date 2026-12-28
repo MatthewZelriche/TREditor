@@ -73,7 +73,9 @@ internal sealed unsafe partial class HalfEdgeMesh
         HalfEdge secondCorner = *_halfEdges.Get(second);
         Debug.Assert(!FindHalfEdge(firstCorner.Origin, secondCorner.Origin).IsValid);
 
-        FaceID newFace = _faces.Add(new Face { Boundary = second });
+        FaceID newFace = _faces.Add(
+            new Face { Boundary = second, MaterialId = GetFaceMaterialId(face) }
+        );
         HalfEdgeID firstToSecond = _halfEdges.Add();
         HalfEdgeID secondToFirst = _halfEdges.Add(
             new HalfEdge

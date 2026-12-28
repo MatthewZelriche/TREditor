@@ -51,4 +51,5 @@ internal struct HalfEdge
 internal struct Face
 {
     public HalfEdgeID Boundary;
+    public uint MaterialId;
 }

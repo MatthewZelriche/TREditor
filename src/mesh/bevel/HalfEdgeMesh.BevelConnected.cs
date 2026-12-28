@@ -338,6 +338,7 @@ internal sealed unsafe partial class HalfEdgeMesh
                 }
             }
 
+            uint materialId = mesh.GetFaceMaterialId(face.Id);
             List<VertexID> loop = [];
             for (int index = 0; index < face.Corners.Length; index++)
             {
@@ -353,7 +354,7 @@ internal sealed unsafe partial class HalfEdgeMesh
                     AppendSide(end.Rail(step - 1), end.Rail(step), end.Support.IsValid);
                     loop.Add(end.Rail(step));
                     AppendSide(start.Rail(step), start.Rail(step - 1), start.Support.IsValid);
-                    WriteLoop(mesh._faces.Add());
+                    WriteLoop(mesh._faces.Add(new Face { MaterialId = materialId }));
                 }
             }
 

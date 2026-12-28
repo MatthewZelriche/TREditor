@@ -53,6 +53,11 @@ internal sealed unsafe partial class HalfEdgeMesh : IDisposable
         return new EdgesView(this);
     }
 
+    public FacesView Faces()
+    {
+        return new FacesView(this);
+    }
+
     public Vector3 GetVertexPosition(VertexID vertex)
     {
         Vector3* position = GetPosition(vertex);
@@ -116,6 +121,24 @@ internal sealed unsafe partial class HalfEdgeMesh : IDisposable
         HalfEdge* data = _halfEdges.Get(halfEdge);
         Debug.Assert(data is not null);
         return data->Face;
+    }
+
+    public uint GetFaceMaterialId(FaceID face)
+    {
+        Face* data = _faces.Get(face);
+        Debug.Assert(data is not null, "Face handle is invalid.");
+        return data->MaterialId;
+    }
+
+    public void SetFaceMaterialId(FaceID face, uint materialId)
+    {
+        if (GetFaceMaterialId(face) == materialId)
+        {
+            return;
+        }
+
+        _faces.GetMutable(face)->MaterialId = materialId;
+        MarkMutated();
     }
 
     public MeshEdge GetEdge(HalfEdgeID halfEdge)

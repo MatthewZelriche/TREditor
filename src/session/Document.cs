@@ -28,9 +28,17 @@ public partial class Document
 
     // All meshes in the scene, keyed by their stable identifiers.
     private Dictionary<Guid, DocumentMesh> Meshes { get; } = [];
+
+    internal MaterialTable Materials { get; }
+
     public event Action<DocumentMeshChange>? MeshChanged;
 
     public int MeshCount => Meshes.Count;
+
+    public Document()
+        : this(new MaterialTable()) { }
+
+    private Document(MaterialTable materials) => Materials = materials;
 
     // Adds a mesh and returns the identifier assigned to it.
     internal Guid AddMesh(HalfEdgeMesh mesh, Transform3D transform)
@@ -107,6 +115,13 @@ public partial class Document
         GodotDictionary serializedMeshes = [];
         foreach ((Guid id, DocumentMesh mesh) in Meshes)
         {
+            uint unknownMaterialId = Materials.FindUnknownMaterialId(mesh.Mesh);
+            if (unknownMaterialId != 0)
+            {
+                throw new InvalidOperationException(
+                    $"Mesh {id} references unknown material ID {unknownMaterialId}."
+                );
+            }
             serializedMeshes[id.ToString("D")] = new GodotDictionary
             {
                 ["data"] = mesh.Mesh.Serialize(),
@@ -117,6 +132,7 @@ public partial class Document
         GodotDictionary serializedDocument = new()
         {
             ["formatVersion"] = CurrentFormatVersion,
+            ["materials"] = Materials.GetKeysInIdOrder(),
             ["meshes"] = serializedMeshes,
         };
 
@@ -177,8 +193,31 @@ public partial class Document
             throw new InvalidDataException("The document mesh collection is not a dictionary.");
         }
 
-        Document document = new();
-        GodotDictionary serializedMeshes = meshesValue.AsGodotDictionary();
+        Variant materialsValue = GetRequiredValue(serializedDocument, "materials");
+        if (materialsValue.VariantType != Variant.Type.PackedStringArray)
+        {
+            throw new InvalidDataException("The document material table is not a string array.");
+        }
+
+        Document document = new(MaterialTable.FromKeys(materialsValue.AsStringArray()));
+        try
+        {
+            document.ReadMeshes(meshesValue.AsGodotDictionary());
+        }
+        catch
+        {
+            foreach (DocumentMesh mesh in document.Meshes.Values)
+            {
+                mesh.Mesh.Dispose();
+            }
+            throw;
+        }
+
+        return document;
+    }
+
+    private void ReadMeshes(GodotDictionary serializedMeshes)
+    {
         foreach (Variant idValue in serializedMeshes.Keys)
         {
             if (
@@ -188,6 +227,10 @@ public partial class Document
             )
             {
                 throw new InvalidDataException($"'{idValue}' is not a valid mesh GUID.");
+            }
+            if (Meshes.ContainsKey(id))
+            {
+                throw new InvalidDataException($"The document contains duplicate mesh GUID {id}.");
             }
 
             Variant meshValue = serializedMeshes[idValue];
@@ -211,17 +254,17 @@ public partial class Document
                 throw new InvalidDataException($"Mesh {id} does not contain a valid transform.");
             }
 
-            DocumentMesh mesh = new(
-                HalfEdgeMesh.Deserialize(dataValue.AsByteArray()),
-                transformValue.AsTransform3D()
-            );
-            if (!document.Meshes.TryAdd(id, mesh))
+            HalfEdgeMesh mesh = HalfEdgeMesh.Deserialize(dataValue.AsByteArray());
+            uint unknownMaterialId = Materials.FindUnknownMaterialId(mesh);
+            if (unknownMaterialId != 0)
             {
-                throw new InvalidDataException($"The document contains duplicate mesh GUID {id}.");
+                mesh.Dispose();
+                throw new InvalidDataException(
+                    $"Mesh {id} references unknown material ID {unknownMaterialId}."
+                );
             }
+            Meshes.Add(id, new DocumentMesh(mesh, transformValue.AsTransform3D()));
         }
-
-        return document;
     }
 
     private static Variant GetRequiredMeshValue(GodotDictionary serializedMesh, string key, Guid id)

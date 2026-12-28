@@ -288,7 +288,11 @@ internal sealed unsafe partial class HalfEdgeMesh
 
                 foreach (PlannedFace face in _faces)
                 {
-                    FaceID id = face.Existing.IsValid ? face.Existing : Mesh._faces.Add();
+                    FaceID id = face.ReuseSource
+                        ? face.Source
+                        : Mesh._faces.Add(
+                            new Face { MaterialId = Mesh.GetFaceMaterialId(face.Source) }
+                        );
                     HalfEdgeID first = default;
                     HalfEdgeID previous = default;
                     for (int index = 0; index < face.Loop.Length; index++)

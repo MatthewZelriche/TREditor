@@ -13,6 +13,77 @@ namespace TREditor.Tests;
 [TestSuite]
 public sealed class BevelTest
 {
+    [TestCase(1, 1f)]
+    [TestCase(2, 1f)]
+    [TestCase(4, 1f)]
+    [TestCase(12, 1f)]
+    [TestCase(12, 0.5f)]
+    public void BevelSurfacesInheritTheirSourceFaceMaterials(int edgeCount, float shape)
+    {
+        using HalfEdgeMesh mesh = CreateBox();
+        Dictionary<uint, (Vector3 Origin, Vector3 Normal)> sourcePlanes = [];
+        foreach (FaceID face in mesh.Faces())
+        {
+            uint materialId = (uint)sourcePlanes.Count + 1;
+            mesh.SetFaceMaterialId(face, materialId);
+            sourcePlanes.Add(
+                materialId,
+                (FacePositions(mesh, face)[0], mesh.GetFaceAreaNormal(face).Normalized())
+            );
+        }
+
+        ulong[] selected = edgeCount switch
+        {
+            1 => [FindEdge(mesh, 0, 1).Id],
+            2 => [FindEdge(mesh, 0, 1).Id, FindEdge(mesh, 1, 2).Id],
+            4 =>
+            [
+                FindEdge(mesh, 2, 3).Id,
+                FindEdge(mesh, 3, 7).Id,
+                FindEdge(mesh, 7, 6).Id,
+                FindEdge(mesh, 6, 2).Id,
+            ],
+            _ => EdgeIds(mesh),
+        };
+        Dictionary<ulong, (uint First, uint Second)> selectedMaterials = [];
+        foreach (ulong id in selected)
+        {
+            MeshEdge edge = mesh.GetEdge(new HalfEdgeID(id));
+            selectedMaterials.Add(
+                id,
+                (
+                    mesh.GetFaceMaterialId(mesh.GetFace(edge.First)),
+                    mesh.GetFaceMaterialId(mesh.GetFace(edge.Second))
+                )
+            );
+        }
+
+        using MeshRecording recording = mesh.BeginRecording();
+        AssertThat(mesh.BevelEdges(selected, Basis.Identity, new(3, shape, 0.25f))).IsNull();
+        HashSet<uint> usedMaterials = [];
+        foreach (FaceID face in mesh.Faces())
+        {
+            uint materialId = mesh.GetFaceMaterialId(face);
+            usedMaterials.Add(materialId);
+            if (shape == 1f)
+            {
+                AssertThat(sourcePlanes.TryGetValue(materialId, out var plane)).IsTrue();
+                foreach (Vector3 vertex in FacePositions(mesh, face))
+                {
+                    AssertThat(Mathf.IsZeroApprox((vertex - plane.Origin).Dot(plane.Normal)))
+                        .IsTrue();
+                }
+            }
+        }
+        AssertThat(usedMaterials.SetEquals(sourcePlanes.Keys)).IsTrue();
+        foreach ((ulong id, (uint first, uint second)) in selectedMaterials)
+        {
+            MeshEdge edge = mesh.GetEdge(new HalfEdgeID(id));
+            AssertThat(mesh.GetFaceMaterialId(mesh.GetFace(edge.First)) == first).IsTrue();
+            AssertThat(mesh.GetFaceMaterialId(mesh.GetFace(edge.Second)) == second).IsTrue();
+        }
+    }
+
     [TestCase]
     public void KeepsOuterRailsAtTheRequestedWorldDistanceForEveryShape()
     {
