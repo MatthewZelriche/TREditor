@@ -12,6 +12,8 @@ public sealed record KeybindAction(
 // The rebindable actions of the application.
 public static class AppActions
 {
+    public static readonly KeybindAction Save = Keyboard("file_save", "Save", Key.S, ctrl: true);
+
     public static readonly KeybindAction Undo = Keyboard("edit_undo", "Undo", Key.Z, ctrl: true);
     public static readonly KeybindAction Redo = Keyboard("edit_redo", "Redo", Key.Y, ctrl: true);
     public static readonly KeybindAction Delete = Keyboard(
@@ -116,6 +118,7 @@ public static class AppActions
 
     public static IReadOnlyList<KeybindAction> All { get; } =
     [
+        Save,
         Undo,
         Redo,
         Delete,

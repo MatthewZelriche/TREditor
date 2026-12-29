@@ -66,9 +66,8 @@ public partial class App : Node
         _settingsMenuController.KeybindingsRequested += () => _keybindMenu.PopupCentered();
         _settingsMenuController.PreferencesRequested += _preferencesWindow.Open;
 
-        _keybindMenu.CurrentBindings.Changed += () =>
-            _editMenuController.RefreshShortcuts(_keybindMenu.CurrentBindings);
-        _editMenuController.RefreshShortcuts(_keybindMenu.CurrentBindings);
+        _keybindMenu.CurrentBindings.Changed += RefreshMenuShortcuts;
+        RefreshMenuShortcuts();
 
         // Initialize Services
         CurrentSession.Commands.Changed += UpdateEditMenu;
@@ -92,6 +91,7 @@ public partial class App : Node
 
     public override void _ExitTree()
     {
+        _keybindMenu.CurrentBindings.Changed -= RefreshMenuShortcuts;
         GameConfigurationPreferences.Changed -= OnGameConfigurationChanged;
         GlobalSettings.ComponentTransformSpaceChanged -= OnComponentTransformSpaceChanged;
         CurrentSession.Selection.Changed -= OnSelectionChanged;
@@ -123,8 +123,15 @@ public partial class App : Node
                 : ExportPluginRegistry.Find(GameConfigurationPreferences.Current.ExportPluginId)
         );
 
+    private void RefreshMenuShortcuts()
+    {
+        _fileMenuController.RefreshShortcuts(_keybindMenu.CurrentBindings);
+        _editMenuController.RefreshShortcuts(_keybindMenu.CurrentBindings);
+    }
+
     private void RegisterShortcutBehavior()
     {
+        _shortcuts.Register(AppActions.Save.Id, _fileMenuController.RequestSave);
         _shortcuts.Register(AppActions.Undo.Id, Undo, allowEcho: true);
         _shortcuts.Register(AppActions.Redo.Id, Redo, allowEcho: true);
         _shortcuts.Register(AppActions.Delete.Id, DeleteSelection);

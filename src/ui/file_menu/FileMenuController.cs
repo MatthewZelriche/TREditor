@@ -48,6 +48,19 @@ public partial class FileMenuController : PopupMenu
         _currentDocumentPath = path;
     }
 
+    // Shows the current Save binding while leaving activation to the shortcut dispatcher.
+    internal void RefreshShortcuts(Keybindings keybindings)
+    {
+        int index = GetItemIndex((int)FileMenuItem.Save);
+        Shortcut shortcut = new();
+        if (keybindings.GetBinding(AppActions.Save.Id) is { } binding)
+        {
+            shortcut.Events = [Keybindings.ToDisplayEvent(binding)];
+        }
+        SetItemShortcut(index, shortcut);
+        SetItemShortcutDisabled(index, true);
+    }
+
     internal void SetExportPlugin(IExportPlugin? plugin)
     {
         _exportPlugin = plugin;
@@ -56,13 +69,7 @@ public partial class FileMenuController : PopupMenu
 
     private void OnFileMenuItemPressed(long id)
     {
-        FileMenuItem item = (FileMenuItem)id;
-        if (item is FileMenuItem.Save or FileMenuItem.SaveAs && CanSave?.Invoke() == false)
-        {
-            return;
-        }
-
-        switch (item)
+        switch ((FileMenuItem)id)
         {
             case FileMenuItem.New:
                 NewRequested?.Invoke();
@@ -73,7 +80,7 @@ public partial class FileMenuController : PopupMenu
             case FileMenuItem.Save:
                 RequestSave();
                 break;
-            case FileMenuItem.SaveAs:
+            case FileMenuItem.SaveAs when CanSave?.Invoke() != false:
                 ShowSaveDialog();
                 break;
             case FileMenuItem.Export:
@@ -94,8 +101,13 @@ public partial class FileMenuController : PopupMenu
         _openDialog.PopupCenteredRatio();
     }
 
-    private void RequestSave()
+    internal void RequestSave()
     {
+        if (CanSave?.Invoke() == false)
+        {
+            return;
+        }
+
         if (_currentDocumentPath is null)
         {
             ShowSaveDialog();
